@@ -212,7 +212,17 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("LiveDictationLatency.mark(.firstHostInsert", host)
         self.assertIn("LiveDictationLatency.begin(token: token)", host)
         self.assertIn("enum LiveDictationLatency", shared)
-        self.assertIn("Never persist recognized or host text", shared)
+        latency = shared.split("enum LiveDictationLatency {", 1)[1]
+        writes = [line.strip() for line in latency.splitlines() if "defaults.set(" in line]
+        self.assertEqual(writes, [
+            'defaults.set(time, forKey: prefix + "startedAt")',
+            'defaults.set(token, forKey: prefix + "sessionToken")',
+            "defaults.set(time, forKey: prefix + point.rawValue)",
+        ])
+        self.assertIn("guard UUID(uuidString: token) != nil", latency)
+        self.assertIn("static func exportDurationsMs() -> [String: Int]", latency)
+        self.assertNotIn("payload.write", latency)
+        self.assertNotIn("JSONEncoder", latency)
         self.assertIn("Mic → first text in host", diagnostics)
         self.assertIn('Text("0.2 s (experimental)")', diagnostics)
         self.assertIn("liveDictationLatencyMs", read("Shared/FeatureDiagnostics.swift"))
@@ -228,7 +238,13 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("firstWindowSamples: firstWindow", coordinator)
         self.assertIn("service.activeLoadState != .loaded", coordinator)
         self.assertIn("service.activeLoadState == .loading", coordinator)
-        self.assertIn("Keep the source preview visible while ASR/translation finalizes", coordinator)
+        finalization = coordinator.split("func stop(using", 1)[1].split("func retry(", 1)[0]
+        self.assertIn("self.processing = true", finalization)
+        self.assertIn("await self.completeTurn(", finalization)
+        self.assertIn("defer { self.processing = false }", finalization)
+        self.assertNotIn("self.liveSource =", finalization)
+        self.assertIn("!self.conversation.liveSource.isEmpty", view)
+        self.assertIn("self.conversation.liveSource, spokenBy: recent.speaker", view)
         self.assertIn("self.conversation.processing,", view)
         self.assertIn("sourcePreview: self.keyboardState.liveSourcePreview", chrome)
         self.assertIn("options: sourceOptions", live)
