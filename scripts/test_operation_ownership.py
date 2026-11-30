@@ -91,24 +91,37 @@ class OperationOwnershipTests(unittest.TestCase):
         for mutation in ("textDocumentProxy", "insertText(", "deleteBackward("):
             self.assertNotIn(mutation, live)
 
-    def test_haptic_recovery_is_idempotent_and_uses_direct_uikit_fallback(self):
+    def test_haptic_recovery_is_idempotent_and_uses_owned_fallback(self):
         haptic = source("Shared/KeyboardHaptics.swift")
         controller = source("SayboardKeyboard/KeyboardViewController.swift")
+        prepare = function("Shared/KeyboardHaptics.swift", "static func prepare(owner:")
         self.assertIn("private static var prepared = false", haptic)
-        self.assertIn("guard !prepared else { return }", haptic)
-        self.assertIn('KeyboardHapticTrace.record(technique: "core->uikit"', haptic)
-        self.assertIn("triggerUIKit(technique: .automatic, strength: strength)", haptic)
-        self.assertIn('KeyboardHapticTrace.record(technique: "core->sensory"', haptic)
-        self.assertIn("sensoryViewOwner != nil", haptic)
+        once = prepare.split("if !prepared {", 1)[1].split("if visible {", 1)[0]
+        self.assertIn("prepared = true", once)
+        self.assertEqual(once.count("FeatureDiagnostics.record(.haptics, .started)"), 1)
+        self.assertIn("selection.prepare()", once)
+        self.assertIn("if activeOwner != id", prepare)
+        self.assertIn("if prepared { suspend() }", prepare)
+        self.assertIn("activeOwner != ObjectIdentifier(owner)", haptic)
+        fallback = haptic.split("if canUseSensoryFallback {", 1)[1].split(
+            "if isExtension && visible {", 1)[0]
+        self.assertIn('KeyboardHapticTrace.record(technique: "core->uikit"', fallback)
+        self.assertIn("triggerUIKit(technique: .automatic, strength: strength)", fallback)
+        self.assertIn('KeyboardHapticTrace.record(technique: "core->sensory"', fallback)
+        self.assertIn("activeOwner != nil && activeOwner == sensoryViewOwner", haptic)
         self.assertIn("setSensoryViewReady(true, owner: self.keyboardState)",
                       source("SayboardKeyboard/Views/KeyboardView.swift"))
-        self.assertIn("if prepared { suspend() }", haptic)
         did_load = function("SayboardKeyboard/KeyboardViewController.swift",
                             "override func viewDidLoad()", "override func viewWillAppear(")
-        self.assertNotIn("KeyboardHaptics.prepare(owner: self)", did_load)
-        self.assertIn("KeyboardHaptics.prepare(owner: self)", controller)
-        self.assertIn("KeyboardHaptics.suspend(owner: self)", controller)
-        self.assertIn("activeOwner != ObjectIdentifier(owner)", haptic)
+        will_appear = function("SayboardKeyboard/KeyboardViewController.swift",
+                               "override func viewWillAppear(", "override func viewWillDisappear(")
+        did_appear = function("SayboardKeyboard/KeyboardViewController.swift",
+                              "override func viewDidAppear(", "override func viewDidDisappear(")
+        self.assertNotIn("KeyboardHaptics.prepare(", did_load)
+        self.assertIn("KeyboardHaptics.prepare(owner: self.keyboardState)", will_appear)
+        self.assertNotIn("visible: true", will_appear)
+        self.assertIn("KeyboardHaptics.prepare(owner: self.keyboardState, visible: true)", did_appear)
+        self.assertIn("KeyboardHaptics.suspend(owner: self.keyboardState)", controller)
 
     def test_warm_session_diagnostics_explain_rearm_without_new_owner(self):
         speech = source("Sayboard/Services/SpeechRecognitionService.swift")
@@ -736,9 +749,14 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("preserved == malformed", verification)
 
     def test_haptic_disable_does_not_prewarm_engine(self):
-        body = function("Shared/KeyboardHaptics.swift", "static func prepare(owner: AnyObject? = nil)")
+        body = function("Shared/KeyboardHaptics.swift", "static func prepare(owner:")
         self.assertLess(body.index("guard settings.keyboardHapticsEnabled"), body.index("KeyboardCoreHaptic.prewarm"))
-        self.assertIn("KeyboardHaptics.suspend(owner: self)", source("SayboardKeyboard/KeyboardViewController.swift"))
+        disabled = body.split("guard settings.keyboardHapticsEnabled else {", 1)[1].split("if let owner", 1)[0]
+        self.assertIn("if prepared { suspend() } else { KeyboardCoreHaptic.reset() }", disabled)
+        self.assertIn("return", disabled)
+        self.assertIn("self.visible && settings.keyboardHapticDriver == .coreHaptics", body)
+        self.assertIn("KeyboardHaptics.suspend(owner: self.keyboardState)",
+                      source("SayboardKeyboard/KeyboardViewController.swift"))
 
     def test_globe_retains_native_selector_and_no_added_gesture(self):
         key = source("SayboardKeyboard/Views/NativeInputModeSwitchKey.swift")
