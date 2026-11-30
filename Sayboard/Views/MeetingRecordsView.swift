@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A Voice Memos-style list, without destructive audio-editing features.
 struct MeetingRecordsView: View {
   @EnvironmentObject private var speechService: SpeechRecognitionService
   @ObservedObject private var recorder = MeetingRecordingCoordinator.shared
@@ -375,7 +374,6 @@ struct MeetingRecordsView: View {
       return
     }
     self.playback.stop()
-    // Tapping Record is the user's explicit opt-in to this feature.
     settings.experimentalMeetingRecordEnabled = true
     self.recorder.start(with: self.speechService)
   }
@@ -389,7 +387,6 @@ struct MeetingRecordsView: View {
 private struct MeetingRecordDetailView: View {
   let record: MeetingRecord
   @EnvironmentObject private var speechService: SpeechRecognitionService
-  // Per-record translation must not silently change the global keyboard output.
   @State private var meetingTarget = VoiceOutputTarget.cantonese
   @State private var outputLanguage = "tr"
   @ObservedObject private var recorder = MeetingRecordingCoordinator.shared

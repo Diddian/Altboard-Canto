@@ -1,7 +1,5 @@
 import Foundation
 
-/// Deterministic bounded input for offline meeting translation. This is not
-/// a model tokenizer: short chunks leave room for the system prompt and output.
 enum MeetingTranslationPolicy {
   static let maximumChunkCharacters = 180
 
@@ -30,8 +28,6 @@ enum MeetingTranslationPolicy {
     return output
   }
 
-  /// Stable nonsecret change detector, not a cryptographic security boundary.
-  /// Stored only alongside the already-saved raw transcript in the App Group.
   static func sourceFingerprint(_ text: String) -> String {
     var hash: UInt64 = 14_695_981_039_346_656_037
     for byte in text.utf8 {
@@ -54,8 +50,6 @@ enum MeetingTranslationPolicy {
       .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
-  /// Returns only unfinished chunk indices. A successful persisted chunk is
-  /// never resubmitted after a resume, and an invalid cursor cannot start work.
   static func pendingChunkIndices(totalChunks: Int, startingAt index: Int) -> Range<Int>? {
     guard totalChunks > 0, (0...totalChunks).contains(index) else { return nil }
     return index..<totalChunks

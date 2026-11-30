@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Visual-only key. Input is routed by the entire AlphabeticTouchRow, which
-/// avoids individual SwiftUI button hitboxes and fills the spaces between keys.
 struct AlphabeticLetterKey: View {
   let letter: String
   let uppercase: Bool

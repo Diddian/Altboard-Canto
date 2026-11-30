@@ -85,8 +85,6 @@ final class SenseVoiceTranscriptionService: ObservableObject {
       recognizer.value.decode(samples: audioSamples, sampleRate: 16_000).text
     }.value
     let elapsed = Int((CFAbsoluteTimeGetCurrent() - start) * 1_000)
-    // The shared caller records speechDecode once. Do not double-count
-    // throughput samples when this recognizer is selected.
     DictationBreadcrumb.record(
       "sensevoice: decode completed in \(elapsed)ms for \(audioSamples.count / 16)ms audio"
     )

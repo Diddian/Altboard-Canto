@@ -43,7 +43,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 self.assertEqual(locales, self.locales, f"Missing locale for {key!r}")
                 for locale, translation in entry["localizations"].items():
                     if locale == "en":
-                        continue  # Source-language strings are supplied by the English key.
+                        continue
                     units = list(string_units(translation))
                     self.assertTrue(units, f"No translation units for {locale} {key}")
                     for unit in units:

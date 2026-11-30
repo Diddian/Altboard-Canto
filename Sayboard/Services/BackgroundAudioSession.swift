@@ -71,7 +71,6 @@ final class BackgroundAudioSession: ObservableObject {
   @Published private(set) var isSessionActive = false
   @Published private(set) var captureOwner: UnifiedCaptureOwner?
   private(set) var hasRecordedThisSession = false
-  // One temporary owner while cold Qwen releases audio for final decoding.
   private var recoveryGate = AudioSessionRecoveryGate()
 
   var onInterruptionBegan: (() -> Void)?
@@ -104,7 +103,6 @@ final class BackgroundAudioSession: ObservableObject {
     if self.isSessionActive {
       guard !self.isSessionHealthy else { return }
       guard self.captureOwner == nil else { throw AudioSessionError.alreadyCapturing }
-      // A stale flag is not proof of a running audio engine.
       self.endSession()
     }
     DictationBreadcrumb.record("audio: startSession entered")
@@ -171,7 +169,6 @@ final class BackgroundAudioSession: ObservableObject {
     }
   }
 
-  /// A model-loading pause releases the engine without declaring user Stop.
   private func closeActiveSession(notifyEnded: Bool) {
     guard self.isSessionActive else { return }
     self.deactivateTap()
@@ -204,7 +201,6 @@ final class BackgroundAudioSession: ObservableObject {
     }
   }
 
-  /// Park the previously armed session exactly once during cold-model loading.
   @discardableResult
   func suspendForModelLoad() -> Bool {
     guard self.recoveryGate.park(
@@ -214,8 +210,6 @@ final class BackgroundAudioSession: ObservableObject {
     return true
   }
 
-  /// A manual Stop, cancellation, interruption or another audio owner wins.
-  /// nil: no pending intent; false: restart failed; true: restored.
   func restoreAfterModelLoad(allowed: Bool) -> Bool? {
     guard let permitted = self.recoveryGate.take(
       allowed: allowed,
@@ -237,8 +231,6 @@ final class BackgroundAudioSession: ObservableObject {
     }
   }
 
-  /// Single capture gate shared by keyboard dictation and Meetings.
-  /// Only the owner that acquired the tap may release it.
   func beginCapture(
     owner: UnifiedCaptureOwner, accumulator: AudioBufferAccumulator, recorder: AudioRecorder
   ) throws {
@@ -392,8 +384,6 @@ final class BackgroundAudioSession: ObservableObject {
           }
         }
 
-        // Deactivation waits for the last callback before finalization drains
-        // the FIFO or closes the file. Do not retain capture state past this lock.
         state.withLock { active in
           guard let active else { return }
 

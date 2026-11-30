@@ -46,13 +46,9 @@ struct HistoryRecord: Codable, Identifiable, Sendable {
   let transcription: String
   let audioFileName: String
   let waveformSamples: [Float]
-  /// Unstyled, uncorrected speech recognizer result (new records only).
   let originalASR: String?
-  /// Verified spoken words entered explicitly by the user in History.
   let userCorrection: String?
-  /// Preferred speech languages at capture time. Older history defaults to [].
   let recognitionLanguages: [String]
-  /// Explicit translation destination; nil for old or original-only records.
   let outputLanguageCode: String?
 
   var displayedTranscription: String {

@@ -30,7 +30,6 @@ def _request(url: str) -> bytes:
 
 
 def sources_from_archive(archive_bytes: bytes) -> list[tuple[str, bytes]]:
-    # Read only pinned CHAT files in memory; never unpack archive paths to disk.
     if len(archive_bytes) > 60_000_000:
         raise ValueError("HKCanCor archive exceeds download size limit")
     expected_parent = tuple(CORPUS_DIRECTORY.split("/"))
@@ -59,7 +58,6 @@ def sources_from_archive(archive_bytes: bytes) -> list[tuple[str, bytes]]:
 
 
 def pinned_sources() -> list[tuple[str, bytes]]:
-    # A commit-pinned archive avoids GitHub's unauthenticated REST API rate limit.
     url = f"https://codeload.github.com/{CORPUS_REPO}/tar.gz/{CORPUS_REVISION}"
     return sources_from_archive(_request(url))
 

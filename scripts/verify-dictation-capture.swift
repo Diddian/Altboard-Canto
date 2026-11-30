@@ -20,7 +20,6 @@ struct DictationCaptureChecks {
     precondition(decision(elapsed: -.infinity) == .timedOut)
     precondition(decision(elapsed: .nan) == .timedOut)
     precondition(decision(frames: 1) == .confirmed)
-    // Late scheduling must still accept frames that the audio tap delivered.
     precondition(decision(frames: 16_000, elapsed: 10) == .confirmed)
     precondition(decision(healthy: false, frames: 16_000) == .unavailable)
     precondition(decision(owns: false, frames: 16_000) == .unavailable)

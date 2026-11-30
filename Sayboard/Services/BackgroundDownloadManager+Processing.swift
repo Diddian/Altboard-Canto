@@ -16,8 +16,6 @@ extension BackgroundDownloadManager {
     let reportingSession = sessionIdentifier ?? Self.sessionIdentifier
     var unknownTasks = [URLSessionTask]()
 
-    // Recover the actual URLSession tasks as well as their metadata so that
-    // Cancel still works after process death. Never infer ownership by URL alone.
     for task in tasks {
       if let (key, _) = self.findMetadata(
         sessionIdentifier: reportingSession, taskIdentifier: task.taskIdentifier
@@ -38,8 +36,6 @@ extension BackgroundDownloadManager {
       guard !activeTaskIds.contains(taskId),
             !self.installingTasks.contains(self.installationID(meta)) else { continue }
 
-      // A folder existing on disk is not proof of checksum verification. Do
-      // not publish a false completed event for a missing system task.
       self.lastFinishedTasks[key] = self.installationID(meta)
       self.emit(.failed(
         downloadType: meta.downloadType,
@@ -55,8 +51,6 @@ extension BackgroundDownloadManager {
     if !unknownTasks.isEmpty {
       AppGroup.sharedDefaults?.set(true, forKey: Self.recoveryNoticeKey)
       FeatureDiagnostics.record(.speechModel, .fallback)
-      // Without a verified source, expected digest or destination, resuming
-      // unknown tasks would risk installing unverifiable model bytes.
       for task in unknownTasks { task.cancel() }
     }
   }

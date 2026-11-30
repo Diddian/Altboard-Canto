@@ -26,12 +26,9 @@ struct MeetingRecord: Codable, Identifiable {
   var parts: [MeetingAudioPart]
   var transcript: String
   var state: MeetingRecordState
-  // Optional metadata preserves decoding of recordings made before naming.
   var title: String?
   var notes: String?
   var sequenceNumber: Int? = nil
-  // Optional fields keep older manifests decodable. Original ASR is immutable;
-  // translation is separate and an interrupted attempt can resume safely.
   var translatedTranscript: String? = nil
   var translatedLanguageCode: String? = nil
   var translationDraftText: String? = nil
@@ -50,7 +47,6 @@ struct MeetingRecord: Codable, Identifiable {
   }
 }
 
-/// Opt-in experiment. No cloud uploads and no second microphone tap.
 @MainActor
 final class MeetingRecordingCoordinator: ObservableObject {
   static let shared = MeetingRecordingCoordinator()
@@ -182,8 +178,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
           continue
         }
         let result = await service.transcribeSamples(samples)
-        // The current decoded chunk is still part of the saved meeting even
-        // when Stop was pressed during the native inference call.
         switch result {
         case .text(let output):
           self.appendTranscript(output.text)
@@ -234,14 +228,12 @@ final class MeetingRecordingCoordinator: ObservableObject {
     let service = self.speechService
     Task { @MainActor [weak self] in
       guard let self else { return }
-      // Never race a second native decode against an in-flight ASR call.
       await finishingDecode?.value
       var transcriptIncomplete = self.incompleteTranscript
       if self.accumulator.droppedSampleCount > 0 {
         transcriptIncomplete = true
       }
       if let service, service.activeLoadState == .loaded {
-        // Process a bounded slice at a time, even if recognition fell far behind.
         while self.accumulator.sampleCount > 0 {
           let available = self.accumulator.sampleCount
           let count = min(Self.updateSeconds * 16_000, available)
@@ -259,7 +251,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
       } else if self.accumulator.sampleCount > 0 {
         transcriptIncomplete = true
       }
-      // All audio has been written to the meeting files; release queued RAM.
       self.accumulator.reset()
       var manifestSaved = false
       if var record = self.current {
@@ -283,9 +274,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
       self.currentAudioDirectory = nil
       self.isFinalizing = false
       self.reloadRecords()
-      // Meeting output-language selection is honored after saving raw ASR.
-      // Start only when a text model is available; otherwise the transcript
-      // remains available for an explicit translation from meeting details.
       if !interrupted, manifestSaved, !transcriptIncomplete,
          let service, let saved = self.current,
          !saved.transcript.isEmpty,
@@ -346,7 +334,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
       self.incompleteAudio = true
       FeatureDiagnostics.record(.meeting, .failed)
     }
-    // Exact-boundary Stop must not create a ninth empty part.
     guard saved.duration >= 0.15 else {
       try? FileManager.default.removeItem(at: saved.url)
       return
@@ -361,8 +348,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
 
   private func appendTranscript(_ raw: String) {
     guard var record = self.current else { return }
-    // Source transcripts must keep their original writing system. Only
-    // explicit translation output is converted to the requested script.
     let clean = TextSanitizer.sanitize(raw)
     guard !clean.isEmpty else { return }
     record.transcript = ExperimentalSpeechSegments.append(clean, to: record.transcript)
@@ -374,9 +359,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
     String(value.trimmingCharacters(in: .whitespacesAndNewlines).prefix(limit))
   }
 
-  /// Opt-in post-recording translation. Changing the keyboard output language
-  /// cannot retroactively alter a stored ASR record. Translation only starts
-  /// here, keeps the original transcript, and saves each confirmed chunk.
   func translateRecord(
     id: UUID, using service: SpeechRecognitionService,
     options selectedOptions: VoiceOutputConfiguration? = nil
@@ -439,8 +421,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
       draft.translationDraftNextChunk = 0
       draft.translationDraftFingerprint = fingerprint
       draft.translationDraftConfiguration = configuration
-      // Keep the previous successfully translated result until replacement
-      // fully completes; never discard source or previous valid translation.
     }
     let initial = draft.translationDraftNextChunk ?? 0
     guard self.writeManifest(draft, includeTranscript: false) else {
@@ -515,8 +495,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
     self.translationTask?.cancel()
   }
 
-  /// Update metadata only. Audio files, transcript and recording timestamps
-  /// are not renamed or moved, so existing exported files remain valid.
   @discardableResult
   func updateRecord(id: UUID, title: String, notes: String) -> Bool {
     guard var record = (self.current?.id == id ? self.current : nil)
@@ -570,8 +548,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
                                               includingPropertiesForKeys: nil) else { return }
     var unreadable = 0
     let loaded = folders.compactMap { folder -> MeetingRecord? in
-      // Preserve unrecognized meeting folders instead of silently hiding
-      // their saved audio after interrupted writes or process termination.
       guard let folderID = UUID(uuidString: folder.lastPathComponent) else { return nil }
       guard let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
             let record = try? JSONDecoder().decode(MeetingRecord.self, from: data),
@@ -597,9 +573,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
     }.sorted { $0.startedAt > $1.startedAt }
   }
 
-  /// Import a finished local two-party session without deleting its draft.
-  /// Original ASR and translated segments remain distinct, and every CAF
-  /// part is copied before the manifest becomes visible to the Meetings list.
   @discardableResult
   func saveConversation(
     turns: [ConversationTurn], audioDirectory: URL
@@ -607,13 +580,9 @@ final class MeetingRecordingCoordinator: ObservableObject {
     guard !turns.isEmpty, !self.isRecording, !self.isFinalizing,
           self.translatingRecordID == nil,
           let root = Self.meetingsDirectory() else { return false }
-    // A previous import may already be committed even when its source draft
-    // could not be removed. Compare stable turn IDs before allocating a new meeting.
     self.reloadRecords()
     let turnIDs = turns.map(\.id)
     if let saved = self.records.first(where: { $0.conversationTurns?.map(\.id) == turnIDs }) {
-      // A retry may have changed the transcript or language without changing
-      // turn IDs. Never delete a newer draft because an older import exists.
       guard saved.conversationTurns == turns else {
         FeatureDiagnostics.record(.conversation, .blocked)
         return false
@@ -684,7 +653,6 @@ final class MeetingRecordingCoordinator: ObservableObject {
     case invalidFilename, manifest
   }
 
-  /// Delete only a saved, inactive recording. Audio and transcripts share its folder.
   @discardableResult
   func deleteRecord(id: UUID) -> Bool {
     guard records.contains(where: { $0.id == id }),

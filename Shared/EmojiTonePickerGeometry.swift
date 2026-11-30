@@ -1,6 +1,5 @@
 import Foundation
 
-/// Coordinates are relative to the touched cell. Variant order stays left to right.
 struct EmojiTonePickerGeometry: Sendable {
   struct Bounds: Sendable {
     let minX: Double

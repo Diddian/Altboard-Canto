@@ -1,15 +1,10 @@
 import Foundation
 
-/// A contiguous hit map for an alphabetic key row. The visible key rectangles
-/// stay unchanged; the first and last cells also absorb their row margins.
-/// Inspired by JBoard's bounded boundary shifts, not Apple's private code.
 enum KeyTouchMap {
   static let predictiveLimit = 0.12
   static let combinedLimit = 0.18
   static let visibleGap: Double = 6
 
-  /// Every boundary is shared by two adjacent keys. Probability and learned
-  /// calibration may move that boundary by at most 18% of a key cell.
   static func boundaries(
     width: Double, keyCount: Int, horizontalInset: Double,
     weights: [Double] = [], calibrations: [Double] = []
@@ -48,8 +43,6 @@ enum KeyTouchMap {
       weights: weights, calibrations: calibrations
     )
     guard edges.count == keyCount + 1 else { return nil }
-    // A row contains no horizontal dead zones. Exact boundary taps resolve
-    // consistently to the key on the right.
     var low = 0
     var high = keyCount
     while low < high {
@@ -71,8 +64,6 @@ enum KeyTouchMap {
   }
 }
 
-/// Prefer only next letters that are actually supported by offline candidate
-/// completions. No external calls and no prediction when evidence is missing.
 enum KeyTouchPrediction {
   static func weights(
     typed: String?, completions: [String], row: [String]

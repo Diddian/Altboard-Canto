@@ -1,13 +1,10 @@
 import Foundation
 
-/// A verified lexicon reading, never an ungrounded phonetic substitution.
 struct CantoneseNgramPiece: Equatable {
   let text: String
   let romanization: String
 }
 
-/// Bounded, offline beam search. All lookup and frequency state lives only
-/// for the current candidate request; no host text or typing history is stored.
 enum CantoneseNgramDecoder {
   private struct Route {
     var text: String

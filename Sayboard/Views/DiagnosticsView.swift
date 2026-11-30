@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 import CoreHaptics
 
-/// Persistent Settings destination; independent of initial setup/onboarding.
 struct DiagnosticsView: View {
   @EnvironmentObject private var permissions: PermissionService
   @EnvironmentObject private var speech: SpeechRecognitionService

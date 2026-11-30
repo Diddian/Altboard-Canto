@@ -37,7 +37,6 @@ struct OnboardingInputMethodView: View {
   @State private var selection = KeyboardInputSetupSelection()
 }
 
-/// The same options are used by first-run setup and the Keyboard settings page.
 struct KeyboardInputSetupView: View {
   var body: some View {
     ScrollView {

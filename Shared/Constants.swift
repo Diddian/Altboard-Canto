@@ -3,7 +3,6 @@ import Foundation
 enum AppGroup {
   static let baseIdentifier = "group.app.sayboard.shared"
 
-  // SideStore can add an Apple Team suffix to both app and App Group IDs.
   static var identifier: String { resolvedGroup?.identifier ?? baseIdentifier }
   static var containerURL: URL? { resolvedGroup?.url }
   static var sharedDefaults: UserDefaults? {
@@ -166,7 +165,7 @@ enum SharedKey {
   static let keyboardAutoCapitalizationEnabled = "keyboardAutoCapitalizationEnabled"
   static let keyboardAutoCorrectionEnabled = "canto.keyboard.autoCorrectionEnabled.v1"
   static let keyboardSpellCheckingEnabled = "canto.keyboard.spellCheckingEnabled.v1"
-  static let keyboardTypingLanguage = "keyboardTypingLanguage" // Legacy: ignored by Alphabet.
+  static let keyboardTypingLanguage = "keyboardTypingLanguage"
   static let keyboardRomanizationScheme = "keyboardRomanizationScheme"
   static let keyboardHapticStrength = "keyboardHapticStrength"
   static let periodShortcutEnabled = "periodShortcutEnabled"
@@ -325,7 +324,6 @@ enum AppLanguageConfig {
   ]
   static let fallback = "en"
 
-  /// The former generic Chinese catalog contained Simplified Chinese.
   static func migratedStoredLanguage(_ code: String) -> String {
     if code == "zh" { return "zh-Hans" }
     return code

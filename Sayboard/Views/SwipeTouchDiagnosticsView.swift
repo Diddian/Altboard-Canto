@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Optional aggregate diagnostics; never displays or stores what was typed.
 struct SwipeTouchDiagnosticsView: View {
   @AppStorage(SharedKey.keyboardSwipeDiagnosticsEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var diagnosticsEnabled = false

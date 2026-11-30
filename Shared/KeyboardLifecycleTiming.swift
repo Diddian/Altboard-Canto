@@ -1,7 +1,5 @@
 import Foundation
 
-/// Export-only analysis of extension lifecycle events. No host text, touches or
-/// identifiers are captured; phases are measured only within one controller session.
 enum KeyboardLifecycleTiming {
   enum Stage: String, Sendable {
     case loadViewStarting, hostingMounted, willAppear, didAppear

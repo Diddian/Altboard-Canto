@@ -92,7 +92,6 @@ struct SharedSettings {
     }
     nonmutating set {
       if let newValue, let data = try? JSONEncoder().encode(newValue) {
-        // A disappearing keyboard must not overwrite a newer keyboard's lease.
         let key = newValue.visible ? SharedKey.voiceKeyboardActivity : SharedKey.voiceKeyboardActivityEnded
         self.defaults.set(data, forKey: key)
       } else {
@@ -102,8 +101,6 @@ struct SharedSettings {
     }
   }
 
-  /// Explicit Microphone Only appearance. Old height slider values are
-  /// intentionally ignored; no height preference can resize Alphabet.
   var microphoneKeyboardLayout: MicrophoneKeyboardLayout {
     get {
       guard let raw = defaults.string(forKey: SharedKey.microphoneKeyboardLayout),
@@ -198,8 +195,6 @@ struct SharedSettings {
     }
   }
 
-  /// One user preference shared by onboarding, output toggle and ASR checks.
-  /// Missing key is migrated from the previous per-model preference where possible.
   var preferredSpokenLanguages: [String] {
     get {
       if let stored = defaults.stringArray(forKey: SharedKey.preferredSpokenLanguages) {
@@ -211,8 +206,6 @@ struct SharedSettings {
         : PreferredVoiceLanguages.normalized(Array(legacy).sorted())
     }
     nonmutating set {
-      // Preserve the previous typing configuration when speech is first
-      // changed after upgrading from the shared-language preference.
       if defaults.object(forKey: SharedKey.preferredTypingLanguages) == nil {
         defaults.set(self.preferredSpokenLanguages, forKey: SharedKey.preferredTypingLanguages)
       }
@@ -266,8 +259,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.hasPreparedModelOnce) }
   }
 
-  /// Extra in-keyboard Globe is opt-in. The mandatory iOS switch key
-  /// remains available whenever UIInputViewController requires it.
   var keyboardShowGlobeKey: Bool {
     get { defaults.bool(forKey: SharedKey.keyboardShowGlobeKey) }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.keyboardShowGlobeKey) }
@@ -293,7 +284,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.useCustomSpaceBar) }
   }
 
-  /// App Core Haptics intensity; Apple's native keyboard strength is not exposed.
   var keyboardHapticStrength: Double {
     get {
       let saved = defaults.object(forKey: SharedKey.keyboardHapticStrength) as? Double ?? Self.defaultKeyboardHapticStrength
@@ -304,8 +294,6 @@ struct SharedSettings {
     }
   }
 
-  // Read the actual App Group domain, not UserDefaults.standard's registration.
-  // The initial (unset) value is ON; an explicit user choice of false wins.
   var keyboardHapticsEnabled: Bool {
     get { defaults.object(forKey: SharedKey.keyboardHapticsEnabled) as? Bool ?? true }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.keyboardHapticsEnabled) }
@@ -323,8 +311,6 @@ struct SharedSettings {
     }
   }
 
-  /// Reset only haptic preferences; other keyboard choices are unaffected.
-  /// Both host and extension read these values from the existing App Group.
   func resetKeyboardHaptics() {
     self.keyboardHapticsEnabled = true
     self.keyboardHapticStrength = Self.defaultKeyboardHapticStrength
@@ -338,8 +324,6 @@ struct SharedSettings {
 
   var experimentalLiveDictationEnabled: Bool {
     get {
-      // With a selected Qwen recognizer, live dictation is the default.
-      // An explicit user preference, including OFF, always takes precedence.
       defaults.object(forKey: SharedKey.experimentalLiveDictationEnabled) as? Bool
         ?? (self.selectedVariant.engine == .qwen3
           && ProcessInfo.processInfo.physicalMemory >= 8 * 1_073_741_824)
@@ -347,7 +331,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.experimentalLiveDictationEnabled) }
   }
 
-  /// A provisional memory-tier default; an explicit Diagnostics choice wins.
   var liveFirstWindowSamples: Int {
     get {
       let choice = defaults.integer(forKey: SharedKey.liveFirstWindowSamples)
@@ -379,7 +362,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue.rawValue, forKey: SharedKey.keyboardRomanizationScheme) }
   }
 
-  /// Opt-in corrections; normal word suggestions remain available.
   var keyboardAutoCorrectionEnabled: Bool {
     get { defaults.bool(forKey: SharedKey.keyboardAutoCorrectionEnabled) }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.keyboardAutoCorrectionEnabled) }
@@ -415,7 +397,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.voiceCleanupEnabled) }
   }
 
-  /// Whether the latest dictation result has already used the main-app text model.
   var lastVoiceOutputProcessed: Bool {
     get { defaults.bool(forKey: SharedKey.lastVoiceOutputProcessed) }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.lastVoiceOutputProcessed) }
@@ -566,8 +547,6 @@ struct SharedSettings {
     nonmutating set { defaults.set(newValue, forKey: SharedKey.isLLMProcessing) }
   }
 
-  /// AI rewriting follows the user-controlled keyboard AI Key preference.
-  /// The downloaded model still determines whether actions can execute.
   var llmEnabled: Bool {
     get { self.keyboardShowAIButton }
     nonmutating set { self.keyboardShowAIButton = newValue }
@@ -642,8 +621,6 @@ struct SharedSettings {
     nonmutating set { self.defaults.set(newValue?.uuidString, forKey: "dictationDestinationEpoch") }
   }
 
-  /// Short-lived, request-bound process fingerprint for UIKit hosts which
-  /// provide no document identifier. This contains no typing or host text.
   var dictationOriginProcessMarker: String? {
     get { self.defaults.string(forKey: "canto.dictation.originProcess.v1") }
     nonmutating set {
@@ -651,7 +628,6 @@ struct SharedSettings {
     }
   }
 
-  /// Request-scoped, irreversible field check; never the UIKit identifier.
   var dictationDestinationFingerprint: String? {
     get { self.defaults.string(forKey: "canto.dictation.destinationFingerprint.v1") }
     nonmutating set {

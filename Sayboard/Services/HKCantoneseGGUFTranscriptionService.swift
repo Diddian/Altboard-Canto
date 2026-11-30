@@ -1,8 +1,6 @@
 import Foundation
 import llama
 
-/// An independently owned multimodal handle. Detached decode tasks retain
-/// it until their native work ends, even if the selected model changes.
 private final class HKGGUFRecognizerHandle: @unchecked Sendable {
   let model: OpaquePointer
   let context: OpaquePointer
@@ -115,7 +113,6 @@ final class HKCantoneseGGUFTranscriptionService: ObservableObject {
     guard !Task.isCancelled else { return nil }
     llama_backend_init()
     var modelParams = llama_model_default_params()
-    // CPU-only first: avoid peak Metal allocations during audio capture.
     modelParams.n_gpu_layers = 0
     guard let model = llama_model_load_from_file(modelPath, modelParams) else { return nil }
     var contextParams = llama_context_default_params()
@@ -149,8 +146,6 @@ final class HKCantoneseGGUFTranscriptionService: ObservableObject {
   private nonisolated static func decode(
     recognizer: HKGGUFRecognizerHandle, samples: [Float]
   ) -> String? {
-    // Author's evaluation covers <=30 s; split recordings without loading
-    // several overlapping native recognizers or retaining audio in logs.
     let maxSamples = 30 * 16_000
     var parts = [String]()
     var cursor = 0
@@ -222,7 +217,6 @@ final class HKCantoneseGGUFTranscriptionService: ObservableObject {
     }
     var text = String(decoding: output, as: UTF8.self)
       .trimmingCharacters(in: .whitespacesAndNewlines)
-    // Qwen3-ASR emits language metadata before the actual transcript.
     if let tag = text.range(of: "<asr_text>") {
       text = String(text[tag.upperBound...])
     } else if text.hasPrefix("language ") {

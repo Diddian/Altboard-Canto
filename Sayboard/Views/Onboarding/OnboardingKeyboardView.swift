@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A first-install guide: iOS enables the extension; only the extension can
-/// confirm that the user actually selected Altboard in a host text field.
 struct OnboardingKeyboardView: View {
   var allowsTypingWithoutFullAccess = false
   let onContinue: () -> Void
@@ -137,8 +135,6 @@ struct OnboardingKeyboardView: View {
   @State private var testText = ""
   @FocusState private var testFieldFocused: Bool
 
-  /// Persisted permission probes cannot establish the current keyboard choice.
-  /// Require a callback and a full-access report from this test session.
   private var hasFreshFullAccess: Bool {
     self.permissionService.hasFullAccess
       && self.permissionService.keyboardProbeTimestamp >= self.testStartedAt
@@ -276,7 +272,7 @@ struct OnboardingKeyboardView: View {
     for await _ in events {
       guard !Task.isCancelled, self.page == .test else { return }
       self.permissionService.refreshAll()
-      self.testText = "" // Only typing after Altboard opened counts.
+      self.testText = ""
       self.hasSeenAltboard = true
       return
     }

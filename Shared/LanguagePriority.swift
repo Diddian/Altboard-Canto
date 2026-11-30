@@ -15,7 +15,6 @@ enum LanguagePriority {
     }
   }
 
-  /// A bounded prior: actual word context and confirmed selections can outweigh it.
   static func boosts(_ preferred: [String]) -> [String: Int] {
     Dictionary(uniqueKeysWithValues: self.ordered(preferred).enumerated().map {
       ($0.element, max(0, 6 - $0.offset) * 3)

@@ -2,7 +2,6 @@ import SwiftUI
 import UIKit
 
 #if !APPSTORE
-/// Tests iOS field-local input-mode restoration without changing keyboard selection.
 struct KeyboardSelectionProbeView: View {
   @State private var plainStatus = "Not activated"
   @State private var rememberedStatus = "Not activated"
@@ -152,7 +151,6 @@ private struct KeyboardSelectionProbeField: UIViewRepresentable {
   }
 }
 
-/// Read-only developer view of host input-mode to extension handoff.
 struct KeyboardHandoffMonitorView: View {
   @State private var report: [String: Any] = [:]
 

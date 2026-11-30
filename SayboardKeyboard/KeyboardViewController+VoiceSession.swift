@@ -48,7 +48,6 @@ extension KeyboardViewController {
       visible: true
     )
     settings.synchronize()
-    // Keeping an existing session awake never starts the microphone or ASR.
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.keyboardVoiceActivityChanged)
     self.keyboardState.syncVoiceSessionReadiness()
   }

@@ -24,7 +24,6 @@ struct DictationDelivery: Codable, Equatable, Sendable {
 }
 
 enum OperationPolicy {
-  // Terminal operations do not re-enter the active state on a late callback.
   static func mayTransition(from previous: OperationPhase?, to next: OperationPhase) -> Bool {
     guard let previous else {
       return next != .accepted && next != .running && next != .completed
@@ -105,16 +104,12 @@ enum LiveFinalReconciliation {
     if final.hasPrefix(partial) {
       return .append(String(final.dropFirst(partial.count)))
     }
-    // Correction is destructive only when the full owned insertion is visible.
     guard before?.hasSuffix(marked) == true else { return .review }
     return .replace(prefix + final)
   }
 }
 
 enum LiveFinalDeliveryPolicy {
-  /// A final transcript is delivered after the host may have cleared its
-  /// mutable session flag. Only the immutable delivery, captured request and
-  /// the current UIKit destination can authorize reconciliation.
   static func mayReconcile(
     delivery: DictationDelivery,
     requestToken: String?, ownerToken: String?,

@@ -1,6 +1,5 @@
 name: Build unsigned iPhone IPA
 
-# Single unsigned IPA workflow. All development and automatic IPA builds use main.
 on:
   push:
     branches:
@@ -17,10 +16,7 @@ concurrency:
 jobs:
   build:
     name: Unsigned iOS development build
-    # Manual dispatch from archival feature branches must not create a second IPA.
     if: github.ref == 'refs/heads/main'
-    # macOS 15 ARM64 jobs #52/#54 cancelled before executing a step (0ms billed).
-    # The Intel image also carries Xcode 26.2; use this alternate hosted pool.
     runs-on: macos-15-intel
     timeout-minutes: 55
     steps:
@@ -30,8 +26,6 @@ jobs:
       - name: Select Xcode 26.2
         run: |
           set -euo pipefail
-          # macos-26 jobs stalled for 15 minutes with zero executed steps.
-          # macos-15 is generally available; select Xcode 26.2 if installed.
           XCODE="/Applications/Xcode_26.2.app/Contents/Developer"
           if [ ! -d "$XCODE" ]; then
             echo "ERROR: Xcode 26.2 unavailable on this runner"
@@ -200,7 +194,6 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_cantonese_ngrams.py'
           python3 -m unittest discover -s scripts -p 'test_informal_ngrams.py'
           python3 -m unittest discover -s scripts -p 'test_hk_japanese_lexicon.py'
-          # Regression for blank keycap rows seen on physical iPhone.
           python3 -m unittest discover -s scripts -p 'test_symbol_visibility.py'
           python3 -m unittest discover -s scripts -p 'test_keyboard_initial_layout.py'
           python3 -m unittest discover -s scripts -p 'test_keyboard_safety_contract.py'
@@ -213,7 +206,6 @@ jobs:
             Shared/CantoneseSyllableEditing.swift Shared/CantoneseSchemePreference.swift \
             scripts/verify-scheme-preference.swift
           "$RUNNER_TEMP/scheme-smoke"
-          # impactOccurred(intensity:) may silently fail in the extension sandbox.
           if grep -E '^      generator[.]impactOccurred[(]intensity:' Shared/KeyboardHaptics.swift; then
             echo 'ERROR: use parameterless UIKit impactOccurred() in keyboard'
             exit 1
@@ -355,8 +347,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # The macOS runner's stale SwiftPM binary-artifact cache can prevent
-          # package resolution before the compiler starts.
           ARTIFACT_CACHE="$HOME/Library/Caches/org.swift.swiftpm/artifacts"
           rm -rf "$ARTIFACT_CACHE"
           build_iphone() {
@@ -429,8 +419,6 @@ jobs:
             exit 1
           }
 
-          # No developer credential is needed. These ad-hoc signatures only
-          # carry capability requests for SideStore to re-sign on the device.
           for dir in "$APP/Frameworks" "$APP/PlugIns/SayboardKeyboard.appex/Frameworks"; do
             if [ -d "$dir" ]; then
               for item in "$dir"/*; do
@@ -516,8 +504,6 @@ jobs:
             echo "Source: \`$GITHUB_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # A separate tag per attempt keeps every earlier download intact.
-      # Development builds never replace the previously accepted rolling IPA.
       - name: Publish direct development IPA download
         env:
           GH_TOKEN: ${{ github.token }}

@@ -25,13 +25,11 @@ final class AudioBufferAccumulator: Sendable {
     self.buffer.withLock { $0.append(newSamples) }
   }
 
-  /// Fixed-size copy for live ASR; avoids copying a long recording.
   func chunk(from offset: Int, count: Int) -> [Float]? {
     guard offset >= 0, count > 0, count <= 16_000 * 20 else { return nil }
     return self.buffer.withLock { $0.chunk(from: offset, count: count) }
   }
 
-  /// Consume one bounded meeting segment while the recorder keeps writing.
   func consume(count: Int) -> [Float]? {
     guard count > 0, count <= 16_000 * 20 else { return nil }
     return self.buffer.withLock { $0.consume(count: count) }

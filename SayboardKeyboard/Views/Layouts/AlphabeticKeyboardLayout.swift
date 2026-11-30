@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// QWERTZ / QWERTY keyboard with the existing mic and a built-in offline Jyutping IME.
 struct AlphabeticKeyboardLayout: View {
   let proxy: KeyboardProxy
   @ObservedObject var keyboardState: KeyboardState
@@ -54,7 +53,6 @@ struct AlphabeticKeyboardLayout: View {
   @State private var nextLatinWords = [LatinWordSuggestion]()
   @State private var predictionAnchor: String?
   @State private var nextChineseQuoteCloses = false
-  // English/German swipe typing is always available.
   private let swipeTypingEnabled = true
   @State private var latinRefreshTask: Task<Void, Never>?
   @State private var cantoneseRefreshTask: Task<Void, Never>?
@@ -133,7 +131,6 @@ struct AlphabeticKeyboardLayout: View {
     KeyboardChromeMetrics(keyboardState: self.keyboardState)
   }
 
-  /// Reference: IMG_9658.jpeg at inferred 3x scale (45pt keys, 11pt row gaps).
   private static let rowSpacing = KeyboardLayoutGeometry.alphabetRowSpacing
   private static let edgeInset = KeyboardLayoutGeometry.alphabetEdgeInset
   private static let secondInset = KeyboardLayoutGeometry.alphabetSecondInset
@@ -152,8 +149,6 @@ struct AlphabeticKeyboardLayout: View {
         )
       } else {
       self.toolbar
-        // Keep every toolbar button completely inside the keyboard's
-        // clipping bounds. A negative offset cut the mic and icons off.
         .padding(.top, KeyboardLayoutGeometry.alphabetToolbarTopInset.kbScaled)
         .padding(.bottom, KeyboardLayoutGeometry.alphabetToolbarBottomInset.kbScaled)
       Group {
@@ -173,7 +168,6 @@ struct AlphabeticKeyboardLayout: View {
             FeatureDiagnostics.record(.keyboardRender, .strokeGridMounted)
           }
         } else {
-          // Keep the three-row touch bands under one UIKit touch owner.
           VStack(spacing: 0) {
             self.firstKeyRow
               .frame(height: KeyboardChromeMetrics.keyHeight + Self.rowSpacing.kbScaled / 2,
@@ -185,8 +179,6 @@ struct AlphabeticKeyboardLayout: View {
               .frame(height: KeyboardChromeMetrics.keyHeight + Self.rowSpacing.kbScaled / 2,
                      alignment: .bottom)
           }
-          // Only a confirmed missing-row recovery remounts the UIKit touch rows.
-          // Ordinary field switches reset touch state without replacing the rows.
           .id(self.keyboardState.keyboardTouchRowsRecoveryRevision)
           .overlay {
             if self.page == .letters && self.swipeTypingEnabled
@@ -203,9 +195,6 @@ struct AlphabeticKeyboardLayout: View {
       }
       .frame(height: 3 * KeyboardChromeMetrics.keyHeight
         + 2 * Self.rowSpacing.kbScaled)
-      // A cancelled spacebar gesture can miss its end callback. Do not fade
-      // or disable the printable keys when its transient tracking flag sticks.
-      // UIKit keeps the original SpaceBarKey gesture for the active drag.
 
       KeyboardBottomRow(
         proxy: self.proxy,
@@ -280,7 +269,6 @@ struct AlphabeticKeyboardLayout: View {
         self.showsEmojiPage = false
         FeatureDiagnostics.record(.keyboardEmoji, .cancelled)
       }
-      // Never leave alphabet rows dimmed after a host app or field switch.
       self.isCursorTracking = false
       self.cursorRefreshTask?.cancel()
       self.swipeTrail.clear()
@@ -328,7 +316,6 @@ struct AlphabeticKeyboardLayout: View {
           self.swipeAlternatives.removeAll()
         }
       }
-      // Never let a pre-edit span follow the user into a different host field.
       if !self.shapeBuffer.isEmpty &&
          self.shapeHostAnchor != self.proxy.documentContextBeforeInput() {
         self.clearShapeComposition()
@@ -360,7 +347,6 @@ struct AlphabeticKeyboardLayout: View {
 
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-      // Required native switch remains on the action row in every letter state.
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
         if !self.keyboardState.showLLMActions {
           NativeInputModeSwitchKey(
@@ -386,9 +372,6 @@ struct AlphabeticKeyboardLayout: View {
           ((self.offersCantonese && !self.composition.isEmpty)
             || (self.usesShapeMode && !self.shapeBuffer.isEmpty)
             || self.activeLatinWord != nil) {
-        // The full toolbar becomes an iOS-style prediction strip for the
-        // currently typed word, in Cantonese, German, English or another
-        // available preferred spellchecker language. Hide mic and controls.
         self.candidateStrip
         Button {
           self.toggleCandidateGrid()
@@ -528,8 +511,6 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func dismissCandidates() {
-    // Dismiss suggestions without deleting host text. In stroke and shape
-    // input, only the uncommitted code buffer is discarded.
     self.cantoneseRefreshTask?.cancel()
     self.latinRefreshTask?.cancel()
     if self.usesShapeMode { self.clearShapeComposition() }
@@ -658,8 +639,6 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func chooseLatinContinuation(_ choice: LatinWordSuggestion) {
-    // Revalidate the live host context: a cursor move must never insert a
-    // candidate that belonged to another field or an earlier word.
     let context = self.proxy.documentContextBeforeInput()
     let preferred = SharedSettings().preferredTypingLanguages
     guard LatinWordSuggestions.shared.nextWords(
@@ -683,8 +662,6 @@ struct AlphabeticKeyboardLayout: View {
     return self.activeLatinWord ?? self.composition.buffer
   }
 
-  /// Cantonese candidates use content-sized slots; Latin-only keyboards
-  /// retain the native-looking three equal-width suggestion cells.
   private var candidateStrip: some View {
     GeometryReader { geometry in
       let width: CGFloat? = self.offersCantonese ? nil : geometry.size.width / 3
@@ -1029,9 +1006,6 @@ struct AlphabeticKeyboardLayout: View {
   private var touchPredictionPrefix: String? {
     if self.usesShapeMode { return nil }
     if self.offersCantonese && !self.composition.isEmpty {
-      // Candidate pronunciations use canonical Jyutping, but the live input
-      // may mix Jyutping, Yale and Sidney Lau. Neutral hit cells are safer
-      // than predicting the next key using a mismatched romanization.
       return nil
     }
     return self.activeLatinWord
@@ -1113,8 +1087,6 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func handleCharacter(_ character: String) {
-    // Receiving a real key action is definitive evidence that a previous
-    // trackpad gesture is no longer active.
     if self.isCursorTracking { self.isCursorTracking = false }
     if !character.allSatisfy({ $0.isASCII && $0.isLetter }) {
       KeyboardTouchLearning.shared.invalidate()
@@ -1125,7 +1097,6 @@ struct AlphabeticKeyboardLayout: View {
       return
     }
     if self.usesShapeMode && !self.shapeBuffer.isEmpty {
-      // Punctuation never silently commits an unrelated Chinese candidate.
       self.clearShapeComposition()
     }
     self.swipeAlternatives.removeAll()
@@ -1136,8 +1107,6 @@ struct AlphabeticKeyboardLayout: View {
       if character == "「" || character == "『" { self.nextChineseQuoteCloses = true }
       if character == "」" || character == "』" { self.nextChineseQuoteCloses = false }
     }
-    // All Latin typing reaches the host immediately. The offline IME only
-    // suggests; it does not intercept ordinary English text.
     let tracksLetter = self.page == .letters
       && character.count == 1
       && character.allSatisfy { $0.isASCII && $0.isLetter }
@@ -1220,15 +1189,10 @@ struct AlphabeticKeyboardLayout: View {
     self.expandedShapeCandidates.removeAll()
     if self.offersCantonese && !self.composition.isEmpty {
       let prefix = self.composition.buffer
-      // Do not empty the visible row during the 24 ms debounce. The previous
-      // candidates stay visible until the matching lookup is ready, but are
-      // never selectable for a different spelling.
       self.cantoneseRefreshTask = Task { @MainActor in
         do { try await Task.sleep(for: .milliseconds(24)) } catch { return }
         guard !Task.isCancelled, !self.isCursorTracking,
               self.composition.buffer == prefix else { return }
-        // Query the dictionary once. The expanded grid used to repeat the
-        // same SQLite/beam-search work immediately after a compact lookup.
         let gridVisible = self.showsCandidateGrid
         let startedAt = ProcessInfo.processInfo.systemUptime
         let ranked = JyutpingDictionary.shared.candidates(
@@ -1284,15 +1248,12 @@ struct AlphabeticKeyboardLayout: View {
       self.expandedLatinSuggestions.removeAll()
       return
     }
-    // Keep stable suggestions on-screen between asynchronous dictionary lookups.
     let preferred = SharedSettings().preferredTypingLanguages
     let immediate = LatinWordSuggestions.shared.fastChoices(
       for: typed, preferred: preferred, spellCheckEnabled: self.spellCheckingEnabled
     )
     if self.latinSuggestions != immediate { self.latinSuggestions = immediate }
 
-    // Let key-down animation render before asking the installed OS
-    // spellchecker for suggestions. Drop stale work during fast typing.
     self.latinRefreshTask = Task { @MainActor in
       do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
       guard !Task.isCancelled,
@@ -1367,11 +1328,6 @@ struct AlphabeticKeyboardLayout: View {
     self.showsCandidateGrid = false
   }
 
-  /// Delete the *last syllable* of a verified complete Cantonese spelling.
-  /// gamyat → gam (remove yat), not an entire "gamyat" word. Unknown English
-  /// remains normal character-by-character deletion via RepeatDeleteButton.
-  /// Delete a verified last swiped word and its separator on one tap.
-  /// Ordinary keystrokes continue to delete one character.
   private func interceptAlphabeticDelete() -> Bool {
     if self.usesShapeMode && !self.shapeBuffer.isEmpty {
       self.shapeBuffer.removeLast()
@@ -1407,8 +1363,6 @@ struct AlphabeticKeyboardLayout: View {
 
     self.composition.removeLast(count)
     KeyboardInputTrace.record(.syllableDeleted)
-    // Update local state before changing the host; cursor changes can arrive
-    // from the host asynchronously during this multi-character deletion.
     for _ in 0..<count { self.proxy.deleteBackward() }
     self.updateCandidates()
     self.refreshAutomaticShift()
@@ -1456,8 +1410,6 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func choose(_ candidate: JyutpingCandidate) {
-    // The prior row stays visible during debounce, but must not commit a
-    // candidate belonging to the previous spelling.
     guard self.candidateLookupSpelling == self.composition.buffer else {
       FeatureDiagnostics.record(.chineseInput, .rejected)
       return
@@ -1553,7 +1505,6 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func insertShapePunctuation(_ symbol: String) {
-    // A held stroke inserts only the chosen symbol; it never auto-commits.
     self.clearShapeComposition()
     self.handleCharacter(symbol)
   }
@@ -1561,7 +1512,6 @@ struct AlphabeticKeyboardLayout: View {
   private func chooseShape(_ candidate: ChineseShapeCandidate) {
     guard self.usesShapeMode, !self.shapeBuffer.isEmpty,
           candidate.mode == self.chineseMode else { return }
-    // A host field switch invalidates the pending code before any commit.
     guard self.shapeHostAnchor == self.proxy.documentContextBeforeInput() else {
       FeatureDiagnostics.record(.chineseInput, .rejected)
       self.clearShapeComposition()
@@ -1593,14 +1543,11 @@ struct AlphabeticKeyboardLayout: View {
       } else if let first = self.shapeCandidates.first {
         self.chooseShape(first)
       } else {
-        // Invalid codes do not leak internal letters into host text.
         self.clearShapeComposition()
         self.updateCandidates()
       }
       return
     }
-    // Consume a complete multi-character Cantonese reading with Space.
-    // A synchronous lookup covers a quick tap before the 24 ms debounce ends.
     if self.offersCantonese && !self.usesShapeMode && !self.composition.isEmpty {
       let spelling = self.composition.buffer
       let available = self.candidateLookupSpelling == spelling && !self.candidates.isEmpty
@@ -1624,10 +1571,7 @@ struct AlphabeticKeyboardLayout: View {
     self.swipeAlternatives.removeAll()
     self.nextCantoneseWords.removeAll()
     self.predictionAnchor = nil
-    // After punctuation, Space restores the Alphabet page. Digits retain
-    // the numeric page to allow quantities and dates.
     let returnToLetters = self.page != .letters && self.lastInputWasSymbol
-    // Never rewrite Cantonese composition, shape codes, email or URL fields.
     if self.autoCorrectionEnabled && self.page == .letters
         && !self.usesShapeMode
         && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
@@ -1685,7 +1629,6 @@ struct AlphabeticKeyboardLayout: View {
     self.keyboardState.liveDebugAction?(.emojiOpened)
     #endif
     self.emojiReturnPage = self.page
-    // Page navigation must not discard a code the user has not selected yet.
     self.cantoneseRefreshTask?.cancel()
     self.swipeAlternatives.removeAll()
     self.nextCantoneseWords.removeAll()
@@ -1703,8 +1646,6 @@ struct AlphabeticKeyboardLayout: View {
     let epoch = self.keyboardState.documentEpoch
     let preserveShape = !self.shapeBuffer.isEmpty
       && self.shapeHostAnchor == self.proxy.documentContextBeforeInput()
-    // Phonetic letters are already in the host. End their suggestion span
-    // without replacing them or selecting an unconfirmed Chinese candidate.
     self.clearComposition()
     self.proxy.insertText(emoji)
     if preserveShape && epoch == self.keyboardState.documentEpoch {
@@ -1728,18 +1669,14 @@ struct AlphabeticKeyboardLayout: View {
 
   private func toggleNumberPage() {
     if self.usesShapeMode && !self.shapeBuffer.isEmpty {
-      // Page navigation is not a candidate selection.
       self.clearShapeComposition()
     }
-    // Preserve the romanization suffix across ?123 so tone digits still work.
     self.lastInputWasSymbol = false
     self.page = self.page == .letters ? .numbers : .letters
     self.updateCandidates()
   }
 
   private func applyHostKeyboardLayout() {
-    // A new host field can require a different page. Do not reset the page
-    // just because the user typed another character in the same field.
     self.clearComposition()
     self.clearShapeComposition()
     self.page = self.keyboardState.hostInputTraits.prefersNumberPage
@@ -1772,9 +1709,6 @@ struct AlphabeticKeyboardLayout: View {
     }
   }
 
-  // #+= always shows the native Latin symbol grid. When Chinese is selected,
-  // related Traditional Chinese brackets live under long press; the bottom
-  // punctuation row retains 。 ， ？ ！ and the context-aware 「/」 key.
   private static let numbersRow1 = ["1","2","3","4","5","6","7","8","9","0"]
   private static let numbersRow2 = ["-","/",":",";","(",")","$","&","@","\""]
   private static let symbolsRow1 = ["[","]","{","}","#","%","^","*","+","="]
@@ -1788,8 +1722,6 @@ private enum AlphabeticPage {
 }
 
 
-/// The swipe path updates frequently. Keep it in its own observable object
-/// so SwiftUI re-renders only the noninteractive drawing surface, not 26 keys.
 @MainActor
 private final class SwipeTrailState: ObservableObject {
   @Published private(set) var points = [LatinSwipePoint]()
@@ -1805,12 +1737,10 @@ private final class SwipeTrailState: ObservableObject {
   }
 }
 
-/// UIKit draws the trail without taking ownership of keyboard touches.
 private struct SwipeTrailOverlay: View {
   @ObservedObject var trail: SwipeTrailState
 
   var body: some View {
-    // Letter keys have already received a swipe before a drawing view is mounted.
     if self.trail.points.count > 1 {
       ActiveSwipeTrail(points: self.trail.points)
     }

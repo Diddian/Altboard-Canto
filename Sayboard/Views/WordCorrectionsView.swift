@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Unified review and entry point for spoken phrase replacement.
-/// Existing speech-correction and snippet stores retain their distinct
-/// matching stages so saved user rules continue to behave as before.
 struct WordCorrectionsView: View {
   private enum RuleKind: String, CaseIterable {
     case speech

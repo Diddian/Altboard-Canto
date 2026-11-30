@@ -7,8 +7,6 @@ struct EmojiCatalogEntry: Identifiable, Sendable {
   var id: String { self.emoji }
 }
 
-/// Bundled Unicode RGI Emoji sequences, never a request to an online service.
-/// A small common set remains usable if the generated resource is unavailable.
 enum EmojiCatalog {
   static let entries: [EmojiCatalogEntry] = {
     guard let url = Bundle.main.url(forResource: "emoji_catalog", withExtension: "tsv"),
@@ -124,7 +122,6 @@ enum EmojiCatalog {
     }.prefix(limit))
   }
 
-  /// One stable visible page: eight columns by three rows.
   static let recentPageSize = 24
   private static let recentKey = "canto.emoji.recent.v1"
 
@@ -137,8 +134,6 @@ enum EmojiCatalog {
     let saved = defaults?.stringArray(forKey: recentKey) ?? []
     let bounded = boundedRecent(saved)
     if saved.count > recentPageSize {
-      // Retire old entries beyond the first page once, including existing
-      // installs which previously kept two pages.
       defaults?.set(bounded, forKey: recentKey)
     }
     return saved.isEmpty ? boundedRecent(common) : bounded

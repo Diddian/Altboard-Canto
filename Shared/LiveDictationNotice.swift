@@ -1,7 +1,5 @@
 import Foundation
 
-/// A short, localized listening indicator. It never changes transcription,
-/// output language, recording state or the original/final text.
 enum LiveDictationNotice {
   private static let listening: [String: String] = [
     "en": "Listening…",

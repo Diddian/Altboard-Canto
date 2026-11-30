@@ -1,7 +1,6 @@
 import UIKit
 
 #if !APPSTORE
-/// Event categories only: no host text, keystroke values or touch coordinates.
 enum KeyboardLiveDebugAction: String {
   case letterTap = "key.letter"
   case symbolTap = "key.symbol"
@@ -26,7 +25,6 @@ enum KeyboardLiveDebugAction: String {
   case inputMethodChanged = "ime.changed"
 }
 
-/// UIKit-owned overlay remains independent of SwiftUI letter-row rendering.
 @MainActor
 final class KeyboardLiveDebugHUD: UIView {
   private let ink = UIColor(red: 0.22, green: 1.0, blue: 0.08, alpha: 1.0)
@@ -98,7 +96,6 @@ final class KeyboardLiveDebugHUD: UIView {
   func recordAction(_ action: KeyboardLiveDebugAction) {
     if action == .swipeMoving {
       self.swipeMoveCount &+= 1
-      // Show swipe progress without processing every sample on the UI thread.
       guard self.swipeMoveCount % 6 == 0 else { return }
       self.appendEvent("swipe.move x\(self.swipeMoveCount)")
       return

@@ -45,8 +45,6 @@ CASES = {
 
 class UniversalCantoneseTests(unittest.TestCase):
     def test_structural_aliases_and_collisions(self):
-        # Each scheme must be an alias for the same canonical spelling, not
-        # a separately translated dictionary or a second tone reading.
         for word, readings in CASES.items():
             plain, yale, sidney = readings
             with self.subTest(word=word):
@@ -130,13 +128,10 @@ class UniversalCantoneseTests(unittest.TestCase):
                 db.close()
 
     def test_daily_dialogue_long_phrases_and_corrections(self):
-        # Additional entries are explicitly curated instead of arbitrary
-        # combinations of any syllables in the upstream dictionary.
         supplemental = (ROOT / "scripts" / "cantonese-phrases.tsv").read_text(encoding="utf-8")
         known = {}
         for line in supplemental.splitlines():
             word, reading = line.split("\t", 1)
-            # A character may have several valid tonal readings.
             known.setdefault(word, reading)
         for word, reading in {
             "我": "ngo5", "你": "nei5", "妳": "naai5",
@@ -179,8 +174,6 @@ class UniversalCantoneseTests(unittest.TestCase):
                     "SELECT word FROM entries WHERE plain=? AND word=? LIMIT 1",
                     (plain, phrase)
                 ).fetchone(), (phrase,))
-                # The incremental composer can join exact short entries;
-                # no full-length phrase needs to exist for this combination.
                 self.assertEqual(db.execute(
                     "SELECT word FROM entries WHERE plain=? AND word=? LIMIT 1",
                     ("keisat", "其實")
@@ -194,8 +187,6 @@ class UniversalCantoneseTests(unittest.TestCase):
                 db.close()
 
     def test_short_prefix_backfills_single_characters_before_limit(self):
-        # Longer phrases can consume the first 24 prefix matches, leaving
-        # the compact candidate strip almost empty after length filtering.
         db = sqlite3.connect(":memory:")
         try:
             db.execute("CREATE TABLE entries (word TEXT, romanization TEXT, "
@@ -224,8 +215,6 @@ class UniversalCantoneseTests(unittest.TestCase):
                 encoding="utf-8"
             )
             self.assertIn("results.count < 24", dictionary)
-            # Both compact and expanded lookup use the same source order
-            # and per-index depth; only final output count may differ.
             self.assertIn("let queryLimit = 72", dictionary)
             self.assertIn("Array(ordered.prefix(boundedLimit))", dictionary)
             self.assertIn("maxChunks: 3", dictionary)
@@ -246,8 +235,6 @@ class UniversalCantoneseTests(unittest.TestCase):
                 self.assertIn(alias, BUILDER.negative_particle_aliases(word, reading))
         self.assertEqual(BUILDER.negative_particle_aliases("眼", "ngaan5"), [])
         self.assertEqual(BUILDER.negative_particle_aliases("銀行", "ngan4 hong4"), [])
-        # Every existing curated 唔 entry must allow an ng spelling,
-        # whether 唔 is at the start, in the middle or appears twice.
         supplemental = (ROOT / "scripts" / "cantonese-phrases.tsv").read_text(encoding="utf-8")
         negatives = dict(line.split("\t", 1) for line in supplemental.splitlines()
                          if "唔" in line.split("\t", 1)[0])

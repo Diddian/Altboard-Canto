@@ -17,8 +17,6 @@ struct TranscriptionBridge: Sendable {
     )
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      // Pending deliveries may contain user text. Never delete unacknowledged
-      // results to make room; refuse new writes at the bounded queue limit.
       let pending = try FileManager.default.contentsOfDirectory(
         at: folder, includingPropertiesForKeys: nil
       ).filter { $0.pathExtension == "json" }
@@ -76,7 +74,6 @@ struct TranscriptionBridge: Sendable {
       if let token, result.sessionToken == token,
          (allowAnyDestination || result.destinationEpoch == destinationEpoch) { return result }
     }
-    // A scoped request must never fall back to a result from another field/session.
     return token == nil && destinationEpoch == nil ? latest : nil
   }
 
@@ -129,9 +126,6 @@ struct TranscriptionBridge: Sendable {
     AppGroup.containerURL?.appendingPathComponent("dictation-cancel-v1.txt")
   }
 
-  /// Publish a short-lived, local-only processing status for the keyboard.
-  /// No artificial percentage: the ONNX offline recognizer exposes no
-  /// measurable load/decode progress. The UI displays the real elapsed time.
   static func writeVoiceProgress(_ stage: VoiceProcessingStage, rawPreview: String? = nil) {
     guard let url = voiceProgressFileURL else { return }
     let token = SharedSettings().dictationSessionToken

@@ -7,11 +7,6 @@ struct LatinWordSuggestion: Identifiable, Equatable {
   var id: String { language + "|" + text.lowercased() }
 }
 
-/// Offline, OS-backed spelling completions for each preferred language that
-/// UITextChecker has available (especially English and German). No network,
-/// no text upload, no separate model download or writing-language toggle.
-/// A short built-in vocabulary covers common words when iOS dictionaries are
-/// unavailable to a keyboard extension.
 @MainActor
 final class LatinWordSuggestions {
   static let shared = LatinWordSuggestions()
@@ -30,8 +25,6 @@ final class LatinWordSuggestions {
     guard limit > 0, (2...32).contains(typed.count) else { return [] }
     var result = [LatinWordSuggestion]()
     var seen = Set<String>()
-    // Previously confirmed custom words must be searchable again, including
-    // a neutral language bucket when both English and German were enabled.
     let selected = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
     let supported = Set(codes.filter { $0 == "en" || $0 == "de" })
     let learned = selected.compactMap { key, count -> (LatinWordSuggestion, Int)? in
@@ -57,7 +50,6 @@ final class LatinWordSuggestions {
         ))
       }
     }
-    // A few bounded reviewed slang/shortform completions; never auto-expand.
     for choice in InformalNgramStore.shared.completions(
       for: typed, preferred: preferred, limit: min(3, limit)
     ) where choice.text.lowercased() != typed.lowercased() {
@@ -126,8 +118,6 @@ final class LatinWordSuggestions {
         }
       }
 
-      // iOS's dictionary set varies by device. Keep small deterministic
-      // English/German completions, even when the OS has no word lists.
       if code == "en" || code == "de" {
         collect(Self.commonWords[code]?.filter {
           $0.lowercased().hasPrefix(typed.lowercased())
@@ -135,8 +125,6 @@ final class LatinWordSuggestions {
       }
     }
 
-    // Context only reorders explicit choices; personal selection counts win.
-    // Never retain host text or silently replace an abbreviation.
     let weights = InformalNgramStore.shared.contextWeights(
       context: context, current: typed, preferred: preferred
     )
@@ -155,8 +143,6 @@ final class LatinWordSuggestions {
     }.prefix(max(1, limit)).map(\.element))
   }
 
-  /// An opt-in correction must be a unique one-edit candidate and must not
-  /// be a valid word in any chosen language. No host text is stored.
   func automaticCorrection(for typed: String, preferred: [String]) -> String? {
     guard (4...24).contains(typed.count),
           !self.recognizesWholeWord(typed, preferred: preferred) else { return nil }
@@ -178,14 +164,11 @@ final class LatinWordSuggestions {
           && !$0.contains(" ") && (2...32).contains($0.count)
       }
       choices.formUnion(candidates)
-      // Include every plausible spelling across languages, including noun case.
       if choices.count > 1 { return nil }
     }
     return LatinWordSuggestionPolicy.uniqueCorrection(choices, typed: typed)
   }
 
-  /// A buffered shape spelling is kept as Latin only after an actual word
-  /// check, not merely because it resembles the start of a Chinese code.
   func recognizesWholeWord(_ typed: String, preferred: [String]) -> Bool {
     guard (1...32).contains(typed.count) else { return false }
     let lower = typed.lowercased()
@@ -224,8 +207,6 @@ final class LatinWordSuggestions {
       after: context, preferred: preferred, limit: limit
     )
     let counts = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
-    // Do not write user context back to the language model. Confirmed Latin
-    // choices can only advance an existing contextual candidate three places.
     return words.enumerated().sorted { a, b in
       let aCount = (counts[a.element.id] ?? 0)
         + (counts["und|" + a.element.text.lowercased()] ?? 0)
@@ -249,9 +230,6 @@ final class LatinWordSuggestions {
     )
   }
 
-  /// A word selected from a swipe-alternative strip is a confirmed choice.
-  /// Do not learn automatically committed first guesses or ambiguous words
-  /// that could belong to both enabled languages.
   func rememberSwipeAlternative(_ word: String, preferred: [String]) {
     let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
       .filter { $0 == "en" || $0 == "de" }
@@ -272,8 +250,6 @@ final class LatinWordSuggestions {
     remember(LatinWordSuggestion(text: word, language: selectedLanguage))
   }
 
-  /// An unfamiliar word is added only after the user selects its
-  /// quoted literal. Never learn raw gestures or unconfirmed host text.
   @discardableResult
   func rememberCustom(_ word: String, preferred: [String]) -> Bool {
     let cleaned = word.lowercased()
@@ -297,8 +273,6 @@ final class LatinWordSuggestions {
     return true
   }
 
-  /// Words saved by an explicit alternate tap are eligible for future swipes.
-  /// Raw paths and host text are never persisted.
   func learnedSwipeWords(preferred: [String]) -> [String] {
     var permitted = Set(LatinWordSuggestionPolicy.preferredCodes(preferred))
     if !permitted.isDisjoint(with: ["en", "de"]) { permitted.insert("und") }
@@ -314,7 +288,6 @@ final class LatinWordSuggestions {
 
   static let commonWords: [String: [String]] = [
     "en": [
-      // Conversational and informal spellings are valid swipe targets.
       "aite", "wanna", "gonna", "gotta", "kinda", "sorta", "lemme", "gimme",
       "dunno", "ain't", "y'all", "nope", "yup", "nah", "bruh", "sus",
       "lowkey", "highkey", "tho", "cuz", "tbh", "idk", "thinner",
@@ -384,7 +357,6 @@ final class LatinWordSuggestions {
       "write", "writing", "year", "yesterday", "your"
     ],
     "de": [
-      // Informal spoken German, including common QWERTZ swipe words.
       "naja", "joa", "jup", "nö", "krass", "Digga", "Diggi",
       "Alter", "boah", "Moin", "Jein", "Tschüss", "chillen",
       "chillig", "Bock", "ähm", "öhm", "läuft", "safe", "stabil",

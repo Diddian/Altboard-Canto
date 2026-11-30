@@ -1,9 +1,5 @@
 import SwiftUI
 
-/// A fixed, measured canvas handles the two explicit Microphone Only layouts.
-/// The mic is positioned
-/// independently from the fixed key rows so recording can smoothly bring
-/// it to the actual vertical center instead of leaving a large empty void.
 struct StandardKeyboardLayout: View {
   let proxy: KeyboardProxy
   @ObservedObject var keyboardState: KeyboardState

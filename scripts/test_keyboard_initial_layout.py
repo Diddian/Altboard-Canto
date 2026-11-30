@@ -273,8 +273,6 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         self.assertIn("No callbacks can be guaranteed while iOS runs another keyboard.", trace)
         self.assertIn("FeatureDiagnostics.record(.appStartup, .started)", app)
         self.assertIn("FeatureDiagnostics.record(.appStartup, .completed)", app)
-        # Startup milestones are emitted by the app through the shared,
-        # bounded diagnostics recorder; no special-case startup filter is needed.
         self.assertIn("FeatureDiagnostics.record(.appStartup, .started)", app)
         self.assertIn("FeatureDiagnostics.record(.appStartup, .completed)", app)
         self.assertIn("area: area.rawValue, event: event.rawValue", feature)
@@ -328,8 +326,6 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         self.assertIn('private static let maxBytes: off_t = 1_048_576', trace)
         self.assertIn("flock(fd, LOCK_EX)", trace)
         self.assertIn("flock(fd, LOCK_SH)", trace)
-        # A diagnostic record cannot accept arbitrary typed text, host content
-        # or a caller-defined string key. Only bounded enum/number fields exist.
         entry = trace.split("private struct Entry: Codable, Sendable {", 1)[1].split(
             "  }", 1
         )[0]

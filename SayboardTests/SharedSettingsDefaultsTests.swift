@@ -52,7 +52,6 @@ struct SharedSettingsDefaultsTests {
     defer { Self.cleanup(suiteName: suiteName) }
     let settings = SharedSettings(defaults: defaults)
     #expect(settings.microphoneKeyboardLayout == .defaultLayout)
-    // Old stored slider values must never switch the layout automatically.
     defaults.set(0.70, forKey: "keyboardHeightScale")
     #expect(settings.microphoneKeyboardLayout == .defaultLayout)
     settings.microphoneKeyboardLayout = .compact
@@ -177,7 +176,6 @@ struct SharedSettingsDefaultsTests {
     settings.keyboardShowAIButton = true
     #expect(SharedSettings(defaults: defaults).llmEnabled)
 
-    // Recording-language preferences do not own the output-language setting.
     settings.voiceOutputTarget = .german
     settings.preferredSpokenLanguages = ["yue", "en"]
     #expect(SharedSettings(defaults: defaults).voiceOutputTarget == .german)
@@ -342,7 +340,6 @@ struct SharedSettingsDefaultsTests {
     #expect(!reopened.keyboardShowOutputLanguageButton)
     #expect(!reopened.keyboardShowAIButton)
 
-    // A second reset must be idempotent and must not erase unrelated choices.
     reopened.resetKeyboardHaptics()
     #expect(SharedSettings(defaults: defaults).keyboardHapticStrength == SharedSettings.defaultKeyboardHapticStrength)
     #expect(!SharedSettings(defaults: defaults).keyboardShowOutputLanguageButton)

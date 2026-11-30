@@ -1,7 +1,5 @@
 import Foundation
 
-/// Explicit, checksum-verified download of the two files actually required by
-/// the pinned SenseVoice INT8 model. No separate server or archive extractor.
 @MainActor
 enum SenseVoiceModelDownloader {
   enum DownloadError: LocalizedError {
@@ -25,7 +23,7 @@ enum SenseVoiceModelDownloader {
     if let available = ModelDiskReserve.availableBytes(), available < required {
       throw DownloadError.storage
     }
-    progress(0.01) // Connection establishment is not yet transferred bytes.
+    progress(0.01)
     try ModelStorageManager.ensureRootExists()
     let staging = ModelStorageManager.modelsRoot
       .appendingPathComponent(".sensevoice-" + UUID().uuidString, isDirectory: true)

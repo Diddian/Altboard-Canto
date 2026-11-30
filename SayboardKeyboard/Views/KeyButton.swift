@@ -42,7 +42,6 @@ struct KeyButton: View {
         self.recentlyPressed = false
         if self.firesHaptic { KeyboardHaptics.key() }
       } else {
-        // Quick taps can begin/end within one display frame.
         self.recentlyPressed = self.pressEffect
         self.releaseHighlightTask = Task { @MainActor in
           do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
@@ -142,9 +141,6 @@ struct KeyButton: View {
     .foregroundStyle(.primary)
   }
 
-  /// Draw all symbols with font fallback. CoreText glyph paths can be empty
-  /// for Traditional Chinese brackets and punctuation, leaving blank keys
-  /// even though the underlying button continues to accept touches.
   private func symbolText(_ symbol: String, fontSize: CGFloat?) -> some View {
     Text(verbatim: symbol)
       .font(.system(size: (fontSize ?? 22).kbScaled, weight: .regular))

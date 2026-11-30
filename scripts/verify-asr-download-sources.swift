@@ -54,7 +54,6 @@ struct VerifyASRDownloadSources {
     precondition(result.sha == "abc")
     precondition(fallbackCount == 1)
 
-    // Files with an invalid checksum must follow the same retry owner.
     var corruptFallbackCount = 0
     let downloaded: String = try await ASRDownloadSources.withFallback(
       report: { event in

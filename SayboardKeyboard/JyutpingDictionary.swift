@@ -8,8 +8,6 @@ struct JyutpingCandidate: Identifiable, Equatable {
   var id: String { self.text + "|" + self.romanization }
 }
 
-/// Read-only offline lexicon: indexed SQLite lookups, never a network request.
-/// The upstream-derived lexicon is generated and bundled during the IPA build.
 @MainActor
 final class JyutpingDictionary {
   static let shared = JyutpingDictionary()
@@ -62,16 +60,12 @@ final class JyutpingDictionary {
     guard !plain.isEmpty else { return [] }
 
     let boundedLimit = min(200, max(1, limit))
-    // Fixed lookup depth keeps the first compact candidates identical to
-    // the expanded grid while avoiding 200-row lookups on every keystroke.
     let queryLimit = 72
     var results: [JyutpingCandidate] = []
     var usedWords = Set<String>()
     var originRank = [String: Int]()
     func gather(_ sql: String, _ argument: String, rank: Int) {
       for candidate in self.query(sql, argument: argument, limit: queryLimit) {
-        // The candidate UI shows Chinese glyphs, not romanizations: avoid
-        // duplicate glyphs with different tone variants in the same list.
         if usedWords.insert(candidate.text).inserted {
           results.append(candidate)
           originRank[candidate.id] = rank
@@ -79,8 +73,6 @@ final class JyutpingDictionary {
       }
     }
 
-    // Tone digits remain strict Jyutping readings. Untoned input searches
-    // all three indexed spellings; the legacy scheme argument is ignored.
     _ = scheme
     if hasTone {
       gather("SELECT word,romanization FROM entries WHERE compact=? ORDER BY priority LIMIT ?", input, rank: 0)
@@ -91,14 +83,10 @@ final class JyutpingDictionary {
       for column in columns {
         gather("SELECT word,romanization FROM entries WHERE \(column)=? ORDER BY priority LIMIT ?", plain, rank: 0)
       }
-      // Curated multi-syllable combinations of Jyutping/Yale/Sidney Lau.
-      // The indexed table covers only reviewed colloquial phrases.
       gather(
         "SELECT word,romanization FROM mixed_aliases WHERE alias=? ORDER BY priority LIMIT ?",
         plain, rank: 1
       )
-      // A few bounded convenience aliases. Broad vowel substitutions create
-      // false homophones; they do not belong in a keyboard's exact index.
       for alias in CantoneseRomanizationVariants.variants(for: plain).dropFirst().prefix(3) {
         for column in columns {
           gather("SELECT word,romanization FROM entries WHERE \(column)=? ORDER BY priority LIMIT ?", alias, rank: 1)
@@ -118,8 +106,6 @@ final class JyutpingDictionary {
         gather("SELECT word,romanization FROM entries WHERE initials=? ORDER BY priority LIMIT ?", plain, rank: 3)
       }
     }
-    // Corpus-ranked multi-syllable completions are explicit suggestions only.
-    // Keep exact indexed phrases first and the old fallbacks for older IPAs.
     if !hasTone, (6...48).contains(plain.count),
        !results.contains(where: {
          (originRank[$0.id] ?? 3) <= 1 && $0.text.count >= 2
@@ -132,10 +118,7 @@ final class JyutpingDictionary {
       }
     }
 
-    // Compose a short sequence of complete words when no whole-phrase reading
-    // exists. No large synthetic phrase table or raw keystroke history needed.
     if !hasTone, !results.contains(where: { (originRank[$0.id] ?? 3) <= 1 }) {
-      // Preserve multi-character phrase prefixes and expand the final syllable.
       let suffixes = self.suffixCombinations(for: plain, limit: 12)
       if !suffixes.isEmpty {
         for candidate in suffixes where usedWords.insert(candidate.text).inserted {
@@ -153,9 +136,6 @@ final class JyutpingDictionary {
       }
     }
 
-    // An entered syllable yields characters, two complete syllables words,
-    // and three or more can yield phrases. Do not flood a single-character
-    // search with every nine-character phrase sharing its prefix.
     let exactSyllables = results.filter { (originRank[$0.id] ?? 3) <= 1 }
       .map { $0.romanization.split(separator: " ").count }.max() ?? 0
     let maximum: Int
@@ -168,11 +148,6 @@ final class JyutpingDictionary {
       (originRank[$0.id] ?? 3) >= 2 && $0.text.count > maximum
     }
 
-    // A short spelling such as "ga" may have many single-character matches,
-    // but the first 24 prefix rows can be occupied by longer phrases that
-    // the length filter above removes. Backfill only when the compact strip
-    // lacks candidates, filtering by word length *before* SQL LIMIT.
-    // Expanded candidates keep their existing broader search behavior.
     if !hasTone, (2...4).contains(plain.count), maximum >= 1,
        results.count < 24 {
       let preferences = self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:]
@@ -184,8 +159,6 @@ final class JyutpingDictionary {
       }
     }
 
-    // Keep the canonical 之 available even if its upstream dictionary row
-    // falls outside the fixed lookup window for the short spelling zi/ji.
     if ["zi", "zi1", "ji"].contains(input) {
       gather(
         "SELECT word,romanization FROM entries WHERE word='之' AND compact=? ORDER BY priority LIMIT ?",
@@ -193,8 +166,6 @@ final class JyutpingDictionary {
       )
     }
 
-    // Exact single-character readings precede prefix phrases. Personal
-    // selection counts still rank candidates within each result class.
     let counts = self.defaults?.dictionary(forKey: self.memoryKey) as? [String: Int] ?? [:]
     let sharedChoices = ConfirmedChoiceLearning.chineseCounts(defaults: self.defaults)
     var ordered = results.enumerated().sorted { lhs, rhs in
@@ -203,8 +174,6 @@ final class JyutpingDictionary {
       }
       let aGroup = group(lhs.element), bGroup = group(rhs.element)
       if aGroup != bGroup { return aGroup < bGroup }
-      // Method-specific evidence wins; cross-method explicit selections
-      // break ties within the same exact/prefix and character/phrase class.
       let a = (counts[lhs.element.id] ?? 0) * 9
         + ConfirmedChoiceLearning.chinesePreference(lhs.element.text, counts: sharedChoices)
       let b = (counts[rhs.element.id] ?? 0) * 9
@@ -213,9 +182,6 @@ final class JyutpingDictionary {
       return lhs.offset < rhs.offset
     }.map(\.element)
 
-    // Japanese-style の is pronounced as 之 (zi1) in Hong Kong signage.
-    // Retain the ordinary Chinese character first; offer の as an explicit
-    // alternate for Jyutping zi/zi1 and traditional Yale/Sidney Lau ji.
     if ["zi", "zi1", "ji"].contains(input),
        let special = ordered.first(where: { $0.text == "の" }) {
       ordered.removeAll { $0.text == "の" }
@@ -226,8 +192,6 @@ final class JyutpingDictionary {
       ordered.insert(special, at: min(1, ordered.count))
     }
 
-    // Keep authentic ng syllable candidates first, then optionally offer 唔
-    // for users who type ng as shorthand for the canonical m4 negative.
     if !hasTone, plain == "ng",
        let negative = self.query(
          "SELECT word,romanization FROM entries WHERE plain=? AND word='唔' ORDER BY priority LIMIT ?",
@@ -241,9 +205,6 @@ final class JyutpingDictionary {
     return Array(ordered.prefix(boundedLimit))
   }
 
-  /// Canonical syllable boundaries for a fully recognized spelling, used to
-  /// delete only the final phonetic syllable. Prefer phrases over homophonous
-  /// one-syllable entries to avoid deleting more text than requested.
   func exactRomanization(for rawInput: String) -> String? {
     let input = rawInput.lowercased()
     guard !input.isEmpty, input.count <= 96,
@@ -271,8 +232,6 @@ final class JyutpingDictionary {
          ?? self.composedCandidate(for: input))?.romanization)
   }
 
-  /// Exact spelling check prevents prefix-only Chinese suggestions from
-  /// turning arbitrary English Backspace operations into whole-word deletes.
   func hasExactEntry(for rawInput: String) -> Bool {
     let input = rawInput.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
     guard !input.isEmpty, input.count <= 96 else { return false }
@@ -294,8 +253,6 @@ final class JyutpingDictionary {
           || self.composedCandidate(for: input, maxChunks: 3) != nil)
   }
 
-  /// Form A唔A from a verified single-character predicate, without
-  /// storing arbitrary generated phrases or treating every ng as negative.
   private func repeatedNegationCandidate(for spelling: String) -> JyutpingCandidate? {
     guard let base = CantoneseRomanizationVariants.repeatedNegationBase(for: spelling),
           (2...12).contains(base.count) else { return nil }
@@ -326,8 +283,6 @@ final class JyutpingDictionary {
     return nil
   }
 
-  /// Offer the final syllable's homophones after an exact phrase prefix.
-  /// Do not alter the host's uncommitted Latin text.
   private func suffixCombinations(
     for spelling: String, limit: Int
   ) -> [JyutpingCandidate] {
@@ -369,7 +324,6 @@ final class JyutpingDictionary {
       return found
     }
 
-    // Prefer the longest verified prefix and a single-character final syllable.
     for suffixLength in 2...min(6, letters.count - 4) {
       let split = letters.count - suffixLength
       let headSpelling = String(letters[..<split])
@@ -395,9 +349,6 @@ final class JyutpingDictionary {
     return []
   }
 
-  /// Use complete indexed words to assemble longer unspaced utterances.
-  /// Only two/three-chunk forms qualify for automatic Space commitment.
-  /// Longer forms remain explicit candidates until confirmed by the user.
   private func composedCandidate(
     for spelling: String, maxChunks: Int = 8
   ) -> JyutpingCandidate? {
@@ -440,14 +391,12 @@ final class JyutpingDictionary {
       )
     }
     let final = letters.count
-    // Prefer a complete two-word split; it is less ambiguous than three.
     for split in 2...min(14, final - 2) {
       guard let first = exact(0..<split), first.text.count <= 4,
             let second = exact(split..<final), second.text.count <= 5
       else { continue }
       return join([first, second])
     }
-    // A three-word composition also handles 其實 + 我 + 係.
     if final <= 28 {
       for a in 2...min(12, final - 4) {
         guard let first = exact(0..<a), first.text.count <= 4 else { continue }
@@ -461,9 +410,6 @@ final class JyutpingDictionary {
     }
     guard maxChunks > 3, final <= 52 else { return nil }
 
-    // Bounded dynamic segmentation from verified lexicon entries. Favor
-    // fewer, longer matched words; never invent phonetic substitutions.
-    // Memoize substring results and cap SQLite probes during one refresh.
     var paths = Array<[JyutpingCandidate]?>(repeating: nil, count: final + 1)
     paths[0] = []
     var probes = 0
@@ -488,8 +434,6 @@ final class JyutpingDictionary {
     return join(chunks)
   }
 
-  /// Offer corpus-ranked next characters or words after confirmed Chinese text.
-  /// No manually curated context map or typed-text history is required.
   func continuations(after text: String, limit: Int = 9) -> [String] {
     guard !text.isEmpty else { return [] }
     let bounded = max(1, min(limit, 24))
@@ -501,12 +445,9 @@ final class JyutpingDictionary {
       words.append(value)
     }
 
-    // Highest-context trigram first, then ordinary bigrams.
     if self.corpusAvailable {
       for prefix in [String(text.suffix(2)), String(text.suffix(1))] {
         guard !prefix.isEmpty, words.count < bounded else { break }
-        // Short reviewed next-word examples supplement historical HKCanCor.
-        // Predict a whole word, not only the next character in its trigram.
         for value in self.curatedNextWords(after: prefix, limit: 2) {
           collect(value)
         }
@@ -519,7 +460,6 @@ final class JyutpingDictionary {
       }
     }
 
-    // Retain useful dictionary-prefix fallback even without the corpus.
     for prefix in [text, String(text.suffix(2)), String(text.suffix(1))] {
       guard !prefix.isEmpty, words.count < bounded else { break }
       for candidate in self.query(
@@ -533,8 +473,6 @@ final class JyutpingDictionary {
     if words.count < 3 {
       for fallback in ["嘅", "都", "啦", "喎"] { collect(fallback) }
     }
-    // Do not change the corpus counts. Within the existing candidate pool,
-    // previously confirmed words may rise by at most three positions.
     let personal = ConfirmedChoiceLearning.chineseCounts(defaults: self.defaults)
     let ranked = words.enumerated().sorted { a, b in
       func position(_ entry: (offset: Int, element: String)) -> Int {
@@ -610,8 +548,6 @@ final class JyutpingDictionary {
       spelling, limit: limit,
       choices: { code in
         var variants = CantoneseRomanizationVariants.variants(for: code)
-        // Confusable n/l is intentionally scoped to this complete syllable.
-        // Never globally rewrite the letter l inside arbitrary user input.
         if code == "lang" { variants.insert("nang", at: 0) }
         if code == "ng" { variants.insert("m", at: 0) }
         var found = [CantoneseNgramPiece]()
@@ -708,8 +644,6 @@ final class JyutpingDictionary {
     }
     let observed = sqlite3_step(statement) == SQLITE_ROW
       ? Int(sqlite3_column_int(statement, 0)) : 0
-    // Editorial seed weights are not falsely presented as corpus counts.
-    // Only use a small fallback when an N-gram is absent from HKCanCor.
     if observed > 0 { return observed }
     let seedWeight = table == "corpus_words"
       ? self.curatedWordWeights[key] ?? 0 : self.curatedGramWeights[key] ?? 0

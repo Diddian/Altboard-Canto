@@ -57,13 +57,11 @@ struct VerifyMeetingTranslationPolicy {
     precondition(P.pendingChunkIndices(totalChunks: 4, startingAt: 4)?.isEmpty == true)
     precondition(P.pendingChunkIndices(totalChunks: 4, startingAt: -1) == nil)
     precondition(P.pendingChunkIndices(totalChunks: 4, startingAt: 5) == nil)
-    // A saved prefix must survive cancellation; resumption only processes its
-    // missing suffix, even when the first outstanding section is retried.
     let source = ["A", "B", "C", "D"]
     var saved = ["translated A", "translated B"]
     var cursor = 2
     for index in P.pendingChunkIndices(totalChunks: source.count, startingAt: cursor)! {
-      if index == 2 { break } // cancelled before accepting the next section
+      if index == 2 { break }
     }
     precondition(cursor == 2 && saved.count == 2)
     for index in P.pendingChunkIndices(totalChunks: source.count, startingAt: cursor)! {

@@ -25,8 +25,6 @@ enum DictationCapturePolicy {
     awaitingConfirmation && confirmation == .waiting
   }
 
-  /// Engine startup alone does not prove that usable microphone frames arrived.
-  /// Silent frames still confirm capture; signal amplitude is not an oracle.
   static func confirmation(
     sessionHealthy: Bool, ownsCapture: Bool,
     outputFrames: Int, elapsed: TimeInterval

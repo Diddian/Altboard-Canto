@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The single place where users select spoken languages. These preferences
-/// also enable the Cantonese candidate bar in the Alphabet keyboard.
 struct SpeechLanguagesSettingsView: View {
   var inline = false
   var rowsOnly = false
@@ -54,8 +52,6 @@ struct SpeechLanguagesSettingsView: View {
               ),
               for: settings.selectedVariant
             )
-            // Recognition preferences must not reset a separately selected
-            // translation output language.
           }
         )),
         availableLanguages: SpeechLanguages.all,

@@ -1,7 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// User-controlled review and export. Nothing is sent to a service.
 struct LearningDataSettingsView: View {
   @State private var showExporter = false
   @State private var exportedDocument: LearningDataExportDocument?

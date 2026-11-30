@@ -1,6 +1,5 @@
 import Foundation
 
-/// A Hugging Face repository, not a standalone MLX/GGUF model or ZIP URL.
 enum CustomQwenModelSource {
   static let largeDefault = "thieunv/sherpa-onnx-qwen3-asr-1.7B-int8"
   static let smallDefault = "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25"

@@ -71,8 +71,6 @@ struct CantoneseCorrectionsView: View {
   }
 
   private var preview: CantoneseCorrectionResult {
-    // Match the live pipeline: Traditional conversion occurs before final
-    // corrections. This catches words Hans-Hant would otherwise undo.
     CantoneseCorrections.applyDetailed(
       CantoneseOutput.normalize(self.sampleText), customRules: self.rules
     )

@@ -21,7 +21,7 @@ class OperationOwnershipTests(unittest.TestCase):
         suspended = function("Sayboard/Services/BackgroundAudioSession.swift",
                              "func suspendForModelLoad()", "func restoreAfterModelLoad(")
         resumed = function("Sayboard/Services/BackgroundAudioSession.swift",
-                           "func restoreAfterModelLoad(", "/// Single capture gate")
+                           "func restoreAfterModelLoad(", "func beginCapture(")
         stop = function("Sayboard/Services/SpeechRecognitionService.swift",
                         "func stopRecording()", "func cancelRecording()")
         ending = function("Sayboard/Services/BackgroundAudioSession.swift",

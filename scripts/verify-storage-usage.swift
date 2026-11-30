@@ -70,7 +70,6 @@ enum VerifyStorageUsage {
     let inventory = try StorageUsageScanner.scan(roots: roots, routes: routes)
     let expectedBytes = try originalFiles.reduce(Int64(0)) { try $0 + bytes($1) }
     if inventory.totalBytes != expectedBytes || inventory.fileCount != originalFiles.count {
-      // All names and numbers here belong to this synthetic temporary fixture.
       diagnostic("Expected bytes=\(expectedBytes), files=\(originalFiles.count); " +
         "actual bytes=\(inventory.totalBytes), files=\(inventory.fileCount), " +
         "unreadable=\(inventory.unreadableItemCount), roots=\(inventory.scannedRootCount)")

@@ -7,10 +7,8 @@ options:
   xcodeVersion: "26.2"
   generateEmptyDirectories: true
   groupSortPosition: top
-  # Unset, XcodeGen picks the alphabetically first config, AppStore, for builds that name no scheme.
   defaultConfig: Debug
 
-# AppStore is the configuration the App Store archive is built with; it alone compiles the paywall.
 configs:
   Debug: debug
   Release: release
@@ -32,9 +30,6 @@ settings:
     DEAD_CODE_STRIPPING: true
     ENABLE_USER_SCRIPT_SANDBOXING: false
 
-# Pinned, not floored: `from:` lets a fresh checkout resolve above the version the code was
-# written against, so an older commit stops building -- e137cc2 declared FluidAudio 0.7.9 and
-# picked up 0.15.5, whose AsrManager API is different. Upgrades stay a deliberate edit here.
 packages:
   WhisperKit:
     url: https://github.com/argmaxinc/argmax-oss-swift.git
@@ -103,8 +98,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.sayboard.tests
         GENERATE_INFOPLIST_FILE: "YES"
-        # StoreKitTest's own SKTestTransaction.h uses SKPaymentTransactionState, deprecated in iOS 18, and the
-        # explicit module build compiles it with -Werror (iOS 26.2 SDK, verified 2026-09-16).
         OTHER_SWIFT_FLAGS: "$(inherited) -Xcc -Wno-error=deprecated-declarations"
 
   SayboardKeyboard:
@@ -131,7 +124,6 @@ targets:
       testTargets: []
 
 schemes:
-  # Run and Test stay in Debug and never show the paywall; Archive always has it.
   Sayboard:
     build:
       targets:
@@ -149,7 +141,6 @@ schemes:
     archive:
       config: Release
 
-  # For trying the purchase locally against StoreKit/Sayboard.storekit; not used for releases.
   Sayboard StoreKit:
     build:
       targets:

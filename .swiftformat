@@ -1,69 +1,59 @@
-# SwiftFormat Configuration -- Airbnb Style Guide (1:1)
-# https://github.com/airbnb/swift/blob/master/airbnb.swiftformat
 
-# Exclude checkout directories for common package managers.
-# `build` holds the SPM checkouts xcodebuild resolves with `-derivedDataPath build/...`; without it
-# `swiftformat .` rewrites every vendored source, and SPM then refuses to resolve the graph because
-# the checkouts have uncommitted changes.
 --exclude Carthage,Pods,.build,build
 
-# options
 --swift-version 6.2
 --language-mode 5
---self insert # redundantSelf
---import-grouping testable-bottom # sortedImports
---trailing-commas multi-element-lists # trailingCommas
---trim-whitespace always # trailingSpace
---indent 2 #indent
---ifdef no-indent #indent
---indent-strings true #indent
---wrap-arguments before-first # wrapArguments
---wrap-parameters before-first # wrapArguments
---wrap-collections before-first # wrapArguments
---wrap-conditions before-first # wrapArguments
---wrap-return-type never #wrapArguments
---wrap-effects never #wrapArguments
---closing-paren balanced # wrapArguments
---call-site-paren balanced # wrapArguments
---wrap-type-aliases before-first # wrapArguments
---allow-partial-wrapping false # wrapArguments
---func-attributes prev-line # wrapAttributes
---computed-var-attributes prev-line # wrapAttributes
---stored-var-attributes same-line # wrapAttributes
---complex-attributes prev-line # wrapAttributes
---type-attributes prev-line # wrapAttributes
---wrap-ternary before-operators # wrap
---wrap-string-interpolation preserve # wrap
---mark-struct-threshold 20 # organizeDeclarations
---mark-enum-threshold 20 # organizeDeclarations
---organize-types class,struct,enum,extension,actor,protocol # organizeDeclarations
---visibility-order beforeMarks,instanceLifecycle,open,public,package,internal,fileprivate,private # organizeDeclarations
---type-order nestedType,staticProperty,staticPropertyWithBody,classPropertyWithBody,swiftUIPropertyWrapper,instanceProperty,instancePropertyWithBody,staticMethod,classMethod,instanceMethod # organizeDeclarations
---sort-swiftui-properties first-appearance-sort #organizeDeclarations
---type-body-marks remove #organizeDeclarations
---extension-acl on-declarations # extensionAccessControl
---pattern-let inline # hoistPatternLet
---property-types inferred # redundantType, propertyTypes
---type-blank-lines preserve # blankLinesAtStartOfScope, blankLinesAtEndOfScope
---empty-braces spaced # emptyBraces
---ranges preserve # spaceAroundOperators
---operator-func no-space # spaceAroundOperators
---some-any disabled # opaqueGenericParameters
---else-position same-line # elseOnSameLine
---guard-else next-line # elseOnSameLine
---single-line-for-each convert # preferForLoop
---short-optionals always # typeSugar
---semicolons never # semicolons
---doc-comments preserve # docComments
---prefer-synthesized-init-for-internal-structs View,ViewBuilder # redundantMemberwiseInit
+--self insert
+--import-grouping testable-bottom
+--trailing-commas multi-element-lists
+--trim-whitespace always
+--indent 2
+--ifdef no-indent
+--indent-strings true
+--wrap-arguments before-first
+--wrap-parameters before-first
+--wrap-collections before-first
+--wrap-conditions before-first
+--wrap-return-type never
+--wrap-effects never
+--closing-paren balanced
+--call-site-paren balanced
+--wrap-type-aliases before-first
+--allow-partial-wrapping false
+--func-attributes prev-line
+--computed-var-attributes prev-line
+--stored-var-attributes same-line
+--complex-attributes prev-line
+--type-attributes prev-line
+--wrap-ternary before-operators
+--wrap-string-interpolation preserve
+--mark-struct-threshold 20
+--mark-enum-threshold 20
+--organize-types class,struct,enum,extension,actor,protocol
+--visibility-order beforeMarks,instanceLifecycle,open,public,package,internal,fileprivate,private
+--type-order nestedType,staticProperty,staticPropertyWithBody,classPropertyWithBody,swiftUIPropertyWrapper,instanceProperty,instancePropertyWithBody,staticMethod,classMethod,instanceMethod
+--sort-swiftui-properties first-appearance-sort
+--type-body-marks remove
+--extension-acl on-declarations
+--pattern-let inline
+--property-types inferred
+--type-blank-lines preserve
+--empty-braces spaced
+--ranges preserve
+--operator-func no-space
+--some-any disabled
+--else-position same-line
+--guard-else next-line
+--single-line-for-each convert
+--short-optionals always
+--semicolons never
+--doc-comments preserve
+--prefer-synthesized-init-for-internal-structs View,ViewBuilder
 
-# Customized default modifier order to put `override` after access control
---modifier-order private,fileprivate,internal,package,public,open,private(set),fileprivate(set),internal(set),package(set),public(set),open(set),override,final,dynamic,optional,required,convenience,indirect,isolated,nonisolated,nonisolated(unsafe),lazy,weak,unowned,unowned(safe),unowned(unsafe),static,class,borrowing,consuming,mutating,nonmutating,prefix,infix,postfix,async # modifierOrder
+--modifier-order private,fileprivate,internal,package,public,open,private(set),fileprivate(set),internal(set),package(set),public(set),open(set),override,final,dynamic,optional,required,convenience,indirect,isolated,nonisolated,nonisolated(unsafe),lazy,weak,unowned,unowned(safe),unowned(unsafe),static,class,borrowing,consuming,mutating,nonmutating,prefix,infix,postfix,async
 
-# We recommend a max width of 100 but _strictly enforce_ a max width of 130
---max-width 130 # wrap
+--max-width 130
 
-# rules
 --rules anyObjectProtocol
 --rules blankLinesBetweenScopes
 --rules consecutiveSpaces

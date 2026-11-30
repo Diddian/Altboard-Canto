@@ -1,17 +1,4 @@
 #!/bin/bash
-# check-model-sizes.sh -- Compares every declared `downloadSizeMB` against the published archive.
-#
-# The declared constants feed the model card the user reads, so a constant that drifts from what R2
-# actually serves misstates the download in the UI. gemma3OneQAT drifted 33 MB this way before this
-# check existed.
-#
-# Usage:
-#   ./scripts/check-model-sizes.sh              # compare against the live manifest, exit 1 on drift
-#   ./scripts/check-model-sizes.sh --ratios     # also report each speech archive's expansion ratio
-#   ./scripts/check-model-sizes.sh --declared   # print "<rawValue>\t<MB>" and exit
-#
-# Environment variables:
-#   MANIFEST_URL -- defaults to https://models.sayboard.app/manifest.json
 
 set -euo pipefail
 
@@ -38,12 +25,8 @@ REPO_ROOT = Path(os.environ["REPO_ROOT"])
 MANIFEST_URL = os.environ["MANIFEST_URL"]
 MODE = os.environ["MODE"]
 
-# `megabytesInBytes` is decimal (Shared/ModelVariant.swift), so a declared Int is compared against
-# bytes/1e6. The constants are rounded to the nearest MB, which puts an honest one up to half a
-# megabyte either side of the archive; 1 MB accepts that and still catches drift a rebuild causes.
 TOLERANCE_MB = 1.0
 USER_AGENT = "Sayboard-size-check"
-# Enough of the archive's tail to hold the end-of-central-directory record and the comment after it.
 ZIP_TAIL_BYTES = 66_000
 EOCD_SIGNATURE = b"PK\x05\x06"
 CENTRAL_HEADER_SIGNATURE = b"PK\x01\x02"
@@ -107,8 +90,8 @@ def expanded_bytes(url, total):
     return total_uncompressed
 
 
-speech = declared_sizes("Shared/ModelVariant.swift", "enum ModelVariant", "// MARK: - ModelDownloadState")
-text = declared_sizes("Shared/LLMConstants.swift", "enum LLMModelVariant", "// MARK: - LLMAction")
+speech = declared_sizes("Shared/ModelVariant.swift", "enum ModelVariant", "enum ModelDownloadState:")
+text = declared_sizes("Shared/LLMConstants.swift", "enum LLMModelVariant", "enum LLMAction:")
 
 if MODE == "declared":
     for raw_value, mb in {**speech, **text}.items():
@@ -140,9 +123,6 @@ for raw_value, declared_mb in {**speech, **text}.items():
     print(f"{raw_value:46s} {declared_mb:9d} {published_mb:10.1f} {diff:+7.1f}{flag}")
 
 if MODE == "ratios":
-    # Both halves. The text archives were assumed to be stored rather than deflated, which would
-    # have pinned them at 2.0x; two of the eight are in fact deflated, so the assumption has to be
-    # re-checked rather than trusted.
     print()
     print(f"{'model':46s} {'archive MB':>11s} {'expanded MB':>12s} {'peak':>7s}")
     print("-" * 79)

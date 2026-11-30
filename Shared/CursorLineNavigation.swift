@@ -1,9 +1,5 @@
 import Foundation
 
-/// Moves a text caret between explicit newline-delimited lines using the
-/// limited character-offset API available to third-party iOS keyboards.
-/// Soft wraps are deliberately excluded: UITextDocumentProxy has no layout
-/// geometry or line-fragment rects for arbitrary host text fields.
 enum CursorLineNavigation {
   struct Movement: Equatable {
     let characterOffset: Int

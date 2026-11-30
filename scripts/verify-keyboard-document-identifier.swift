@@ -17,7 +17,6 @@ private enum DocumentIdentitySmoke {
     let first = UUID()
     let second = UUID()
 
-    // A transient nil from UIKit must never crash the extension.
     assert(KeyboardDocumentIdentifier.read(from: sample) == nil)
     assert(KeyboardDocumentIdentifier.read(from: NSObject()) == nil)
     assert(KeyboardDocumentIdentifier.read(from: WrongTypeDocumentProxy()) == nil)

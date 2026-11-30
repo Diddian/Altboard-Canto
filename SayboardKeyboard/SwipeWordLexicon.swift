@@ -48,7 +48,6 @@ final class SwipeWordLexicon {
     return low < self.sorted.count && self.sorted[low].word == query
   }
 
-  /// A bounded lexical prefix lookup for the suggestion bar.
   func prefixMatches(_ prefix: String, limit: Int = 10) -> [String] {
     let query = prefix.lowercased()
     guard (3...32).contains(query.count), limit > 0 else { return [] }
@@ -67,9 +66,6 @@ final class SwipeWordLexicon {
     return matches.sorted { $0.frequency > $1.frequency }.prefix(limit).map(\.word)
   }
 
-  /// Endpoint buckets avoid scanning 82k entries during every swipe. Near
-  /// neighbors tolerate small finger start/end offsets; geometry is ranked
-  /// by LatinSwipeDecoder after this frequency-ranked candidate retrieval.
   func nearbyWords(path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
                    fullWidth: Double, limit: Int = 2500) -> [String] {
     guard let first = path.first, let last = path.last else { return [] }

@@ -84,8 +84,6 @@ extension SpeechRecognitionService {
     }
 
     if case .text(let output) = result {
-      // Keep speech-to-text in its actual source script. Apply script conversion
-      // only to an explicitly selected output language after recognition.
       let rawText = TextSanitizer.sanitize(output.text)
       guard !rawText.isEmpty else {
         self.settings.lastDictationOutcome = .noSpeech
@@ -96,17 +94,12 @@ extension SpeechRecognitionService {
       if let unexpected = PreferredVoiceLanguages.unexpectedScript(
         in: rawText, allowed: self.recordingSpokenLanguages
       ) {
-        // Source preferences are a recognition hint, not an allowlist.
-        // Recognized text must reach translation even when the script is new.
         FeatureDiagnostics.record(.language, .fallback)
         DiagnosticLog.write(
           "asr: unpreferred script '\(unexpected)' detected; source retained for output processing"
         )
       }
 
-      // Recognition languages are captured for this recording, but output
-      // preferences are live App Group settings. A later language selection
-      // must override the preference present when microphone capture began.
       self.settings.synchronize()
       let savedCorrections = self.settings.cantoneseCorrectionRules
       let corrections = CantoneseCorrections.applyDetailed(
@@ -127,8 +120,6 @@ extension SpeechRecognitionService {
         let options = self.settings.voiceOutputConfiguration
         let stage: VoiceProcessingStage = options.target != .original ? .translating
           : (options.needsLLM ? .editing : .finalizing)
-        // Live dictation remains in the spoken language. Only the final
-        // bridge result is translated or cleaned, never the raw preview.
         TranscriptionBridge.writeVoiceProgress(stage, rawPreview: rawText)
 
         var finalText = correctedText
@@ -145,8 +136,6 @@ extension SpeechRecognitionService {
         }
 
         guard self.isCurrentDictation(requestToken) else { return }
-        // Offline model loading/inference may take long enough for another
-        // language tap. Never insert output generated for an obsolete target.
         self.settings.synchronize()
         switch VoiceOutputSelectionPolicy.decide(
           processed: options, current: self.settings.voiceOutputConfiguration,
@@ -167,19 +156,14 @@ extension SpeechRecognitionService {
 
         if modelOutputMissing {
           if options.target != .original {
-            // Never replace requested translated output with source language.
             self.settings.lastDictationOutcome = .processingFailed
             FeatureDiagnostics.record(.voiceOutput, .failed, failureReason: .inferenceUnavailable)
             DiagnosticLog.write("voice: selected output language unavailable; raw speech retained in history")
             return
           }
-          // Cleanup is optional. Preserve original-language dictation while
-          // making the missing edit observable rather than claiming it ran.
           FeatureDiagnostics.record(.voiceOutput, .fallback)
         }
 
-        // Corrections are applied after display normalization for original /
-        // Cantonese targets, preserving the Hong Kong greeting 喂.
         let displayText = TechnicalTextFormatter.format(
           CantoneseOutput.normalizeDictation(
             finalText, options: options, preferredLanguages: self.recordingSpokenLanguages
@@ -199,8 +183,6 @@ extension SpeechRecognitionService {
             ? VoiceOutputScriptPolicy.simplify(styledText) : styledText
         }
 
-        // Recheck immediately before the irreversible app-to-keyboard handoff.
-        // Excessive changes fail closed rather than committing stale language.
         self.settings.synchronize()
         switch VoiceOutputSelectionPolicy.decide(
           processed: options, current: self.settings.voiceOutputConfiguration,
@@ -261,8 +243,6 @@ extension SpeechRecognitionService {
       return
     }
 
-    // An installed tap can fail before writing any frames. Keep real failed
-    // recordings recoverable without adding empty files to voice history.
     guard result.duration.isFinite, result.duration > 0 else {
       try? FileManager.default.removeItem(at: result.url)
       self.currentAudioFileName = nil

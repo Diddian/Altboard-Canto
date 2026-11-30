@@ -20,7 +20,6 @@ enum VerifyKeyboardHostGeometry {
     for _ in 0..<100 { geometry.update(width: 440, height: 277) }
     precondition(emissions == 2)
 
-    // Temporary empty bounds during dismissal must not unmount the keyboard.
     geometry.update(width: 0, height: 0)
     geometry.update(width: -.infinity, height: 277)
     geometry.update(width: 440, height: .nan)

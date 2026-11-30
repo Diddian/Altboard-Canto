@@ -1,14 +1,9 @@
 #!/bin/bash
-# lint-strings.sh — Lint .xcstrings catalogs for missing/empty translations.
-# Exit 0 = all good, exit 1 = errors found.
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Prune by directory name while walking, not by matching the whole path: `-path '*/.*'` also
-# rejects every catalog when the repo root itself sits under a dot directory, which is where
-# `git worktree` puts trees under `.claude/`.
 CATALOGS=$(find "$REPO_ROOT" -mindepth 1 \
   \( -name '.*' -o -name 'DerivedData' \) -prune -o \
   -name '*.xcstrings' -print)
@@ -23,9 +18,6 @@ import json
 import sys
 import os
 
-# ============================================================================
-# Constants
-# ============================================================================
 
 COLOR_RED = "\033[31m"
 COLOR_YELLOW = "\033[33m"
@@ -33,9 +25,6 @@ COLOR_GREEN = "\033[32m"
 COLOR_BOLD = "\033[1m"
 COLOR_RESET = "\033[0m"
 
-# ============================================================================
-# Lint Logic
-# ============================================================================
 
 def string_units(localization):
     """Yield every stringUnit of one localization, including those nested under plural or device
@@ -64,7 +53,6 @@ def lint_catalog(path):
     if not strings:
         return 0, 0
 
-    # Auto-discover all non-source languages present across all keys.
     all_languages = set()
     for key, entry in strings.items():
         localizations = entry.get("localizations", {})
@@ -73,7 +61,6 @@ def lint_catalog(path):
                 all_languages.add(lang)
 
     if not all_languages:
-        # No non-source languages found — nothing to check.
         return 0, 0
 
     sorted_languages = sorted(all_languages)
@@ -127,13 +114,8 @@ def lint_catalog(path):
     return errors, warnings
 
 
-# ============================================================================
-# Main
-# ============================================================================
 
 def main():
-    # One path per line: find emits them that way, and splitting on whitespace instead would cut
-    # any path containing a space in half.
     paths = sys.argv[1].splitlines()
     total_errors = 0
     total_warnings = 0
@@ -146,7 +128,6 @@ def main():
         total_errors += errors
         total_warnings += warnings
 
-    # Summary
     print()
     if total_errors == 0 and total_warnings == 0:
         print(f"{COLOR_GREEN}String catalogs OK — no issues found.{COLOR_RESET}")

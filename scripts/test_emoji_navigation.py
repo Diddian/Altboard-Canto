@@ -86,7 +86,7 @@ class EmojiNavigationTests(unittest.TestCase):
         )[0]
         self.assertIn('self.search += " "', space)
         self.assertNotIn("self.proxy", space)
-        bottom = self.emoji.split("private var bottomRow:", 1)[1].split("/// Tapping", 1)[0]
+        bottom = self.emoji.split("private var bottomRow:", 1)[1].split("private struct EmojiTouchCell", 1)[0]
         self.assertIn("if self.searchActive && !self.search.isEmpty", bottom)
         self.assertIn("} else if !self.searchActive {\n          self.proxy.deleteBackward()", bottom)
         self.assertIn('Text("No Emoji found")', self.emoji)

@@ -1,7 +1,5 @@
 import Foundation
 
-/// A renewable visibility lease contains no host, field or typing information.
-/// It expires if iOS suspends or terminates the keyboard without a hide callback.
 enum VoiceSessionPolicy {
   static let keyboardRenewalInterval: TimeInterval = 15
   static let keyboardLeaseDuration: TimeInterval = 45

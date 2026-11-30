@@ -5,8 +5,6 @@ import Darwin
 import Glibc
 #endif
 
-/// Local, bounded lifecycle metadata. Never record host text, keystrokes,
-/// cursor locations, raw host identifiers, audio, or touch paths.
 enum KeyboardLifecycleTrace {
   enum Event: String, Sendable {
     case loadViewStarting
@@ -31,8 +29,6 @@ enum KeyboardLifecycleTrace {
 
     var needsImmediateWrite: Bool {
       switch self {
-      // Keep only indispensable crash/first-load evidence synchronous.
-      // Routine focus, field and mode transitions stay on the background queue.
       case .loadViewStarting, .memoryWarning,
            .renderSuspicious, .renderRefreshRequested: true
       default: false
@@ -51,7 +47,6 @@ enum KeyboardLifecycleTrace {
     }
   }
 
-  /// A snapshot of view geometry and hit testing, not a screenshot or input record.
   struct RenderProbe: Codable, Sendable {
     let checkpoint: String
     let expectedHeight: Int
@@ -76,8 +71,6 @@ enum KeyboardLifecycleTrace {
     let letterRowsExpected: Bool
   }
 
-  /// Document input mode is observable only while this extension is running.
-  /// Available languages are installed modes, not the currently selected keyboard.
   struct InputModeProbe: Codable, Sendable {
     let documentModePresent: Bool
     let documentLanguage: String?
@@ -180,8 +173,6 @@ enum KeyboardLifecycleTrace {
     #endif
   }
 
-  /// This probe runs in our own host app, including when the keyboard extension
-  /// has not started. A language hint is not a third-party keyboard identifier.
   static func recordHostInputMode(
     _ event: HostSelectionEvent,
     responderLanguage: String?, notificationLanguage: String?,
@@ -297,8 +288,6 @@ enum KeyboardLifecycleTrace {
     ]
   }
 
-  /// A separate export summary for keyboard field clears and lifecycle changes.
-  /// Clearing the input may follow Send; it does not prove Send was pressed.
   private static func postSubmitReview(for events: [[String: Any]]) -> [String: Any] {
     let names: Set<String> = [
       Event.hostTextCleared.rawValue, Event.documentChanged.rawValue,
@@ -320,8 +309,6 @@ enum KeyboardLifecycleTrace {
         "renderCheckpoint": (item["renderProbe"] as? [String: Any])?["checkpoint"] ?? ""
       ]
     }
-    // Export-only correlation: iOS may dispose of a keyboard extension
-    // without calling didDisappear, which is not evidence of a crash.
     var beganDisappearing = Set<String>()
     var completedDisappearing = Set<String>()
     for item in events {
@@ -340,9 +327,6 @@ enum KeyboardLifecycleTrace {
     ]
   }
 
-  /// Memory is sampled on lifecycle transitions and an infrequent timer.
-  /// A new process after an unfinished session may be a normal iOS switch;
-  /// only a system JetsamEvent or crash report can confirm termination cause.
   private static func memoryReview(for events: [[String: Any]]) -> [String: Any] {
     var samples = [[String: Any]]()
     var processOrder = [String]()
@@ -351,7 +335,6 @@ enum KeyboardLifecycleTrace {
     var peaks = [String: Int]()
 
     for event in events {
-      // Host-app probe records have no extension memory footprint.
       if (event["process"] as? String) == "app" { continue }
       let process = event["processLaunchID"] as? String ?? "legacy"
       if !processOrder.contains(process) { processOrder.append(process) }
@@ -398,8 +381,6 @@ enum KeyboardLifecycleTrace {
     ]
   }
 
-  /// Correlate transient UIKit document-ID gaps with extension lifecycle.
-  /// Never export the document identifier or any host text.
   private static func documentIdentityReview(for events: [[String: Any]]) -> [String: Any] {
     let transitionEvents = Set([
       Event.documentIdentifierUnavailable.rawValue,
@@ -460,8 +441,6 @@ enum KeyboardLifecycleTrace {
     ]
   }
 
-  /// Host field IDs delimit the observation window. Extension event sessions
-  /// are preserved, but cannot establish which text field was on screen.
   private static func handoffReview(for events: [[String: Any]]) -> [String: Any] {
     let signals: [KeyboardHandoffAnalyzer.Signal] = events.flatMap { item -> [KeyboardHandoffAnalyzer.Signal] in
       guard let time = (item["timestampMs"] as? NSNumber)?.int64Value,
@@ -478,7 +457,6 @@ enum KeyboardLifecycleTrace {
         guard snapshot["fieldIsFirstResponder"] as? Bool == true else { return [] }
         if name == "hostProbe.editingBegan" || name == "hostProbe.inputModeChanged" {
           let language = snapshot["responderLanguage"] as? String
-          // Legacy mis and current mul are hints, not keyboard identity.
           let isMultilingualHint = language == "mul" || language == "mis"
           return [.init(time, isMultilingualHint ? .hostLanguageHint : .hostOther,
                         remembersSelection: remembers, activationID: activationID)]
@@ -523,8 +501,6 @@ enum KeyboardLifecycleTrace {
     ]
   }
 
-  /// Source-local lifecycle timing. Checkpoints are structural, not proof of
-  /// displayed pixels. Missing callbacks remain missing, never zero latency.
   private static func activationTimingReview(for events: [[String: Any]]) -> [String: Any] {
     let samples = events.compactMap { item -> KeyboardLifecycleTiming.Signal? in
       guard let event = item["event"] as? String,

@@ -9,8 +9,6 @@ import pathlib
 import re
 
 SOURCE = "https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt"
-# Pinned from unicode-org/unicodetools tag final-17.0-20250910.
-# CI must not depend on Unicode.org being reachable at build time.
 DATA_DIR = pathlib.Path(__file__).resolve().parent / "data"
 VERSION = "# Version: 17.0"
 EMOJI_NAME = re.compile(r"^E[0-9]+(?:\.[0-9]+)?\s+")
@@ -32,7 +30,6 @@ def parse_catalog(source: str) -> list[tuple[str, str, str]]:
             continue
         emoji = "".join(chr(int(item, 16)) for item in codepoints.split())
         name = EMOJI_NAME.sub("", description.strip().split(" ", 1)[1] if " " in description.strip() else "")
-        # Description format: "😀 E1.0 grinning face".
         if not name:
             desc = description.strip()
             pieces = desc.split(" ", 2)

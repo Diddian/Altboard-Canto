@@ -1,7 +1,6 @@
 import Foundation
 
 extension SpeechRecognitionService {
-  /// Called after capture has started. This uses the existing microphone tap.
   func startExperimentalLiveIfNeeded() {
     guard self.settings.experimentalLiveDictationEnabled,
           self.settings.selectedVariant.engine == .qwen3,
@@ -20,8 +19,6 @@ extension SpeechRecognitionService {
       var firstReadyRecorded = false
       var modelReadyRecorded = false
       var firstWindow = self.settings.liveFirstWindowSamples
-      // Partial recognition always retains spoken-language output; the final
-      // requested target is translated after Stop and ownership verification.
       let sourceOptions = VoiceOutputConfiguration(
         cleanupEnabled: false, target: .original,
         register: .faithful, customLanguage: ""
@@ -32,8 +29,6 @@ extension SpeechRecognitionService {
           modelReadyRecorded = true
           LiveDictationLatency.mark(.modelReady, token: token)
         }
-        // If the model cold-loaded after 1.5 s of speech accumulated, skip
-        // redundant 0.2/0.5/1 s decodes of old audio; they cannot catch up.
         if !firstCompleted && firstWindow < LiveDictationChunkPolicy.firstQwenSamples
             && self.accumulator.sampleCount - readOffset
                 >= LiveDictationChunkPolicy.firstQwenSamples {
@@ -92,8 +87,6 @@ extension SpeechRecognitionService {
             }
           }
         }
-        // A short first sample might have no words. Retry progressively
-        // with the SAME initial audio, never discarding the first syllables.
         if firstChunk && !published,
            let next = LiveDictationChunkPolicy.retryFirstWindow(after: firstWindow) {
           firstWindow = next
@@ -108,7 +101,6 @@ extension SpeechRecognitionService {
             }
           }
         }
-        // Diagnostic is duration only. No text or audio is logged.
         let decodeSeconds = CFAbsoluteTimeGetCurrent() - started
         if decodeSeconds > 1.5 {
           if !reportedSlow {
@@ -124,8 +116,6 @@ extension SpeechRecognitionService {
     }
   }
 
-  /// Swift cancellation cannot interrupt synchronous native inference.
-  /// Keep the worker counted until decode returns, but bound UI cleanup.
   func awaitExperimentalLiveWorkerExit(_ task: Task<Void, Never>?) async -> Bool {
     for _ in 0..<40 {
       if self.speechWorkers == 0 {
@@ -137,9 +127,6 @@ extension SpeechRecognitionService {
     return false
   }
 
-  /// Native sherpa-onnx decode runs in a detached worker and may ignore
-  /// Swift cancellation. Bound the shutdown wait so Stop cannot hang forever.
-  /// A timed-out decode must remain in use until its native call returns.
   @discardableResult
   func stopExperimentalLive() async -> Bool {
     let task = self.experimentalLiveTask

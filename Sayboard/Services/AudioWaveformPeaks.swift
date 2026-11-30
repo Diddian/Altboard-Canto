@@ -1,4 +1,3 @@
-/// Bounded peak envelope. Adjacent bins merge at capacity; audio is never stored.
 struct AudioWaveformPeaks: Sendable {
   static let maximumBins = 4_096
   private var bins = [Float]()

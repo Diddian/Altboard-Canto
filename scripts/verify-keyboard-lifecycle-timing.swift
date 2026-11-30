@@ -33,8 +33,6 @@ struct KeyboardLifecycleTimingChecks {
     precondition(review.recentAppearances[2].checkpointDelayMs == 200)
     precondition(review.recentAppearances[2].didAppearDelayMs == 20)
 
-    // Partial logs, process restarts, missing events, and stale events must
-    // never fabricate zero-delay activation or associate another session.
     let partial = T.analyze([
       .init(10, .loadViewStarting, session: "first"),
       .init(20, .hostingMounted, session: "second"),
@@ -52,8 +50,6 @@ struct KeyboardLifecycleTimingChecks {
     precondition(partial.p95ColdLoadToMountMs == nil)
     precondition(partial.p95AppearanceToCheckpointMs == nil)
 
-    // A slow but valid activation must remain in p95, never be replaced by a
-    // zero or omitted as a "normal" event.
     let slow = T.analyze([
       .init(0, .willAppear, session: "slow"),
       .init(21_000, .renderCheckpoint, session: "slow")

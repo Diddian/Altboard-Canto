@@ -1,7 +1,5 @@
 import Foundation
 
-// Minimal fixture for the app's language contract; this verifier only checks
-// deterministic language lookup, not native Bundle resource loading.
 enum AppLanguageConfig {
   static let fallback = "en"
   static let supported: Set<String> = ["en", "de", "zh-Hans", "zh-Hant"]

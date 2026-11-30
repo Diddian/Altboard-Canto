@@ -1,8 +1,6 @@
 import Foundation
 import SQLite3
 
-/// Read-only editorial seed vocabulary and contextual suggestions.
-/// The database also holds observed HKCanCor counts, in separate tables.
 @MainActor
 final class InformalNgramStore {
   static let shared = InformalNgramStore()
@@ -27,7 +25,6 @@ final class InformalNgramStore {
     LanguagePriority.ordered(preferred, available: ["en", "de", "yue"])
   }
 
-  /// Each statement uses an indexed prefix or exact-match query and a hard cap.
   private func rows(_ sql: String, values: [String], limit: Int = 32) -> [(String, Int)] {
     guard let database else { return [] }
     var statement: OpaquePointer?
@@ -85,8 +82,6 @@ final class InformalNgramStore {
     return suggestions
   }
 
-  /// Editorial context weights are only a bounded tie-breaker, not a model of
-  /// real conversational frequencies. No raw host text is stored or uploaded.
   func contextWeights(context: String?, current: String?, preferred: [String]) -> [String: Int] {
     let tokens = InformalNgramPolicy.preceding(in: context, current: current)
     let histories = InformalNgramPolicy.histories(for: tokens)

@@ -1,7 +1,5 @@
 import Foundation
 
-/// Fixed teaching examples checked against the bundled shape table sources.
-/// A response only suggests a method; it never changes settings by itself.
 enum KeyboardSetupPolicy {
   static let coreLanguages = ["yue", "en", "de"]
 

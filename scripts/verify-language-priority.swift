@@ -15,7 +15,6 @@ enum VerifyLanguagePriority {
     precondition(LanguagePriority.boost(for: "de", preferred: languages)
       > LanguagePriority.boost(for: "en", preferred: languages))
     precondition(LanguagePriority.boost(for: "fr", preferred: languages) == 0)
-    // Strong local context can outweigh the stored language order.
     precondition(18 + LanguagePriority.boost(for: "en", preferred: languages)
       > LanguagePriority.boost(for: "de", preferred: languages))
     print("Ordered language selection, reordering and bounded ranking passed")

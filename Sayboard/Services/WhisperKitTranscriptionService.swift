@@ -178,11 +178,8 @@ final class WhisperKitTranscriptionService: ObservableObject {
   private func makeDecodingOptions() -> DecodingOptions {
     let settings = SharedSettings()
     settings.synchronize()
-    // Preserve the source language; optional translation happens after ASR.
     let task: DecodingTask = .transcribe
 
-    // WhisperKit's language parameter locks recognition instead of ranking it.
-    // Always auto-detect so unfamiliar source languages remain usable.
     return DecodingOptions(
       task: task,
       language: nil,

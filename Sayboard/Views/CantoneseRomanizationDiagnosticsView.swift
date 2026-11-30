@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Read-only visibility into Cantonese learning; never exports the words used.
 struct CantoneseRomanizationDiagnosticsView: View {
   @State private var evidence = [String: Int]()
   @State private var groupAvailable = false

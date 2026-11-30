@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The three alphabet rows become a fixed-height, horizontal Emoji browser.
-/// Each page has eight columns and three rows; pages cross category boundaries.
 struct EmojiKeyboardView: View {
   let proxy: KeyboardProxy
   @ObservedObject var keyboardState: KeyboardState
@@ -110,8 +108,6 @@ struct EmojiKeyboardView: View {
                       if let tone { EmojiCatalog.preferredTone = tone }
                       self.onInsertEmoji(choice)
                       FeatureDiagnostics.record(.keyboardEmoji, .selected)
-                      // Persist for the next Emoji keyboard visit. Keep this
-                      // visible page fixed so consecutive taps hit the same cell.
                       _ = EmojiCatalog.remember(choice)
                     }
                   )
@@ -283,8 +279,6 @@ struct EmojiKeyboardView: View {
   }
 }
 
-/// Tapping uses the saved skin tone; holding shows the native-style variant row.
-/// Every cell uses the same immediate UIView touch primitive as alphabet keys.
 private struct EmojiTouchCell: View {
   let entry: EmojiCatalogEntry
   let column: Int

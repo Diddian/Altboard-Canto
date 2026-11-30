@@ -32,7 +32,6 @@ enum Qwen3ModelBundle {
   }
 }
 
-/// The recognizer wraps a native sherpa-onnx object. It must stay alive until decode finishes.
 private struct QwenRecognizerHandle: @unchecked Sendable {
   let value: SherpaOnnxOfflineRecognizer
 }
@@ -75,11 +74,9 @@ final class Qwen3TranscriptionService: ObservableObject {
         decoder: decoder,
         tokenizer: tokenizer,
         maxTotalLen: 512,
-        // Permit longer Cantonese speech; EOS still stops short answers early.
         maxNewTokens: 256
       )
       let configuration = sherpaOnnxOfflineModelConfig(
-        // Four CPU threads on a six-core device; keep two on smaller CPUs.
         tokens: "", numThreads: max(2, min(ProcessInfo.processInfo.activeProcessorCount - 1, 4)),
         provider: "cpu", qwen3Asr: model
       )
@@ -99,8 +96,6 @@ final class Qwen3TranscriptionService: ObservableObject {
     )
   }
 
-  /// Stop can wait on the detached native initializer before the original
-  /// loadModel task resumes on MainActor. Finalize from either waiter safely.
   func waitForLoad() async {
     guard let loading = self.loadTask else { return }
     let generation = self.loadGeneration

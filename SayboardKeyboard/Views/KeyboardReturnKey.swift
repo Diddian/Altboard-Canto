@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Mirrors the host field's requested Return appearance. Text insertion is
-/// still performed through the public text-document proxy.
 struct KeyboardReturnKey: View {
   let appearance: KeyboardReturnAppearance
   let enabled: Bool

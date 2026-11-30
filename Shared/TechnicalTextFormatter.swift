@@ -1,7 +1,5 @@
 import Foundation
 
-/// Formats unambiguous technical quantities after ASR and optional translation.
-/// Does not correct acoustic recognition errors or infer missing digits.
 enum TechnicalTextFormatter {
   static func format(_ input: String) -> String {
     guard !input.isEmpty else { return input }
@@ -72,8 +70,6 @@ enum TechnicalTextFormatter {
       .sorted { $0.count > $1.count }
       .map { NSRegularExpression.escapedPattern(for: $0) }
       .joined(separator: "|") + ")"
-    // Avoid matching a number inside an English identifier. Cantonese may
-    // attach unit quantities directly to surrounding Chinese characters.
     return try! NSRegularExpression(
       pattern: "(?<![A-Za-z0-9])(\(number))\\s*(\(units))(?![A-Za-z])",
       options: [.caseInsensitive]

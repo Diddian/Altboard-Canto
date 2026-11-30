@@ -1,7 +1,5 @@
 import Foundation
 
-/// Correlates host-field observations and extension events without claiming
-/// that an input-mode language identifies the keyboard on screen.
 enum KeyboardHandoffAnalyzer {
   static let observationWindowMs: Int64 = 4_000
 
@@ -60,7 +58,6 @@ enum KeyboardHandoffAnalyzer {
     var selections = [Signal]()
     for signal in ordered where signal.kind == .hostLanguageHint {
       guard let activationID = signal.activationID else { continue }
-      // Editing began and input-mode changed can report the same selection.
       if let prior = selections.last,
          prior.activationID == activationID,
          signal.timestampMs - prior.timestampMs < 350 { continue }
@@ -76,7 +73,6 @@ enum KeyboardHandoffAnalyzer {
         if signal.kind == .fieldEnded && signal.activationID == activationID {
           return true
         }
-        // A new test field ends the previous field's observation window.
         return (signal.kind == .hostLanguageHint || signal.kind == .hostOther)
           && signal.activationID != nil && signal.activationID != activationID
       }
@@ -86,7 +82,6 @@ enum KeyboardHandoffAnalyzer {
       }
       let end = min(deadline, focusEnd?.timestampMs ?? deadline,
                     modeAway?.timestampMs ?? deadline)
-      // Do not borrow earlier callbacks or later events from another field.
       let evidence = ordered.filter { signal in
         signal.timestampMs >= start && signal.timestampMs < end
           && signal.activationID == nil

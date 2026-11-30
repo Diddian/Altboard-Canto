@@ -237,7 +237,6 @@ private struct OnboardingPracticeFieldView: View {
   }
 
   private func switchKeyboardType(to kind: KeyboardKind) {
-    // Never silently replace a chosen Alphabet keyboard with Microphone Only.
     SharedSettings().keyboardKind = kind
     self.isFieldFocused = false
     Task {

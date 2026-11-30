@@ -1,5 +1,3 @@
-/// Dictation output belongs to the latest selected language, not to the
-/// language shown when the microphone started. Never deliver stale output.
 enum VoiceOutputSelectionPolicy {
   enum Decision: Equatable {
     case deliver

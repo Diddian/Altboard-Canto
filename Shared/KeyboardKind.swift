@@ -1,6 +1,5 @@
 import Foundation
 
-/// Preserve original raw values so existing installations retain their mode.
 enum KeyboardKind: String, CaseIterable, Sendable {
   case standard
   case extended
@@ -15,8 +14,6 @@ enum KeyboardKind: String, CaseIterable, Sendable {
   }
 }
 
-/// Only applies to the Microphone Only keyboard. Alphabet and Symbols
-/// always use the full, fixed-height layout, independent of legacy sliders.
 enum MicrophoneKeyboardLayout: String, CaseIterable, Sendable {
   case defaultLayout = "default"
   case compact
@@ -29,7 +26,6 @@ enum MicrophoneKeyboardLayout: String, CaseIterable, Sendable {
   }
 }
 
-/// A QWERTZ-first English typing layout, with optional QWERTY ordering.
 enum LetterKeyArrangement: String, CaseIterable, Sendable {
   case qwertz
   case qwerty
@@ -53,7 +49,6 @@ enum LetterKeyArrangement: String, CaseIterable, Sendable {
   }
 }
 
-/// Romanization changes the offline candidate search, never Latin typing.
 enum CantoneseRomanizationScheme: String, CaseIterable, Sendable {
   case jyutping
   case yale

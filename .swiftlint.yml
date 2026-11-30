@@ -1,33 +1,18 @@
-# SwiftLint Configuration
-# Base: Airbnb Style Guide (https://github.com/airbnb/swift)
-# Extended: additional code quality rules for solo development
 
-# ============================================================================
-# Excluded Paths
-# ============================================================================
 
 excluded:
   - Carthage
   - Pods
   - .build
   - build
-  # Paths here are literal, not globs, so the nested checkout needs naming of its own.
   - scripts/strip-comments/.build
-  # Holds a worktree's build output and its SPM checkouts.
   - .claude
 
-# ============================================================================
-# Indentation
-# ============================================================================
 
 indentation: 2
 
-# ============================================================================
-# Opt-In Rules (beyond SwiftLint defaults)
-# ============================================================================
 
 opt_in_rules:
-  # Airbnb built-in rules
   - fatal_error_message
   - implicitly_unwrapped_optional
   - legacy_cggeometry_functions
@@ -37,25 +22,20 @@ opt_in_rules:
   - unused_optional_binding
   - unowned_variable_capture
 
-  # Safety
   - force_unwrapping
   - discouraged_optional_boolean
   - discouraged_optional_collection
   - overridden_super_call
   - yoda_condition
-  # no_magic_numbers -- disabled: too noisy in SwiftUI views (padding, frame, cornerRadius)
 
-  # Clean code
   - convenience_type
   - empty_string
   - redundant_type_annotation
   - multiline_function_chains
 
-  # Encapsulation
   - private_over_fileprivate
   - weak_delegate
 
-  # Performance
   - empty_count
   - first_where
   - contains_over_filter_count
@@ -65,13 +45,11 @@ opt_in_rules:
   - last_where
   - sorted_first_last
 
-  # Size limits
   - closure_body_length
   - function_body_length
   - file_length
   - type_body_length
 
-  # Style
   - closure_end_indentation
   - closure_spacing
   - collection_alignment
@@ -85,9 +63,6 @@ opt_in_rules:
   - trailing_closure
   - unneeded_parentheses_in_closure_argument
 
-# ============================================================================
-# Disabled Rules (handled by SwiftFormat -- avoid conflicts)
-# ============================================================================
 
 disabled_rules:
   - trailing_whitespace
@@ -95,13 +70,10 @@ disabled_rules:
   - opening_brace
   - colon
   - comma
-  - vertical_whitespace_opening_braces   # Conflicts with SwiftFormat --type-blank-lines preserve
-  - vertical_whitespace_closing_braces   # Conflicts with SwiftFormat --type-blank-lines preserve
-  - function_name_whitespace             # Conflicts with SwiftFormat --operator-func no-space
+  - vertical_whitespace_opening_braces
+  - vertical_whitespace_closing_braces
+  - function_name_whitespace
 
-# ============================================================================
-# Rule Configuration
-# ============================================================================
 
 line_length:
   warning: 145
@@ -149,16 +121,10 @@ identifier_name:
 force_cast: error
 force_try: error
 
-# ============================================================================
-# Analyzer Rules (require --fix or swiftlint analyze)
-# ============================================================================
 
 analyzer_rules:
   - unused_import
 
-# ============================================================================
-# Custom Rules (Airbnb 1:1)
-# ============================================================================
 
 custom_rules:
   no_objcMembers:

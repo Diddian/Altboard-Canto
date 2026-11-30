@@ -12,7 +12,6 @@ final class LLMProcessingCoordinator: ObservableObject {
   weak var downloadService: LLMDownloadService?
 
   @Published private(set) var isProcessing = false
-  /// Human-readable, metadata-only error for the latest offline voice request.
   @Published private(set) var lastVoiceOutputIssue: String?
 
   func setupObservers() {
@@ -37,9 +36,6 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   private var requestObserver: DarwinNotificationObserver?
 
-  /// Optional cleanup or translation. Spoken dictation is never a Compose prompt.
-  /// Long results are processed in small deterministic slices so the text model
-  /// is not asked to fit an entire recording into a 1K/2K token context.
   func processVoiceDictation(_ input: String, options: VoiceOutputConfiguration) async -> String? {
     guard options.needsLLM, !input.isEmpty else { return nil }
     self.lastVoiceOutputIssue = nil
@@ -58,8 +54,6 @@ final class LLMProcessingCoordinator: ObservableObject {
     return output
   }
 
-  /// Translated turns use the same one-pass output as keyboard dictation.
-  /// The original ASR transcript stays available to the speaker.
   func processConversationTurn(
     _ source: String, options: VoiceOutputConfiguration,
     onCleaned: @escaping @MainActor (String) -> Void
@@ -75,8 +69,6 @@ final class LLMProcessingCoordinator: ObservableObject {
     guard let backgroundTask = await self.beginVoiceProcessing() else { return nil }
     defer { self.endVoiceProcessing(backgroundTask) }
 
-    // One shared inference pass for translated turns, as in keyboard Output.
-    // Original-only turns can still run one optional cleanup pass.
     if options.target != .original {
       guard !Task.isCancelled else { return nil }
       onCleaned(source)
@@ -136,9 +128,6 @@ final class LLMProcessingCoordinator: ObservableObject {
     return output.isEmpty ? nil : output
   }
 
-  /// The meeting record owns progress and persistence. Only the existing
-  /// text-model coordinator owns inference. A failed chunk leaves saved source
-  /// and previously confirmed translation chunks intact for explicit resume.
   func translateMeetingChunks(
     _ chunks: [String], startingAt index: Int, options: VoiceOutputConfiguration,
     onTranslated: @MainActor (Int, String) -> Bool
@@ -165,7 +154,6 @@ final class LLMProcessingCoordinator: ObservableObject {
         )
         return false
       }
-      // The chunk is already normalized by processVoiceChunk.
       let displayed = VoicePunctuationPolicy.render(
         translated, enabled: options.punctuationEnabled
       )
@@ -274,7 +262,6 @@ final class LLMProcessingCoordinator: ObservableObject {
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .oversizedOutput)
       return nil
     }
-    // All output consumers share the same target-specific script formatting.
     self.lastVoiceOutputIssue = nil
     return CantoneseOutput.normalizeForOutput(output, options: options)
   }
@@ -319,7 +306,6 @@ final class LLMProcessingCoordinator: ObservableObject {
         LLMBridge.writeStatus(.failed, requestID: request.requestID)
       }
       LLMBridge.clearRequest(matching: request.requestID)
-      // Success already sent its completion event; never report it as a failure.
       if terminalPhase != .completed {
         TranscriptionBridge.postDarwinNotification(DarwinNotificationName.llmProcessingFailed)
       }
@@ -479,9 +465,6 @@ final class LLMProcessingCoordinator: ObservableObject {
     return LLMPromptTemplates.systemPrompt(for: request.action, language: language)
   }
 
-  /// The native generation loop already checks an absolute per-call deadline.
-  /// Do not race a second TaskGroup timer against an unstructured inference
-  /// task: that allowed the model/context to be unloaded before decode ended.
   private func runInferenceWithTimeout(
     systemPrompt: String,
     userText: String,

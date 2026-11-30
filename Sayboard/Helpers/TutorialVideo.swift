@@ -9,7 +9,6 @@ enum TutorialVideo: String {
     let chosen = AppLanguageConfig.supported.contains(language) ? language : AppLanguageConfig.fallback
     switch chosen {
     case "zh-Hans", "zh-Hant":
-      // Chinese tutorials ship as a shared -zh asset until script-specific media exists.
       return [chosen, "zh", AppLanguageConfig.fallback]
     default:
       return chosen == AppLanguageConfig.fallback ? [chosen] : [chosen, AppLanguageConfig.fallback]

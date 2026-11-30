@@ -52,10 +52,7 @@ class ChineseShapesTests(unittest.TestCase):
         self.assertEqual(len(BUILDER.RIME_STROKE_BLOB), 40)
 
     def test_generation_and_dictionary_validation(self):
-        # Use fixture files; no network requests or real user's typing data.
         rows = "\n".join(f"ab 字{i:04d}" for i in range(3101)) + "\n"
-        # Distinct words include ASCII suffixes in this fixture, which are
-        # accepted by the table importer but never shown as actual CJK data.
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder)
             paths = {}

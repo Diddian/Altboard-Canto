@@ -61,8 +61,6 @@ final class AudioRecorder: Sendable {
     return self.result(from: snapshot)
   }
 
-  /// Open the next part before exchanging writers. A failed open leaves the
-  /// old writer active, and callbacks cannot land between stop and start.
   func rotateRecording(fileName: String, format: AVAudioFormat, directory: URL) throws -> RecordingResult? {
     let url = directory.appendingPathComponent(fileName)
     let file = try AVAudioFile(forWriting: url, settings: format.settings)

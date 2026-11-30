@@ -1,4 +1,3 @@
-/// Parked audio intent has exactly one owner and one restoration attempt.
 struct AudioSessionRecoveryGate {
   private(set) var isParked = false
 
@@ -10,7 +9,6 @@ struct AudioSessionRecoveryGate {
 
   mutating func cancel() { self.isParked = false }
 
-  /// nil means no parked intent; false means a safety gate rejected it.
   mutating func take(
     allowed: Bool, captureFree: Bool, playbackFree: Bool, competingSessionFree: Bool
   ) -> Bool? {

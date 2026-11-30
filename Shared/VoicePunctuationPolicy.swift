@@ -1,6 +1,5 @@
 import Foundation
 
-/// Punctuation is controlled at final dictation delivery, after translation.
 enum VoicePunctuationPolicy {
   static func render(_ text: String, enabled: Bool) -> String {
     guard !enabled else { return text }

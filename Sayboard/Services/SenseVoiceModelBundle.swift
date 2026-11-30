@@ -1,7 +1,5 @@
 import Foundation
 
-/// Pinned INT8 Cantonese-finetuned SenseVoice bundle. Never inspect or run an
-/// unverified ONNX file from a partial or cancelled download.
 enum SenseVoiceModelBundle {
   static let modelSHA256 =
     "12ca1a2ae7ecf3e0019ef2822307ee0b5cadc9196569e379b4c4026f8205276d"

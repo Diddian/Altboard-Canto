@@ -61,11 +61,9 @@ enum VerifyOperationContracts {
     let b = LLMRequest(text: "second", action: .rewrite, customPromptId: nil, language: "en")
     precondition(LLMBridge.writeRequest(a))
     precondition(LLMBridge.readStatus(matching: a.requestID)?.phase == .requested)
-    // A second keyboard cannot replace another pending request.
     precondition(!LLMBridge.writeRequest(b))
     precondition(LLMBridge.readRequest()?.requestID == a.requestID)
     precondition(LLMBridge.writeStatus(.accepted, requestID: a.requestID))
-    // A replayed Darwin notification must not turn the active job into busy.
     precondition(!LLMBridge.writeStatus(.busy, requestID: a.requestID))
     LLMBridge.clearRequest(matching: a.requestID)
     precondition(LLMBridge.readRequest()?.requestID == a.requestID)
@@ -87,7 +85,6 @@ enum VerifyOperationContracts {
       customPromptId: nil, language: "en")
     precondition(LLMBridge.writeRequest(nextRequest))
     precondition(LLMBridge.readRequest()?.requestID == nextRequest.requestID)
-    // Preserve unreadable pending data rather than overwriting it.
     precondition(LLMBridge.writeStatus(.cancelled, requestID: nextRequest.requestID))
     LLMBridge.clearRequest(matching: nextRequest.requestID)
     let malformedURL = AppGroup.containerURL!.appendingPathComponent("llm_request.json")
@@ -142,7 +139,6 @@ enum VerifyOperationContracts {
     let newer = TranscriptionBridge.readDelivery()!
     precondition(newer.resultID != pending.resultID)
     precondition(newer.text == "a newer synthetic result")
-    // A failed AI request releases its claim but never deletes the ASR source.
     let linked = LLMRequest(text: newer.text, action: .rewrite,
       customPromptId: nil, language: "en", sourceDeliveryID: newer.resultID)
     precondition(LLMBridge.writeRequest(linked))
@@ -151,7 +147,6 @@ enum VerifyOperationContracts {
     LLMBridge.clearRequest(matching: linked.requestID)
     precondition(!LLMBridge.ownsDelivery(newer.resultID))
     precondition(TranscriptionBridge.readDelivery()?.resultID == newer.resultID)
-    // Deliberate manual recovery would confirm clipboard readback first.
     TranscriptionBridge.acknowledgeDelivery(newer.resultID)
     precondition(TranscriptionBridge.readDelivery() == nil)
     TranscriptionBridge.requestCancellation(for: "00000000-0000-0000-0000-000000000003")
@@ -170,8 +165,6 @@ enum VerifyOperationContracts {
       from: Data("\"future-state\"".utf8))
     precondition(future == .interrupted)
     precondition(ConversationTurnPolicy.maximumRecoverySeconds > ConversationTurnPolicy.maximumCaptureSeconds)
-    // Real host stop sequence: final T/E is saved, the app then clears the
-    // shared mutable token, and keyboard reconciliation uses delivery T/E.
     let finalToken = UUID().uuidString
     let finalEpoch = UUID()
     let finalDocument = UUID()
@@ -181,7 +174,6 @@ enum VerifyOperationContracts {
     )
     let sharedTokenAfterHostStop: String? = nil
     precondition(sharedTokenAfterHostStop == nil)
-    // Any finalization stage can be the first one seen after keyboard reentry.
     let progressStages: [VoiceProcessingStage] = [.stoppingAudio, .loadingRecognizer,
       .transcribing, .translating, .editing, .finalizing]
     for stage in progressStages {

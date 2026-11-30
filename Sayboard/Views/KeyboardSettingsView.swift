@@ -97,7 +97,6 @@ struct KeyboardSettingsView: View {
         .disabled(!self.hapticsEnabled)
         Button("Reset Haptic Feedback", systemImage: "arrow.counterclockwise") {
           SharedSettings().resetKeyboardHaptics()
-          // @AppStorage observes the same App Group values as the extension.
         }
       } label: {
         Label("Haptic Settings", systemImage: "hand.tap")
@@ -147,8 +146,6 @@ private struct KeyboardTestPreview: View {
   let showOutputLanguageButton: Bool
   let showAIButton: Bool
 
-  // UIKit alone decides whether an in-keyboard system switch is required.
-  // Extra Globe is a separate, opt-in action-row shortcut.
   @AppStorage(SharedKey.needsInputModeSwitchKey, store: AppGroup.sharedDefaults ?? .standard)
   private var systemSwitchRequired = false
   @AppStorage(SharedKey.hasUsableLLMModel, store: UserDefaults(suiteName: AppGroup.identifier))

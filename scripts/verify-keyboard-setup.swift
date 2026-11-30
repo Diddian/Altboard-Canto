@@ -1,6 +1,5 @@
 import Foundation
 
-// Isolate the record-store fixture from application preferences.
 enum SharedKey {
   static let onboardingRecord = "onboarding-record-test"
 }

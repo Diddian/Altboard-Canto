@@ -1,7 +1,5 @@
 import Foundation
 
-/// Selectable haptic implementation. Keep UIKit for comparison with the
-/// original SwiftUI implementation and a public Core Haptics fallback.
 enum KeyboardHapticDriver: String, CaseIterable, Sendable {
   case coreHaptics
   case sensoryFeedback

@@ -1,8 +1,5 @@
 import Foundation
 
-/// A short user-controlled list for both source-language safeguards and the
-/// keyboard's output-language cycle. Qwen3 ONNX does not accept a language
-/// lock: source preferences therefore validate its *result*, not its audio.
 enum PreferredVoiceLanguages {
   static let legacyChoices = ["yue", "en", "de"]
 
@@ -20,7 +17,6 @@ enum PreferredVoiceLanguages {
     VoiceLanguageAbbreviation.shortLabel(for: code)
   }
 
-  /// Spoken-language preference and output-script labels have different meanings.
   static func outputShortLabel(for code: String) -> String {
     let value = code.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     if ["zh-hans", "zh-cn", "zh-sg"].contains(value) { return "简" }
@@ -66,11 +62,9 @@ enum PreferredVoiceLanguages {
     return options[(index + 1) % options.count]
   }
 
-  /// Reject an obviously unrelated writing system before translating or
-  /// inserting text. Do not pretend to reconstruct the intended speech.
   static func unexpectedScript(in text: String, allowed: [String]) -> String? {
     let codes = Set(normalized(allowed))
-    guard !codes.isEmpty else { return nil } // "Any language"
+    guard !codes.isEmpty else { return nil }
     let scalars = Array(text.unicodeScalars)
     let scripts: [(code: String, range: ClosedRange<UInt32>)] = [
       ("th", 0x0E00...0x0E7F),
@@ -80,16 +74,12 @@ enum PreferredVoiceLanguages {
       ("ko", 0xAC00...0xD7AF),
       ("ja", 0x3040...0x30FF)
     ]
-    // Chinese characters are shared across Cantonese, Mandarin, Japanese.
-    // Reject them only when the user chose exclusively non-Han languages.
     let acceptsHan = !codes.isDisjoint(with: ["yue", "zh", "ja"])
     let han = scalars.filter { (0x3400...0x9FFF).contains($0.value) }.count
     if !acceptsHan && han >= 3 && han * 6 > scalars.count { return "zh" }
 
     for script in scripts {
       if codes.contains(script.code) { continue }
-      // Japanese syllabaries aren't used in everyday Cantonese; Han
-      // characters alone are shared across zh/yue/ja and cannot identify it.
       let count = scalars.filter { script.range.contains($0.value) }.count
       if count >= 3 && count * 6 > scalars.count { return script.code }
     }

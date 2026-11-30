@@ -156,11 +156,7 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
     let readBlocked = self.metadataReadBlocked
     self.lock.unlock()
 
-    // If file protection blocks the index, do not cancel system tasks on
-    // uncertain ownership. The next foreground activation retries restoration.
     guard !readBlocked else { return }
-    // Enumerate even when activeMetadata is empty: corrupted JSON may have
-    // lost the only mapping for still-running URLSession download tasks.
     for session in [self.session, self.upgradeSession] {
       session.getAllTasks { [weak self] tasks in
         self?.reconcileMetadataWithTasks(tasks, sessionIdentifier: session.configuration.identifier)
@@ -422,8 +418,6 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
     do {
       bytes = try Data(contentsOf: fileURL)
     } catch {
-      // Locked/protected storage is not evidence of corruption. Do not
-      // overwrite the index or cancel active system tasks during this state.
       self.metadataReadBlocked = true
       FeatureDiagnostics.record(.speechModel, .blocked)
       return
@@ -432,7 +426,6 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
       self.activeMetadata = try JSONDecoder().decode([String: DownloadMetadata].self, from: bytes)
       self.metadataReadBlocked = false
     } catch {
-      // Preserve the original malformed bytes for deliberate local diagnosis.
       let quarantine = fileURL.deletingLastPathComponent()
         .appendingPathComponent(Self.damagedIndexPrefix + UUID().uuidString + ".json")
       do {
@@ -443,7 +436,6 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
         FeatureDiagnostics.record(.speechModel, .fallback)
         self.trimDamagedIndexes(in: fileURL.deletingLastPathComponent())
       } catch {
-        // If the original cannot be preserved, never replace it with an empty index.
         self.metadataReadBlocked = true
         FeatureDiagnostics.record(.speechModel, .failed)
       }

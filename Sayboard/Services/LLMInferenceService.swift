@@ -176,8 +176,6 @@ final class LLMInferenceService: ObservableObject {
     let sendableModel = SendablePointer(pointer: model)
     let sendableCtx = SendablePointer(pointer: context)
 
-    // A cancelling caller must also cancel and await the native worker.
-    // Otherwise unloading the model on timeout can free live llama pointers.
     let worker = Task.detached(priority: .userInitiated) {
       Self.runInference(
         model: sendableModel.pointer,
@@ -394,7 +392,6 @@ final class LLMInferenceService: ObservableObject {
 
     guard !hitDeadline, !Task.isCancelled else { return nil }
 
-    // UTF-8 codepoints can span model tokens; decode after assembling all bytes.
     let raw = String(decoding: outputBytes, as: UTF8.self)
       .trimmingCharacters(in: .whitespacesAndNewlines)
     DiagnosticLog.write(

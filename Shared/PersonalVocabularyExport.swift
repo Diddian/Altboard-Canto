@@ -1,8 +1,6 @@
 import Foundation
 
-/// Export only bounded aggregate choice counts. No typed context or host text.
 enum PersonalVocabularyExport {
-  /// Only explicit user corrections are exported. No full audio or host text.
   struct CorrectionEntry: Encodable {
     let language: String
     let heard: String
@@ -17,8 +15,6 @@ enum PersonalVocabularyExport {
     let confirmedChineseWords: [String: Int]
     let shapeSelections: [String: Int]
     let shapeGenerationPreferences: [String: Int]
-    // Stroke-prefix keys arise from explicitly selected character codes,
-    // never from raw touch paths or uncommitted host text.
     let strokePrefixSelections: [String: Int]
     let manualSpeechCorrections: [CorrectionEntry]
   }

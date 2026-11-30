@@ -234,7 +234,6 @@ final class SpeechRecognitionService: ObservableObject {
           self.failUnconfirmedCapture(token: token, reason: .audioCaptureUnavailable)
           return
         }
-        // A status request can confirm the same capture before this poll.
         if self.settings.isRecording { return }
         switch self.session.captureConfirmation(
           owner: .dictation, elapsed: CFAbsoluteTimeGetCurrent() - startedAt
@@ -279,8 +278,6 @@ final class SpeechRecognitionService: ObservableObject {
       self.scheduleQwenWarmupAfterCapture(token: token)
       self.startExperimentalLiveIfNeeded()
     }
-    // A hold may end before the keyboard receives the recording-start
-    // notification. Honor that release exactly once after capture exists.
     if MicrophoneHoldStopIntent.consume(
       for: self.settings.dictationSessionToken, defaults: self.settings.defaults
     ) {
@@ -321,15 +318,11 @@ final class SpeechRecognitionService: ObservableObject {
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
   }
 
-  /// Warm the offline recognizer while the user speaks, not before audio
-  /// capture. The first audio buffers and host-return action take priority.
-  /// If the process lacks RAM, finalization still loads Qwen3 after stop.
   private func scheduleQwenWarmupAfterCapture(token: String) {
     guard self.settings.selectedVariant.engine == .qwen3,
           self.activeLoadState == .unloaded else { return }
 
     Task { @MainActor [weak self] in
-      // Give the microphone and host-return task the first scheduling turn.
       do { try await Task.sleep(for: .milliseconds(200)) }
       catch { return }
 
@@ -339,8 +332,6 @@ final class SpeechRecognitionService: ObservableObject {
             let downloads = self.downloadService
       else { return }
 
-      // Release unused recognizers first, not the currently recording tap.
-      // This reduces live-model peak memory without hiding an OOM.
       await self.releaseInactiveSpeechEnginesForQwen()
       guard self.isRecording, self.activeDictationToken == token,
             self.settings.selectedVariant.engine == .qwen3,
@@ -409,8 +400,6 @@ final class SpeechRecognitionService: ObservableObject {
       return
     }
     guard self.isRecording else {
-      // Hold release can race an asynchronous start request. Keep its stop
-      // intent until the first audio-capture acknowledgment.
       if MicrophoneHoldStopIntent.isRequested(
         for: self.settings.dictationSessionToken, defaults: self.settings.defaults
       ) { return }
@@ -452,9 +441,6 @@ final class SpeechRecognitionService: ObservableObject {
     let liveStopped = await self.stopExperimentalLive()
     guard self.isCurrentDictation(finalizationToken) else { return }
     if !liveStopped && self.speechWorkers > 0 {
-      // Starting a second Qwen decode while the native worker is still
-      // running would race a shared recognizer and can exhaust iPhone RAM.
-      // Save the recording, even without recognized words, before resetting.
       self.settings.lastDictationOutcome = .processingFailed
       self.currentRawTranscription = ExperimentalLiveTranscription.read()?.text ?? ""
       self.currentTranscription = self.currentRawTranscription
@@ -470,12 +456,9 @@ final class SpeechRecognitionService: ObservableObject {
       self.saveHistoryRecord(preserveUntranscribedAudio: true)
       return
     }
-    // Only the final recognizer needs these samples now; release the queued copy.
     let savedSamples = self.accumulator.consumeAll()
     let stylingHost = OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
 
-    // Keep the armed tap alive during ASR. iOS can reject reactivation after
-    // leaving the foreground. endCapture already stopped writing audio.
     let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "VoiceFinalization") {
       DictationBreadcrumb.record("voice: background finalization time expired")
     }
@@ -485,8 +468,6 @@ final class SpeechRecognitionService: ObservableObject {
       }
     }
 
-    // A cancelled native decoder may still be unwinding. Capture can restart
-    // independently, but two inferences must never use a model concurrently.
     let clock = ContinuousClock()
     let deadline = clock.now.advanced(by: .seconds(15))
     while (self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true),
@@ -529,8 +510,6 @@ final class SpeechRecognitionService: ObservableObject {
       durationMs: Int((CFAbsoluteTimeGetCurrent() - finalizationStartedAt) * 1_000),
       operationID: finalizationToken)
 
-    // A recognizer or post-processing failure must not discard valid audio.
-    // An explicit no-speech result retains the prior silence-handling policy.
     let retainUndecodedAudio = self.settings.lastDictationOutcome == .engineFailed
       || self.settings.lastDictationOutcome == .processingFailed
     self.isStopping = false
@@ -543,8 +522,6 @@ final class SpeechRecognitionService: ObservableObject {
     }
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
 
-    // History may synchronously trim long recordings. Retire this request
-    // before that work so finishing it cannot clear a new keyboard request.
     if finalizationEvent == .completed {
       self.settings.chargeFreeWords(WordCounter.count(self.currentTranscription))
     }
@@ -597,8 +574,6 @@ final class SpeechRecognitionService: ObservableObject {
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
   }
 
-  /// One ASR dispatch for keyboard dictation, Meetings and future Conversation.
-  /// All consumers reuse the existing microphone session and model owners.
   func transcribeSamples(_ samples: [Float]) async -> TranscriptionResult {
     guard self.llmCoordinator?.isProcessing != true, self.speechWorkers == 0 else {
       FeatureDiagnostics.record(.speechDecode, .blocked, failureReason: .busy)
@@ -630,7 +605,6 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   func reloadModel(variant: ModelVariant, folderURL: URL?) async {
-    // Temporarily park the engine before allocating a cold recognizer.
     let parkedAudio = variant.engine == .qwen3 && !self.isRecording
       && self.session.suspendForModelLoad()
     defer {
@@ -660,8 +634,6 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   func deactivateCompletely() async {
-    // Revoke parked recovery before suspension in the model unload.
-    // Otherwise the finalizer could briefly reactivate a manually stopped mic.
     self.session.endSession()
     await self.unloadAllEngines()
   }
@@ -671,7 +643,6 @@ final class SpeechRecognitionService: ObservableObject {
     guard !self.settings.dictationCancellationRequested,
           !self.isRecording, !self.isStopping else { return }
     if self.settings.selectedVariant.engine == .qwen3 {
-      // Qwen3 loads after capture ends to avoid delaying microphone startup.
       self.startCapture()
       if self.isRecording {
         DictationBreadcrumb.record("qwen: recording started, cold recognizer deferred until stop")
@@ -778,7 +749,6 @@ final class SpeechRecognitionService: ObservableObject {
 
     if let fileName = currentAudioFileName,
        self.audioRecorder.startRecording(fileName: fileName, format: recordingFormat) == nil {
-      // Dictation still works without a history file; report the fallback.
       self.currentAudioFileName = nil
       FeatureDiagnostics.record(.speech, .fallback)
     }
@@ -806,7 +776,6 @@ extension SpeechRecognitionService {
     ) { [weak self] in
       Task { @MainActor [weak self] in
         guard let self else { return }
-        // Do not acknowledge an armed microphone from a stale shared flag.
         let healthy = self.session.isSessionHealthy
         if healthy {
           TranscriptionBridge.postDarwinNotification(DarwinNotificationName.sessionStarted)
@@ -877,8 +846,6 @@ extension SpeechRecognitionService {
           self.cancelRecording()
         }
         guard !self.settings.dictationCancellationRequested else { return }
-        // An unarmed background app cannot activate the microphone. Keep this
-        // request intact so the keyboard can offer its foreground recovery.
         guard self.session.isSessionHealthy
                 || UIApplication.shared.applicationState != .background else {
           FeatureDiagnostics.record(.speechAudio, .fallback,
@@ -892,7 +859,6 @@ extension SpeechRecognitionService {
           return
         }
         if self.isRecording {
-          // Replayed Darwin starts are acknowledgements, not new captures.
           guard self.activeDictationToken == self.settings.dictationSessionToken else {
             FeatureDiagnostics.record(.speech, .rejected)
             return

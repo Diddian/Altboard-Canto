@@ -15,7 +15,6 @@ struct MainTabView: View {
       }
     }
     .task {
-      // Migrate SceneStorage saved while the second tab was called Models.
       if self.selectedTab == "models" { self.selectedTab = TabID.meetings.rawValue }
       self.activeBanner = Self.initialBanner()
     }

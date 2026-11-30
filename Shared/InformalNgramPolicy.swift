@@ -1,7 +1,5 @@
 import Foundation
 
-/// Transient word context for reviewed EN/DE and code-switch seed predictions.
-/// Nothing here persists host text; the caller may use only its last two tokens.
 enum InformalNgramPolicy {
   static func tokens(in context: String?) -> [String] {
     guard let context else { return [] }

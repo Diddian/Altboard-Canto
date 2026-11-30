@@ -32,7 +32,6 @@ RIME_STROKE_REVISION = "1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48"
 RIME_STROKE_BLOB = "5a4a49a825d40d85709b197caade546f192a5bde"
 RIME_CODE = re.compile(r"^[hspnz]{1,64}$")
 STROKE_TRANSLATION = str.maketrans("hspnz", "m/,.n")
-# These canonical characters are *internal*; the UI shows stroke glyphs.
 STROKE_ALPHABET = "m/,.n"
 
 
@@ -184,8 +183,6 @@ def compile_database(directory: pathlib.Path | None, output: pathlib.Path,
             rows = []
             for code, word, order in parse_table(
                     download(name, source_directory=directory), name):
-                # Canto phrase frequencies help HK everyday glyphs appear
-                # before rare extension characters in the merged tables.
                 known = frequencies.get(word)
                 cjk_common = all(
                     "\u3400" <= char <= "\u9fff" or char in "，。？！"
@@ -202,7 +199,6 @@ def compile_database(directory: pathlib.Path | None, output: pathlib.Path,
             totals[name] = len(rows)
 
         rime_data = download_rime_stroke() if rime_source is None else rime_source
-        # Even locally supplied bytes must match the exact upstream dictionary.
         if github_blob_sha(rime_data) != RIME_STROKE_BLOB:
             raise ValueError("Rime Stroke source did not match the pinned Git blob")
         rime_rows = []
@@ -228,8 +224,6 @@ def compile_database(directory: pathlib.Path | None, output: pathlib.Path,
                 priority INTEGER NOT NULL
             );
         """)
-        # Precompute only short prefixes, where scanning the full Rime table
-        # on every iPhone key-down would be needlessly expensive.
         prefix_rows = []
         for size in (1, 2, 3):
             for strokes in itertools.product(STROKE_ALPHABET, repeat=size):

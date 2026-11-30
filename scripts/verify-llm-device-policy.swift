@@ -1,6 +1,5 @@
 import Foundation
 
-// Standalone prompt dependencies; no app, model download or inference is started.
 enum ChatTemplate { case chatml, qwenNoThinking, gemma, llama }
 enum LLMAction {
   case translate, removeRedundancy, rewrite, formal, casual, fixGrammar, simplify
@@ -18,7 +17,6 @@ enum VerifyLLMDevicePolicy {
     precondition(LLMDevicePolicy.recommendedTier(
       physicalBytes: 12_884_901_888, availableBytes: 9_000_000_000
     ) == .large)
-    // A 12 GB device does not imply that this app can allocate 9B's working set.
     precondition(LLMDevicePolicy.recommendedTier(
       physicalBytes: 12_884_901_888, availableBytes: 4_000_000_000
     ) == .balanced)

@@ -40,8 +40,6 @@ struct CantoneseCorrectionsTests {
 }
 
 
-/// This mirrors the Chinese transform in the app without linking the main
-/// application module into the Shared-only unit-test target.
 private func testChineseNormalization(_ text: String) -> String {
   text.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? text
 }
@@ -51,7 +49,6 @@ struct CantoneseFinalizationTests {
   @Test func greetingRestoredAfterHansHant() {
     let original = "喂，你做乜嘢呀？"
     let converted = testChineseNormalization(original)
-    // The unqualified Hans-Hant transform can undo a proper HK greeting.
     #expect(CantoneseCorrections.apply(converted, customRules: []) == original)
   }
 

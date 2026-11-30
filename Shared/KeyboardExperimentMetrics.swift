@@ -1,6 +1,5 @@
 import Foundation
 
-/// Aggregate local-only diagnostics. No raw path, key sequence or host text.
 struct SwipeTouchMetrics: Codable, Sendable {
   var gestures = 0
   var matchedGestures = 0
@@ -50,8 +49,6 @@ enum KeyboardExperimentMetrics {
     }, defaults: defaults)
   }
 
-  /// Signed evidence per internal horizontal boundary. The first four
-  /// explicit corrections do not change geometry, and movement grows slowly.
   static func calibration(row: Int, keyCount: Int,
                           defaults: UserDefaults? = AppGroup.sharedDefaults) -> [Double] {
     guard keyCount >= 2, (0...2).contains(row) else { return [] }
@@ -77,7 +74,6 @@ enum KeyboardExperimentMetrics {
     if evidence.count != keyCount - 1 {
       evidence = Array(repeating: 0, count: keyCount - 1)
     }
-    // A right-hand correction needs the right key's left boundary shifted left.
     let direction = corrected > wrong ? -1 : 1
     evidence[boundary] = max(-30, min(30, evidence[boundary] + direction))
     all[String(row)] = evidence

@@ -153,7 +153,6 @@ class SettingsContractTests(unittest.TestCase):
         for label in ("Türkçe", "日本語", "العربية"):
             self.assertIn(label, models)
         self.assertIn("try await SenseVoiceModelDownloader.download", source)
-        # The file must be checksum-verified before a source is accepted.
         self.assertIn("try await ASRDownloadSources.download(", download)
         self.assertIn("computeSHA256(of: file)", download)
         self.assertIn("guard digest == SenseVoiceModelBundle.modelSHA256", download)
@@ -363,7 +362,6 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('.badge("Beta")', liquid)
         self.assertIn('.badge("Beta")', legacy)
         self.assertIn('ConversationView()', liquid)
-        # Legacy's NavigationStack comes before its tabItem label.
         legacy_stack = tabs.split('private var legacyTabs: some View', 1)[1].split(
             'NavigationStack(path: self.$meetingsPath)', 1
         )[0]
@@ -485,7 +483,6 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('codes.first.map { PreferredVoiceLanguages.shortLabel(for: $0) } ?? "AUTO"', source)
         self.assertNotIn('codes.joined(separator: " · ")', source)
         self.assertIn('Image(systemName: "globe")', source)
-        # Globe, primary-language shorthand, and chevron share semantic accent color.
         self.assertGreaterEqual(source.count('.foregroundStyle(Color.accentColor)'), 3)
         self.assertIn('Image(systemName: "chevron.right")', source)
         self.assertIn('self.languageSelectionRows', source)
@@ -578,16 +575,40 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("func resettingHapticsPreservesOtherKeyboardSettings()", swift_tests)
         self.assertIn("func explicitHapticDisableWinsOverDefaultAfterRestart()", swift_tests)
         haptics = read("Shared/KeyboardHaptics.swift")
-        self.assertIn('unavailableError = "engine-prewarm-failed:', haptics)
-        play = haptics.split("static func play(strength:", 1)[1].split(
-            "/// The keyboard's standard output", 1
-        )[0]
-        self.assertLess(
-            play.index("if let unavailableError { return unavailableError }"),
-            play.index("let newEngine = try CHHapticEngine()")
-        )
+        self.assertIn('prefix: "engine-prewarm-failed"', haptics)
         self.assertIn("KeyboardSensoryPulse.shared.trigger()", haptics)
         self.assertIn("private static var generation: UInt64", haptics)
+
+    def test_first_haptic_waits_for_visible_owner_without_blocking_touches(self):
+        controller = read("SayboardKeyboard/KeyboardViewController.swift")
+        haptics = read("Shared/KeyboardHaptics.swift")
+        trace = read("Shared/KeyboardHapticTrace.swift")
+        view = read("SayboardKeyboard/Views/KeyboardView.swift")
+        will = controller.split("override func viewWillAppear", 1)[1].split(
+            "override func viewWillDisappear", 1)[0]
+        did = controller.split("override func viewDidAppear", 1)[1].split(
+            "override func viewDidDisappear", 1)[0]
+        self.assertIn("KeyboardHaptics.prepare(owner: self.keyboardState)", will)
+        self.assertNotIn("visible: true", will)
+        self.assertIn("KeyboardHaptics.prepare(owner: self.keyboardState, visible: true)", did)
+        self.assertIn("KeyboardHaptics.suspend(owner: self.keyboardState)", controller)
+        self.assertIn("self.visible && settings.keyboardHapticDriver == .coreHaptics", haptics)
+        prewarm = haptics.split("static func prewarm(", 1)[1].split("static func play(", 1)[0]
+        self.assertIn("newEngine.start { error in", prewarm)
+        self.assertIn("guard requestedGeneration == self.generation, self.starting", prewarm)
+        self.assertLess(prewarm.index("Task { @MainActor in"), prewarm.index("try self.makeEngine()"))
+        self.assertNotIn("try newEngine.start()", prewarm)
+        self.assertIn("guard generation == self.generation else { return }", prewarm)
+        play = haptics.split("static func play(", 1)[1].split("@MainActor\nenum KeyboardHaptics", 1)[0]
+        self.assertLess(play.index("guard allowsSynchronousStart"), play.index("try newEngine.start()"))
+        self.assertIn("allowsSynchronousStart: !isExtension", haptics)
+        self.assertIn("activeOwner == sensoryViewOwner", haptics)
+        self.assertIn("KeyboardHaptics.setSensoryViewReady(true, owner: self.keyboardState)", view)
+        self.assertIn("newEngine.stoppedHandler", haptics)
+        self.assertIn("try player.start(atTime: CHHapticTimeImmediate)", play)
+        self.assertNotIn("try player?.start", play)
+        self.assertIn("firstRequestPending = true", haptics)
+        self.assertIn("guard forceSample || count <= 8", trace)
 
     def test_custom_language_edits_are_confirmed(self):
         settings = read("Sayboard/Views/VoiceOutputSettingsView.swift")
@@ -691,7 +712,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("self.page == .test, isKeyboardTest: true", guide)
         self.assertIn("DarwinNotificationName.keyboardShownInPractice", guide)
         self.assertIn("self.permissionService.keyboardProbeTimestamp >= self.testStartedAt", guide)
-        self.assertIn("self.testText = \"\" // Only typing after Altboard opened counts.", guide)
+        self.assertIn('self.testText = ""\n      self.hasSeenAltboard = true', guide)
         self.assertIn("self.hasSeenAltboard && self.hasFreshFullAccess", guide)
         self.assertIn("self.confirmedKeyboardVisible", guide)
         self.assertIn("I can see Altboard\'s keys and action bar", guide)
@@ -745,7 +766,8 @@ class SettingsContractTests(unittest.TestCase):
                         menu.index('KeyButton(content: .systemImage("xmark")'))
         self.assertLess(phone.index("if self.showExtraGlobeKey"),
                         phone.index('self.symbolKey("gearshape"'))
-        self.assertNotIn("true // Keep the native keyboard/Emoji picker", chrome)
+        globe = chrome.split("var showsGlobeButton: Bool {", 1)[1].split("}", 1)[0].strip()
+        self.assertEqual(globe, "self.needsInputModeSwitchKey && !self.showGlobeKey")
 
     def test_live_dictation_first_chunk_and_original_cantonese_script(self):
         live = read("Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift")
@@ -987,7 +1009,6 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("NativeInputModeSwitchKey(", emoji)
         self.assertNotIn("configureInputModeListButton", emoji)
         self.assertIn('var onEmojiAction:', keyboard)
-        # Emoji opens the local page; the independent Globe owns system switching.
         self.assertIn('onEmojiAction: { self.openEmojiPage() }', alphabet)
         self.assertIn('keyboardState.effectiveTypingKind == .alphabetic', keyboard)
         self.assertIn('Label("Writing Style", systemImage: "text.alignleft")',
@@ -1093,7 +1114,6 @@ class SettingsContractTests(unittest.TestCase):
         recording = read("Sayboard/Services/MeetingRecordingCoordinator.swift")
         self.assertIn('Tab("Meetings"', tabs)
         self.assertNotIn('Tab("Models"', tabs)
-        # Test the action and state-dependent accessible label, not an icon asset.
         self.assertIn("self.recordAction()", meeting)
         self.assertIn('self.recorder.isRecording ? "Stop and save meeting" : "Start a new meeting"', meeting)
         self.assertIn("self.recorder.stop()", meeting)

@@ -1,4 +1,3 @@
-/// Admission control, not a guarantee against iOS memory termination.
 enum LiveWarmupMemoryPolicy {
   static func requiredAvailableMB(requirementMB: Int, wantsLive: Bool) -> Int {
     let requirement = max(0, requirementMB)

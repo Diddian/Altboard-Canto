@@ -1,6 +1,5 @@
 import Foundation
 
-/// Works with the text that iOS allows a third-party keyboard to inspect.
 enum SentenceCapitalization {
   static func shouldUseUppercase(after context: String?) -> Bool {
     guard let context, !context.isEmpty else { return true }

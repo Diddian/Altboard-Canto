@@ -1,6 +1,5 @@
 import Foundation
 
-/// Bounded, explicit-choice-only evidence for romanization ordering.
 enum CantoneseSchemePreference {
   static let keys = ["plain", "yale", "sidney"]
   static let traditionalKey = "traditional"
@@ -10,8 +9,6 @@ enum CantoneseSchemePreference {
   static let preferenceStorageKey = "canto.ime.schemePreferenceCounts.v1"
   static let candidateStorageKey = "canto.jyutping.selectionCounts"
 
-  /// Keep evidence local and bounded. Older confirmed selections gradually
-  /// lose weight so a user can change spelling habits without a reset.
   static func recordingSelection(
     in counts: [String: Int], typed: String, canonical: String
   ) -> [String: Int] {
@@ -42,8 +39,6 @@ enum CantoneseSchemePreference {
     return ng >= 3 && ng > m + 1
   }
 
-  /// Only classify ng as 唔 when a confirmed candidate has an m4 syllable.
-  /// Matching whole syllable sequences avoids rewriting ng in unrelated words.
   static func negativeParticleStyle(input: String, canonical: String) -> String? {
     let typed = input.lowercased()
     guard !typed.isEmpty, !typed.contains(where: \.isNumber) else { return nil }
@@ -91,8 +86,6 @@ enum CantoneseSchemePreference {
       matching = []
     }
     if matching.count == 1 { return matching[0] }
-    // Shared j/ch and open -aa syllables belong to the traditional family.
-    // Do not guess Yale versus Sidney when both use the same spelling.
     if matching.count == 2 && matching.contains("yale")
       && matching.contains("sidney") { return traditionalKey }
     return nil
@@ -105,8 +98,6 @@ enum CantoneseSchemePreference {
     let traditional = counts[traditionalKey] ?? 0
     let traditionalEvidence = traditional + yale + sidney
 
-    // j/ch are shared by Yale and Sidney Lau; four explicit traditional
-    // selections may prefer that family without asserting a specific scheme.
     if traditional >= 4 && traditionalEvidence > plain + 2 {
       return sidney > yale ? "sidney" : "yale"
     }
@@ -122,8 +113,6 @@ enum CantoneseSchemePreference {
 }
 
 extension CantoneseSchemePreference {
-  /// A deliberately narrow, shareable report. Persisted candidate keys can
-  /// contain actual Chinese words; include only their aggregate counts.
   static func diagnosticJSON(
     counts: [String: Int],
     candidateCounts: [String: Int],

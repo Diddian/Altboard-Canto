@@ -57,7 +57,6 @@ extension ModelDownloadService {
         guard ModelStorageManager.isDownloaded(variant) else {
           throw QwenHubDownloader.DownloadError.incompatible("Downloaded speech model files were not verified")
         }
-        // Use the same preparing-model progress phase as every other model.
         let modelReady = await self.loadModelAfterDownload(variant: variant)
         guard !Task.isCancelled, self.enqueueGenerations[variant] == generation else { return }
         guard modelReady else {
@@ -148,7 +147,6 @@ extension ModelDownloadService {
     animationTask.cancel()
 
     if !loaded {
-      // Verified files remain downloaded; memory and worker availability are transient.
       FeatureDiagnostics.record(.speechModel, .fallback)
     }
     return true

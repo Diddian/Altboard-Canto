@@ -1,14 +1,7 @@
 #!/bin/bash
-# Downloads the llama.cpp XCFramework for local development.
-# Run once after cloning, or when upgrading llama.cpp version.
 
 set -euo pipefail
 
-# Read from LlamaRuntime rather than duplicated here: the app reports that number to decide which
-# models it can load, so a copy that drifted would have it download models it cannot open.
-# b8215 could not load the Qwen3.5 GGUFs -- their multi-token-prediction block is an extra layer
-# whose tensors that build does not recognise, and loading died on "missing tensor
-# 'blk.24.ssm_conv1d.weight'". MTP support landed in b9180.
 RUNTIME_SWIFT="$(dirname "$0")/../Shared/LlamaRuntime.swift"
 BUILD_NUMBER="$(sed -n 's/.*static let buildNumber = \([0-9][0-9]*\).*/\1/p' "$RUNTIME_SWIFT")"
 [ -n "$BUILD_NUMBER" ] || { echo "ERROR: no buildNumber in $RUNTIME_SWIFT" >&2; exit 1; }
@@ -32,7 +25,6 @@ curl -L -o "$TMPFILE" "$XCFRAMEWORK_URL"
 echo "Extracting..."
 unzip -q -o "$TMPFILE" -d "$DEST_DIR"
 
-# The zip extracts to build-apple/llama.xcframework
 if [ -d "${DEST_DIR}/build-apple/llama.xcframework" ]; then
   mv "${DEST_DIR}/build-apple/llama.xcframework" "$XCFRAMEWORK_PATH"
   rm -rf "${DEST_DIR}/build-apple"

@@ -43,7 +43,6 @@ struct RecordingPolicyChecks {
         captureAcknowledged: acknowledged, heartbeat: heartbeat, now: now)
     }
     precondition(showsRecording())
-    // A stored recording flag and healthy idle audio session are insufficient.
     precondition(!showsRecording(acknowledged: false))
     precondition(!showsRecording(heartbeat: 16.9))
     precondition(!showsRecording(heartbeat: 20.1))
@@ -65,8 +64,6 @@ struct RecordingPolicyChecks {
       keyboardActive: false, appActive: false, heartbeat: 0,
       now: now, practiceFocused: true
     ))
-    // A live app-owned session must get a bounded warm handshake even if
-    // iOS paused its idle audio heartbeat while the user switched apps.
     precondition(p.shouldRequestWarmSession(
       keyboardActive: true, appActive: true, heartbeat: 16.9,
       now: now, practiceFocused: false
@@ -98,7 +95,6 @@ struct RecordingPolicyChecks {
     precondition(!cold(visible: false))
     precondition(!cold(recording: true))
     precondition(!cold(acknowledged: true))
-    // A heartbeat never acknowledges this particular request.
     precondition(cold(heartbeat: 19.5))
 
 
@@ -122,7 +118,6 @@ struct RecordingPolicyChecks {
     precondition(envelope.waveform(count: 128) == [0.75, 0.25])
     precondition(envelope.waveform(count: 1) == [0.25])
 
-    // Long capture stays bounded and preserves isolated peaks through merging.
     var long = AudioWaveformPeaks()
     for index in 0..<500_003 {
       long.append(index == 100_001 ? 1 : 0)

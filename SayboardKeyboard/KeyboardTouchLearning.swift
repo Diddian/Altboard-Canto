@@ -1,7 +1,5 @@
 import Foundation
 
-/// In-memory correction classifier. It never saves taps or typed characters.
-/// A boundary shift needs repeated explicit Delete -> adjacent-key repairs.
 @MainActor
 final class KeyboardTouchLearning {
   static let shared = KeyboardTouchLearning()
@@ -29,7 +27,6 @@ final class KeyboardTouchLearning {
        abs(old.index - index) == 1 {
       let cell = (old.width - 2 * old.inset) / Double(keyCount)
       let border = old.inset + Double(max(old.index, index)) * cell
-      // Ignore deliberate mid-key changes and all non-neighbour repairs.
       if cell > 0, abs(old.x - border) <= cell * 0.38 {
         KeyboardExperimentMetrics.observeAdjacentCorrection(
           row: row, wrong: old.index, corrected: index, keyCount: keyCount

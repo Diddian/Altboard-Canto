@@ -40,8 +40,6 @@ for order in [LetterKeyArrangement.qwerty, .qwertz] {
 precondition(LatinSwipeDecoder.rank(
   path: [LatinSwipePoint(x: 100, y: 20), LatinSwipePoint(x: 105, y: 20)],
   arrangement: .qwerty, fullWidth: 440, words: ["to"]).isEmpty)
-// Regression: repeated letters and returning to a previously used key must
-// preserve each geometric segment, rather than deduplicating visited keys.
 for order in [LetterKeyArrangement.qwerty, .qwertz] {
   for word in ["become", "evermore"] {
     let path = stroke(word, order: order)
@@ -52,7 +50,6 @@ for order in [LetterKeyArrangement.qwerty, .qwertz] {
     precondition(decoded.first == word, "revisited letters: \\(word) -> \\(decoded)")
   }
 }
-// Long, backtracking and crossing paths must not vanish solely due to length.
 for order in [LetterKeyArrangement.qwerty, .qwertz] {
   for word in ["penetrate", "strange", "tight", "intervention"] {
     let ideal = stroke(word, order: order)
@@ -72,8 +69,6 @@ for _ in 0..<20 {
 precondition(bounded.points.count <= 384, "swipe points must remain bounded")
 precondition(abs(bounded.travelDistance - LatinSwipeDecoder.gestureLength(bounded.points)) < 0.000_001,
              "cached distance must match bounded, backtracking stroke")
-// Regression: frequent short and long swipes must decode on both layouts.
-// Geometric success alone is not device acceptance; real paths follow QA.
 for order in [LetterKeyArrangement.qwerty, .qwertz] {
   for word in ["you", "not", "actually", "penetrate", "strange", "tight"] {
     let choices = LatinSwipeDecoder.rank(
@@ -83,7 +78,6 @@ for order in [LetterKeyArrangement.qwerty, .qwertz] {
     precondition(choices.first == word, "common swipe \(word): \(choices)")
   }
 }
-// A contraction is swiped by its letters; apostrophes are restored by lexicon.
 for order in [LetterKeyArrangement.qwerty, .qwertz] {
   let contractions = LatinSwipeDecoder.rank(
     path: stroke("thats", order: order), arrangement: order,
@@ -91,7 +85,6 @@ for order in [LetterKeyArrangement.qwerty, .qwertz] {
   )
   precondition(contractions.first == "that's", "apostrophe contraction: \(contractions)")
 }
-// Colloquial English and German are swipe targets without new network data.
 for order in [LetterKeyArrangement.qwerty, .qwertz] {
   for word in ["aite", "wanna", "gonna", "gotta", "kinda", "thinner",
                "naja", "krass", "chillen", "digga"] {

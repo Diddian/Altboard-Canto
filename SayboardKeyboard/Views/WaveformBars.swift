@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Scrolling audio-amplitude history from the real microphone tap.
 struct WaveformBars: View {
   var levels: [Float]
   var scale: CGFloat = 1.0

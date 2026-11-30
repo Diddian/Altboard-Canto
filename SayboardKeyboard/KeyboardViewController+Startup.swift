@@ -57,9 +57,6 @@ extension KeyboardViewController {
       stopRequested: TranscriptionBridge.stopToken() == request.token,
       modelLoading: settings.isModelLoading, now: now
     )
-    // A final result can arrive while this view is suspended. Reuse the
-    // destination-checked insertion path before considering cancellation.
-    // Avoid scanning the outbox on every startup tick.
     if visible, action != .waiting, action != .processing,
        settings.dictationSessionToken == nil || settings.dictationSessionToken == request.token,
        TranscriptionBridge.readDelivery(matching: request.token, allowAnyDestination: true) != nil,

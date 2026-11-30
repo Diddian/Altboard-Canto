@@ -71,8 +71,6 @@ final class LLMDownloadService: ObservableObject {
       return self.isDownloaded($0)
         && LLMDevicePolicy.supports(tier, physicalBytes: physical, availableBytes: available)
     }
-    // Keep a usable existing model until a Heretic download is ready. New
-    // multi-gigabyte downloads always require the normal Download action.
     if let target = installed ?? (self.hasUsableModel ? nil : self.recommendedVariant) {
       if settings.selectedLLMVariant != target { settings.selectedLLMVariant = target }
       if self.selectedVariant != target { self.selectedVariant = target }
@@ -230,8 +228,6 @@ final class LLMDownloadService: ObservableObject {
   }
 
   func resumeInterruptedDownloadIfNeeded() {
-    // A missing/corrupt task index cannot identify a safe resume owner.
-    // Require the user to choose Retry after unknown system tasks are cancelled.
     guard AppGroup.sharedDefaults?.bool(forKey: BackgroundDownloadManager.recoveryNoticeKey) != true
     else { return }
     let settings = SharedSettings()

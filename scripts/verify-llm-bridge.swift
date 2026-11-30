@@ -5,7 +5,6 @@ import Darwin
 import Glibc
 #endif
 
-// Standalone App Group bridge verifier: no model, audio or host text involved.
 enum LLMAction: String, Codable, Sendable {
   case rewrite, translate
 }
@@ -42,7 +41,6 @@ enum VerifyLLMBridge {
       text: "Hello", action: .translate, customPromptId: nil, language: "en",
       translationTarget: "german", customTranslationLanguage: ""
     )
-    // Preserve v1 decoding of pre-translation requests.
     let oldJSON = """
       {"requestID":"00000000-0000-0000-0000-000000000001","text":"old request","action":"rewrite","language":"en"}
       """
@@ -74,9 +72,6 @@ enum VerifyLLMBridge {
     precondition(LLMBridge.readStatus(matching: translation.requestID)?.phase == .completed)
     precondition(!LLMBridge.writeStatus(.failed, requestID: translation.requestID))
 
-    // A recorded ASR source remains owned while the AI request is in flight.
-    // A complete result then retains that owner even after the host removes
-    // the original request, until the user explicitly recovers the result.
     let deliveryID = UUID()
     let linked = LLMRequest(
       text: "test dictated source", action: .rewrite,
@@ -89,7 +84,6 @@ enum VerifyLLMBridge {
     precondition(LLMBridge.writeResult("processed source", requestID: linked.requestID))
     precondition(LLMBridge.readResultPayload(matching: linked.requestID)?.sourceDeliveryID == deliveryID)
     precondition(LLMBridge.ownsDelivery(deliveryID))
-    // Simulate keyboard/controller destruction after host completion.
     LLMBridge.clearRequest(matching: linked.requestID)
     precondition(LLMBridge.readRequest() == nil)
     precondition(LLMBridge.recoverableResult()?.requestID == linked.requestID)
@@ -105,7 +99,6 @@ enum VerifyLLMBridge {
     LLMBridge.clearRequest(matching: request.requestID)
     precondition(LLMBridge.readRequest() == nil)
 
-    // Bad pending JSON is still owned state, never overwrite it.
     let requestURL = folder.appendingPathComponent("llm_request.json")
     let malformed = Data("invalid-while-pending".utf8)
     try malformed.write(to: requestURL, options: .atomic)
@@ -114,21 +107,16 @@ enum VerifyLLMBridge {
     precondition(preserved == malformed)
     try FileManager.default.removeItem(at: requestURL)
 
-    // The nested request->status write must not deadlock on the same lock.
-    // Cancelled UUIDs remain terminal; a fresh operation needs a new UUID.
     let lockRequest = LLMRequest(
       text: "new attempt", action: .rewrite, customPromptId: nil, language: "en"
     )
     precondition(LLMBridge.writeRequest(lockRequest))
     precondition(LLMBridge.readStatus(matching: lockRequest.requestID)?.phase == .requested)
 
-    // An independent process holds the App Group lock; keyboard APIs must
-    // return in bounded time without touching its outstanding request.
     let ready = folder.appendingPathComponent("holder.ready")
     let holder = Process()
     holder.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
     holder.arguments = ["--hold-lock", folder.path]
-    // Child process shares the exact same test folder via argv.
     try holder.run()
     var signaled = false
     for _ in 0..<200 {
@@ -157,8 +145,6 @@ enum VerifyLLMBridge {
     print("LLM bridge: lifecycle, second-owner rejection, stale/cancelled results, malformed pending data, reentry and bounded process contention PASS")
   }
 
-  // Standalone verifier is itself the child process holding a local-only lock.
-  // Executed before the normal verification path when --hold-lock is present.
   static func holdLock(at folder: String) throws {
     let fd = open(URL(fileURLWithPath: folder)
       .appendingPathComponent("llm-bridge-v1.lock").path,

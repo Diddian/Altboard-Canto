@@ -1,9 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// A single touch surface for one QWERTY/QWERTZ letter row. The drawn keys
-/// have 6pt gaps, but the row has no uncovered touch locations. Press, slide
-/// to a neighbor, and long-press accents are coordinated in one gesture.
 struct AlphabeticTouchRow: View {
   let letters: [String]
   let appearanceRevision: Int
@@ -20,7 +17,6 @@ struct AlphabeticTouchRow: View {
   let swipeRowIndex: Int
   let chineseInputMode: ChineseInputMode
   let onSwipe: ([String]) -> Void
-  /// Render-only path callback; UIKit stays the sole touch owner.
   let onSwipePath: ([LatinSwipePoint]) -> Void
   let onInsert: (String) -> Void
 
@@ -58,8 +54,6 @@ struct AlphabeticTouchRow: View {
             selected: self.alternateIndex
           )
           .frame(maxWidth: .infinity)
-          // The UIKit touch surface owns physical taps; VoiceOver needs its
-          // own activation path for each underlying visual letter.
           .accessibilityAddTraits(.isButton)
           .accessibilityAction {
             KeyboardHaptics.key()
@@ -88,8 +82,6 @@ struct AlphabeticTouchRow: View {
         }
       }
       .overlay {
-        // UIKit reports finger-down immediately; SwiftUI DragGesture.onChanged
-        // can wait for gesture recognition, making quick taps feel unpressed.
         ImmediateKeyTouchSurface(
           resetToken: self.appearanceRevision,
           onBegan: { point in
@@ -191,8 +183,6 @@ struct AlphabeticTouchRow: View {
         width: self.swipeWidth(for: width)
       )
       if self.swipeSession.travelDistance >= 16 {
-        // No new gesture recognizer. The already captured UIKit points draw
-        // into a noninteractive Canvas above the three letter rows.
         self.onSwipePath(self.swipeSession.points)
         self.trailUpdateCount += 1
       }
@@ -219,8 +209,6 @@ struct AlphabeticTouchRow: View {
       )
       let codes = preferred.filter { $0 == "en" || $0 == "de" }
       let languages = codes.isEmpty ? ["en", "de"] : codes
-      // Full JBoard frequency corpus is bundled offline for English.
-      // Keep learned explicit choices and the deterministic small starter list.
       let learned = LatinWordSuggestions.shared.learnedSwipeWords(preferred: languages)
       let corpus = languages.contains("en")
         ? SwipeWordLexicon.shared.nearbyWords(
@@ -289,12 +277,10 @@ struct AlphabeticTouchRow: View {
     if self.showingAlternates, !options.isEmpty {
       output = options[min(self.alternateIndex, options.count - 1)]
     } else {
-      // The held popup has no base character; normal taps still insert it.
       output = self.uppercase
         ? self.letters[index].uppercased() : self.letters[index].lowercased()
     }
     if self.showingAlternates {
-      // A held symbol/accent is intentional, not an accidental letter tap.
       KeyboardTouchLearning.shared.invalidate()
     } else {
       KeyboardTouchLearning.shared.recordTap(
@@ -304,8 +290,6 @@ struct AlphabeticTouchRow: View {
       )
     }
     self.reset()
-    // Keep a very short highlight after quick taps, so SwiftUI can display
-    // the pressed face even when down and up occur in the same frame.
     self.releasedHighlightIndex = index
     self.releaseHighlightTask?.cancel()
     self.releaseHighlightTask = Task { @MainActor in
@@ -346,8 +330,6 @@ struct AlphabeticTouchRow: View {
   }
 }
 
-/// Orange solid = the routed touch cells; teal dashed = the unchanged
-/// visible key rectangles. This opt-in overlay never records typed content.
 private struct KeyboardTouchDebugOverlay: View {
   let count: Int
   let horizontalInset: CGFloat
@@ -390,7 +372,4 @@ private struct KeyboardTouchDebugOverlay: View {
 }
 
 
-/// A direct UIKit touch surface for letter keys. Unlike a drag recognizer,
-/// touchesBegan arrives on initial contact, before the finger moves or holds.
-/// This has no animations, timers or delayed state transitions.
 

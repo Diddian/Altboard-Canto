@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// An advisory during longer recordings; never blocks the microphone.
 struct LongRecordingNotice: View {
   let startedAt: TimeInterval
   @AppStorage(SharedKey.longRecordingHintSeen,

@@ -4,8 +4,6 @@ import ObjectiveC
 import SwiftUI
 import UIKit
 
-// Keep Apple's primary UIInputView and its stable self-sizing lifecycle.
-// The view opts into the standard system-controlled input click protocol.
 extension UIInputView: @retroactive UIInputViewAudioFeedback {
   public var enableInputClicksWhenVisible: Bool { true }
 }
@@ -98,8 +96,6 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    // Altboard provides a microphone key; avoid a duplicate system dictation
-    // button below the keyboard on Face ID iPhones.
     self.hasDictationKey = true
     self.keyboardState.bootstrapLayoutSettings()
     self.keyboardState.insertRecoverableDictation = { [weak self] in
@@ -123,7 +119,6 @@ final class KeyboardViewController: UIInputViewController {
       button.addTarget(self, action: #selector(recordNativeGlobeTouch), for: .touchDown)
       #endif
     }
-    // Prewarm only when the keyboard is about to enter a visible window.
     Self.activeInstance = self
     self.setupTranscriptionObserver()
     self.setupExperimentalLiveObserver()
@@ -155,15 +150,13 @@ final class KeyboardViewController: UIInputViewController {
       self.keyboardState.documentEpoch = UUID()
       KeyboardTouchLearning.shared.invalidate()
     }
-    // Do not reuse field-specific touch state when UIKit cannot identify it.
     self.lastTouchDocumentID = document
     self.recoverActiveDictationAfterReentry()
     self.refreshHostInputTraits()
     self.lastObservedHostHasText = self.textDocumentProxy.hasText
-    // Reset transient gestures without tearing down the visible render tree.
     self.keyboardState.keyboardAppearanceRevision &+= 1
     self.missingRowsRefreshAttempted = false
-    KeyboardHaptics.prepare(owner: self)
+    KeyboardHaptics.prepare(owner: self.keyboardState)
     if self.keyboardState.isRecording {
       self.keyboardState.startLevelPolling()
     } else if !self.keyboardState.isProcessing {
@@ -194,7 +187,7 @@ final class KeyboardViewController: UIInputViewController {
     self.pingValidator.cancel()
     self.pauseProcessingTimeout()
     self.stopMemoryWatch()
-    KeyboardHaptics.suspend(owner: self)
+    KeyboardHaptics.suspend(owner: self.keyboardState)
     self.renderProbeGeneration &+= 1
     KeyboardTouchLearning.shared.invalidate()
     self.dictationFocus = nil
@@ -207,8 +200,6 @@ final class KeyboardViewController: UIInputViewController {
     super.didReceiveMemoryWarning()
   }
 
-  /// One idle-time memory checkpoint roughly every eight seconds while visible.
-  /// Never samples per key, never uses host text, and stops on disappearance.
   private func startMemoryWatch() {
     #if !APPSTORE
     guard self.memoryWatchTimer == nil else { return }
@@ -272,8 +263,6 @@ final class KeyboardViewController: UIInputViewController {
     #endif
   }
 
-  /// Record before UIKit/SwiftUI keyboard view construction. The marker survives
-  /// extension restarts and is reset by a new build SHA, including IPA updates.
   #if !APPSTORE
   private func refreshLiveDebugHUD() {
     let enabled = (AppGroup.sharedDefaults?.object(forKey: SharedKey.keyboardLiveDebugHUD) as? Bool) ?? true
@@ -323,8 +312,6 @@ final class KeyboardViewController: UIInputViewController {
     #endif
   }
 
-  /// These are mode hints from the running extension, not proof that the
-  /// system selected Altboard rather than another keyboard.
   private func inputModeProbe(
     for event: KeyboardLifecycleTrace.Event
   ) -> KeyboardLifecycleTrace.InputModeProbe? {
@@ -359,8 +346,6 @@ final class KeyboardViewController: UIInputViewController {
     return allowed ? value : nil
   }
 
-  /// One delayed, cancellable checkpoint per appearance or field transition.
-  /// Never poll during typing or retain host text or UIKit touch coordinates.
   private func scheduleRenderCheckpoint(checkpoint: String) {
     #if !APPSTORE
     self.renderProbeGeneration &+= 1
@@ -393,8 +378,6 @@ final class KeyboardViewController: UIInputViewController {
     var touchInWindow = 0
     var touchHitCount = 0
 
-    // The actual UIKit touch views are more informative than SwiftUI onAppear.
-    // Cap the traversal so diagnostics cannot stall a keyboard extension.
     while let node = stack.popLast(), scanned < 256 {
       scanned += 1
       if let touch = node as? ImmediateKeyTouchView {
@@ -442,7 +425,6 @@ final class KeyboardViewController: UIInputViewController {
     let missingRows = probe.letterRowsExpected && !probe.scanLimited
       && probe.hostingInWindow && probe.inputHeight >= 30
       && touchInWindow < 3
-    // Detect stable host/SwiftUI height disagreements without rewriting the system constraints.
     let heightMismatch = probe.hostingInWindow && probe.inputHeight >= 30
       && (abs(probe.inputHeight - probe.expectedHeight) > 2
         || abs(probe.hostingHeight - probe.expectedHeight) > 2)
@@ -454,7 +436,6 @@ final class KeyboardViewController: UIInputViewController {
     self.recordKeyboardTrace(
       suspicious ? .renderSuspicious : .renderCheckpoint, renderProbe: probe
     )
-    // One bounded soft refresh; never replace the composition root.
     if missingRows && !self.missingRowsRefreshAttempted {
       self.missingRowsRefreshAttempted = true
       self.keyboardState.keyboardTouchRowsRecoveryRevision &+= 1
@@ -469,8 +450,6 @@ final class KeyboardViewController: UIInputViewController {
 
   private static let manualRecoveryWindow: TimeInterval = 60 * 60
 
-  /// Only a visible, deliberate tap may insert a result whose original UIKit
-  /// destination could not be verified. Automatic insertion remains scoped.
   private func refreshRecoverableDictation() {
     guard self.viewIfLoaded?.window != nil else { return }
     let pending = TranscriptionBridge.readDelivery(
@@ -504,8 +483,6 @@ final class KeyboardViewController: UIInputViewController {
       self.refreshRecoverableDictation()
       return
     }
-    // The user can inspect the current field and choose this specific text.
-    // Never reuse this explicit action to weaken automatic field validation.
     guard TranscriptionBridge.acknowledgeDelivery(delivery.resultID) else { return }
     self.insertSpacedText(delivery.text)
     FeatureDiagnostics.record(.bridge, .resumed,
@@ -541,9 +518,6 @@ final class KeyboardViewController: UIInputViewController {
   func insertTranscribedText() -> Bool {
     guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil else { return false }
     defer { self.refreshRecoverableDictation() }
-    // Never use an unscoped latest result for automatic insertion or
-    // display. A fresh keyboard must first recover its scoped request;
-    // never select the newest unrelated transcript.
     let delivery = self.dictationRequestToken.flatMap { token in
       TranscriptionBridge.readDelivery(matching: token,
         destinationEpoch: self.keyboardState.documentEpoch)
@@ -576,8 +550,6 @@ final class KeyboardViewController: UIInputViewController {
     guard !settings.dictationCancellationRequested,
           TranscriptionBridge.cancellationToken() != delivery.sessionToken,
           matchesDocument else {
-      // Keep the pending delivery in the outbox and in History. A new keyboard
-      // can stop capture, but may not write into an unverified host field.
       let reason: FeatureDiagnostics.FailureReason = currentDocument == nil
         ? .destinationUnavailable
         : (self.dictationDocumentID == nil ? .destinationOwnerLost : .destinationChanged)
@@ -586,9 +558,6 @@ final class KeyboardViewController: UIInputViewController {
         operationID: delivery.sessionToken, phase: .rejected)
       return true
     }
-    // A new controller has no proof whether an earlier live partial reached
-    // UIKit. A durable receipt blocks both partial replay and duplicate final
-    // insertion; keep the original outbox result for manual recovery.
     if ExperimentalLiveTranscription.hasHostInsertionStarted(for: delivery.sessionToken) {
       FeatureDiagnostics.record(.bridge, .fallback,
         failureReason: .awaitingUserInsertion, operationID: delivery.sessionToken)
@@ -601,8 +570,6 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     if LLMBridge.ownsDelivery(delivery.resultID) {
-      // The original ASR outbox remains owned until the AI output or fallback
-      // is committed. A recreated keyboard must not re-run the same request.
       FeatureDiagnostics.record(.bridge, .resumed, operationID: delivery.sessionToken)
       return true
     }
@@ -653,8 +620,6 @@ final class KeyboardViewController: UIInputViewController {
   private func syncFullAccessIfChanged() {
     let current = self.hasFullAccess
     self.keyboardState.hasFullAccess = current
-    // Report the real extension state. The parent can read this only when
-    // both signed targets can access the same App Group.
     let settings = SharedSettings()
     settings.defaults.set(CFAbsoluteTimeGetCurrent(), forKey: SharedKey.keyboardProbeTimestamp)
     settings.defaults.set(current, forKey: SharedKey.keyboardProbeFullAccess)
@@ -734,6 +699,7 @@ final class KeyboardViewController: UIInputViewController {
 
   @objc
   private func hostDidEnterBackground() {
+    KeyboardHaptics.suspend(owner: self.keyboardState)
     self.dictationStartupVisible = false
     self.dictationFocus = nil
     self.pauseDictationStartup()
@@ -756,7 +722,9 @@ final class KeyboardViewController: UIInputViewController {
     self.refreshHostInputTraits()
     self.keyboardState.keyboardAppearanceRevision &+= 1
     self.updateKeyboardHeight(actionBarVisible: false)
-    KeyboardHaptics.prepare(owner: self)
+    if Self.activeInstance === self {
+      KeyboardHaptics.prepare(owner: self.keyboardState, visible: true)
+    }
     if self.keyboardState.isRecording {
       self.keyboardState.startLevelPolling()
     }
@@ -781,8 +749,6 @@ final class KeyboardViewController: UIInputViewController {
         }
         let settings = SharedSettings()
         settings.synchronize()
-        // The keyboard may be recreated while the host is waiting for its
-        // first audio buffer. Recover control before validating this live ACK.
         vc.recoverActiveDictationAfterReentry()
         guard DictationRequestPolicy.mayShowRecording(
           requestToken: vc.dictationRequestToken, currentToken: settings.dictationSessionToken,
@@ -794,8 +760,6 @@ final class KeyboardViewController: UIInputViewController {
         vc.finishDictationStartup(for: settings.dictationSessionToken)
         vc.stoppedBeforeCaptureToken = nil
         vc.keyboardState.syncVoiceProcessingProgress()
-        // Stop can be requested before the capture acknowledgment arrives.
-        // Do not reactivate the recording UI during finalization.
         guard !vc.keyboardState.isProcessing else { return }
         vc.staleFallbackTimer?.invalidate()
         vc.staleFallbackTimer = nil
@@ -806,7 +770,6 @@ final class KeyboardViewController: UIInputViewController {
         vc.keyboardState.clearFinalOutputPreview()
         vc.keyboardState.liveSourcePreview = nil
         vc.keyboardState.isRecording = true
-        // A capture acknowledgment is stronger than an idle session ping.
         vc.warmStartSessionAcknowledged = true
         vc.keyboardState.recordingStartedAt = SharedSettings().recordingStartedAt
         vc.keyboardState.isStartingRecording = false
@@ -828,7 +791,6 @@ final class KeyboardViewController: UIInputViewController {
         let settings = SharedSettings()
         settings.synchronize()
         guard !settings.isRecording else { return }
-        // A delayed stop notification must not finish another live request.
         guard settings.dictationSessionToken == nil else {
           vc.keyboardState.syncVoiceProcessingProgress()
           vc.resumeProcessingTimeoutIfNeeded()
@@ -877,7 +839,6 @@ final class KeyboardViewController: UIInputViewController {
     }
     var chars = Array(context)
     var count = 0
-    // Unicode Character units preserve composed characters and emoji.
     while let last = chars.last, last.isWhitespace {
       chars.removeLast()
       count += 1
@@ -892,9 +853,6 @@ final class KeyboardViewController: UIInputViewController {
 
   private func deleteAllText() {
     let proxy = self.textDocumentProxy
-    // hasText may remain true when there is text after the cursor.
-    // Only delete verified preceding text; stop when the host makes no
-    // observable progress and bound the number of deletion attempts.
     for _ in 0..<4_096 {
       guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { break }
       proxy.deleteBackward()
@@ -922,9 +880,6 @@ final class KeyboardViewController: UIInputViewController {
     settings.synchronize()
   }
 
-  /// Restore capture control after iOS recreates the keyboard extension.
-  /// Only a matching request-bound field fingerprint restores text ownership.
-  /// A different field may still stop/cancel, but receives preview-only output.
   func recoverActiveDictationAfterReentry() {
     let settings = SharedSettings()
     settings.synchronize()
@@ -969,8 +924,6 @@ final class KeyboardViewController: UIInputViewController {
       FeatureDiagnostics.record(.bridge, .fallback, operationID: token)
     }
     self.keyboardState.syncVoiceSessionReadiness()
-    // Recover control/field ownership, never capture truth from persisted flags.
-    // Appearance sends a status ping; only dictationStarted can show the wave.
     self.keyboardState.isRecording = false
     self.keyboardState.isStartingRecording = !self.keyboardState.isProcessing
       && (settings.isKeyboardRequestRecent() || startupRequest != nil)
@@ -982,8 +935,6 @@ final class KeyboardViewController: UIInputViewController {
     settings.synchronize()
     self.keyboardState.syncVoiceProcessingProgress()
     guard self.hasFullAccess, !self.keyboardState.isProcessing else { return }
-    // A persisted recording flag is not proof of a live capture. Probe the
-    // host before reusing its token or changing the destination field.
     if settings.isRecording && settings.isSessionActive
         && !settings.dictationCancellationRequested,
        let token = settings.dictationSessionToken,
@@ -1030,8 +981,6 @@ final class KeyboardViewController: UIInputViewController {
       practiceFocused: HistoryKeyboardTestSession.isFocused,
       modelLoading: settings.isModelLoading
     )
-    // Even a stale App Group flag gets a short host handshake before
-    // navigating away and risking loss of the original input field.
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.requestStartDictation)
     self.pingMainAppForSessionStatus()
     self.scheduleWarmStartCheck(
@@ -1040,9 +989,6 @@ final class KeyboardViewController: UIInputViewController {
     )
   }
 
-  /// Recover only after the old recording fails a bounded host handshake
-  /// AND its audio-tap heartbeat is stale. A live or unknown capture keeps
-  /// its original owner; never replace its token on a timer alone.
   private func verifyReenteredRecording(token: String) {
     self.staleFallbackTimer?.invalidate()
     self.staleFallbackTimer = Timer.scheduledTimer(
@@ -1072,8 +1018,6 @@ final class KeyboardViewController: UIInputViewController {
             failureReason: .warmStartUnacknowledged, operationID: token)
           return
         }
-        // The prior host is no longer responding or emitting audio. Start
-        // one fresh, destination-bound request using the existing fallback.
         FeatureDiagnostics.record(.speech, .fallback,
           failureReason: .warmStartUnacknowledged, operationID: token)
         self.finishDictationStartup(for: token)
@@ -1117,7 +1061,6 @@ final class KeyboardViewController: UIInputViewController {
           )
         if (audioAlive || settings.isSessionActive || settings.isModelLoading)
             && retryCount == 0 {
-          // Replay a lost Darwin notification once with the same request token.
           FeatureDiagnostics.record(.speech, .fallback)
           DiagnosticLog.write("keyboard: retrying warm dictation request")
           TranscriptionBridge.postDarwinNotification(DarwinNotificationName.requestStartDictation)
@@ -1216,8 +1159,6 @@ extension KeyboardViewController {
     if self.keyboardState.isStartingRecording && !self.warmStartSessionAcknowledged {
       self.stoppedBeforeCaptureToken = self.dictationRequestToken
     }
-    // A Stop request ends the microphone interaction immediately; the host
-    // retains ownership of audio capture and reports the final result later.
     self.keyboardState.isRecording = false
     self.keyboardState.isStartingRecording = false
     self.keyboardState.recordingStartedAt = 0
@@ -1240,7 +1181,6 @@ extension KeyboardViewController {
         guard let vc = Self.activeInstance else { return }
         let isProc = vc.keyboardState.isProcessing
         vc.pingValidator.cancel()
-        // Audio-session existence alone is not a recording-start acknowledgment.
         vc.keyboardState.syncVoiceSessionReadiness()
         if isProc || vc.keyboardState.isLLMProcessing {
           vc.receivedPingDuringProcessing = true
@@ -1360,8 +1300,6 @@ extension KeyboardViewController {
       },
       deleteBackward: { [weak self] in
         self?.previousSpaceTap = nil
-        // Only an actual Delete keypress is evidence of a touch repair.
-        // Candidate replacements also call this proxy and must not teach hitboxes.
         self?.textDocumentProxy.deleteBackward()
         self?.refreshHostInputTraits()
         #if !APPSTORE
@@ -1507,8 +1445,6 @@ extension KeyboardViewController {
       current: currentDocument, previous: self.lastTouchDocumentID
     )
     if currentDocument == nil {
-      // Stop associating touch/cursor state with a host whose identity is unknown.
-      // Do this once per transition, not on every keyboard text callback.
       if self.lastTouchDocumentID != nil {
         KeyboardTouchLearning.shared.invalidate()
         self.resetCursorVerticalState()
@@ -1520,7 +1456,6 @@ extension KeyboardViewController {
       KeyboardTouchLearning.shared.invalidate()
       self.resetCursorVerticalState()
       self.lastTouchDocumentID = currentDocument
-      // A host can switch fields without another appearance callback.
       self.keyboardState.keyboardAppearanceRevision &+= 1
       self.missingRowsRefreshAttempted = false
       self.view.setNeedsLayout()
@@ -1534,8 +1469,6 @@ extension KeyboardViewController {
     self.refreshHostInputTraits()
     if sameDocument && ((previousHostHasText == true && !currentHostHasText)
         || (hadHostText && !self.keyboardState.hostInputTraits.hasText)) {
-      // A cleared compose field is a possible Send transition. Only store
-      // Boolean state; never retain host text or document identifiers.
       self.keyboardState.keyboardAppearanceRevision &+= 1
       self.missingRowsRefreshAttempted = false
       self.recordKeyboardTrace(.hostTextCleared)
@@ -1548,6 +1481,9 @@ extension KeyboardViewController {
 
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
+    if Self.activeInstance === self {
+      KeyboardHaptics.prepare(owner: self.keyboardState, visible: true)
+    }
     self.dictationStartupVisible = true
     self.startVoiceSessionActivity()
     self.insertDeferredAppearanceText()
@@ -1568,7 +1504,6 @@ extension KeyboardViewController {
     super.viewDidLayoutSubviews()
     let width = self.view.bounds.width
     let height = self.view.bounds.height
-    // Actual UIKit bounds, not the height Altboard requested from Auto Layout.
     self.hostGeometry.update(width: width, height: height)
     let hostValid = self.hostGeometry.size.width > 1 && self.hostGeometry.size.height > 1
     let inWindow = self.hostingController?.viewIfLoaded?.window != nil
@@ -1579,9 +1514,6 @@ extension KeyboardViewController {
     }
   }
 
-  /// UIKit can transiently return nil for this Objective-C UUID property.
-  /// Never access the Swift-imported nonoptional documentIdentifier directly.
-  /// This method does not log or persist the actual identifier.
   func availableDocumentIdentifier() -> UUID? {
     let identifier = KeyboardDocumentIdentifier.read(from: self.textDocumentProxy)
     if identifier == nil {

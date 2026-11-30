@@ -1,8 +1,5 @@
 import Foundation
 
-/// Exact local phrase corrections that tolerate common ASR comma/space
-/// variations. Applied without any LLM. The user's rules win over the
-/// built-in homophone heuristic, so a saved rule is never preempted.
 struct CantoneseCorrectionRule: Codable, Equatable, Identifiable, Sendable {
   let id: UUID
   let heard: String
@@ -34,8 +31,6 @@ enum CantoneseCorrections {
     var text = recognized
     var count = 0
 
-    // Match normal punctuation variants ("餵你" and "餵，你") without
-    // replacing individual homophones throughout otherwise unrelated words.
     for rule in customRules.prefix(50) {
       let heard = rule.heard.trimmingCharacters(in: .whitespacesAndNewlines)
       let intended = rule.intended.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,8 +54,6 @@ enum CantoneseCorrections {
       }
     }
 
-    // Fall back to a narrow rule for greeting somebody. Do not modify
-    // 餵食, 餵奶, or 餵你食飯. Custom rules already took precedence.
     text = self.greetingAtStart.stringByReplacingMatches(
       in: text,
       range: NSRange(text.startIndex..., in: text),

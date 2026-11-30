@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Model source settings use normal Altboard navigation. Model installation and
-/// progress remain in the standard ModelCardView on the Models screen.
 struct CustomQwenModelView: View {
 
   @EnvironmentObject private var downloadService: ModelDownloadService

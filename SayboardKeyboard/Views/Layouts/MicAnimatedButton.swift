@@ -28,8 +28,6 @@ extension MicSizing {
     )
   }
 
-  /// A fixed iOS-style microphone pill for Alphabet's toolbar. No pulse
-  /// rings extend above the input view or overlap the host text field.
   @MainActor
   static var alphabet: MicSizing {
     MicSizing(
@@ -44,7 +42,6 @@ extension MicSizing {
     )
   }
 
-  /// Identical dimensions and continuous-rounded corner to SpaceBarKey.
   @MainActor
   static func compact(spaceBarWidth: CGFloat) -> MicSizing {
     MicSizing(
@@ -108,10 +105,6 @@ struct MicAnimatedButton: View {
       self.showSpinner = false
       self.holdActivationTask?.cancel()
       self.holdActivationTask = nil
-      // A cold dictation handoff can dismiss the keyboard before the app
-      // acknowledges audio capture. Do not queue an immediate Stop then:
-      // it would turn a long hold into an empty recording. Once capture is
-      // confirmed, disappearance may still stop the active held session.
       if self.holdStartedRecording && self.keyboardState.isRecording {
         self.requestHeldStop()
       }
@@ -126,8 +119,6 @@ struct MicAnimatedButton: View {
     .onChange(of: self.keyboardState.isModelLoading) { _, loading in
       if loading { self.resetMicTransitions() }
     }
-    // A stuck inference must never disable the only microphone control.
-    // During processing it becomes an explicit, token-scoped Cancel action.
     .accessibilityLabel(self.cancelsDictation
       ? Text("Cancel dictation", tableName: "VoiceSession") : Text("Dictation microphone"))
     .accessibilityActions {
@@ -183,7 +174,6 @@ struct MicAnimatedButton: View {
       && (self.keyboardState.isProcessing || self.keyboardState.isStartingRecording
         || self.keyboardState.dictationOutcome != nil
         || self.keyboardState.finalOutputPreview != nil)
-    // Keep a real glyph visible while a spinner completion is pending.
     let isIdle = !shouldShowWave && !isSpin && !self.isMorphing && !self.isSpinnerMorphing
     ZStack {
       MicMorphShape(frameIndex: 0)
@@ -236,8 +226,6 @@ struct MicAnimatedButton: View {
       self.cancelDictation()
       return
     }
-    // A Button action fires only for an accepted tap, not a cancelled touch.
-    // It can run before or after SwiftUI reports the finger-up transition.
     if self.pressPolicy.isActive {
       self.holdActivationTask?.cancel()
       self.holdActivationTask = nil
@@ -249,15 +237,13 @@ struct MicAnimatedButton: View {
       self.suppressButtonAction = false
       return
     }
-    self.handleTap()  // VoiceOver / keyboard activation without a touch-down.
+    self.handleTap()
   }
 
   private func handleMicPressChange(isDown: Bool) {
     if self.cancelsDictation { return }
     if isDown {
       KeyboardHaptics.key()
-      // Keep native Button semantics for accepted taps and VoiceOver.
-      // The pressed-state transition handles long-hold release/cancellation.
       self.suppressButtonAction = false
       let initial: MicrophonePressPolicy.InitialState
       if self.keyboardState.isDictationLocked {
@@ -309,8 +295,6 @@ struct MicAnimatedButton: View {
       self.holdStartedRecording = false
     case .tap:
       self.holdStartedRecording = false
-      // A cancelled/dragged-off press must not start audio. Only the Button's
-      // actual action (or VoiceOver activation) confirms a normal tap.
       if buttonActivated { self.handleTap() }
     case .none:
       self.holdStartedRecording = false
@@ -318,18 +302,12 @@ struct MicAnimatedButton: View {
   }
 
   private func requestHeldStop() {
-    // Request final transcription, never cancellation. If recording has not
-    // yet been acknowledged, the app consumes this token-scoped stop intent
-    // once capture begins. No duplicate capture engine is created.
     let settings = SharedSettings()
     settings.synchronize()
     let hasToken = MicrophoneHoldStopIntent.request(
       for: settings.dictationSessionToken, defaults: settings.defaults
     )
     if hasToken || self.keyboardState.isRecording {
-      // Always notify the main app, even before the keyboard receives its
-      // recording acknowledgement. The service defers an early stop until
-      // capture starts, and an already-recording session stops at once.
       self.proxy.stopDictation()
     } else {
       self.keyboardState.isStartingRecording = false
@@ -344,12 +322,10 @@ struct MicAnimatedButton: View {
     self.keyboardState.clearFinalOutputPreview()
     self.keyboardState.dismissMicHint()
     if self.keyboardState.isRecording {
-      // The waveform finishes recording. The loading indicator cancels.
       self.requestHeldStop()
     } else if self.keyboardState.isDictationLocked {
       if let url = DeepLink.unlockURL { self.proxy.openURL(url) }
     } else {
-      // The controller owns both cold and warm requests, token and destination.
       self.proxy.startDictation()
     }
   }
@@ -536,8 +512,6 @@ struct MicButtonStyle: ButtonStyle {
 }
 
 
-// Two balanced points exchange positions around a shared centre.
-// This is purely visual: it never owns recording or cancellation state.
 private struct TwoDotOrbitProcessing: View {
   let size: CGFloat
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -559,8 +533,6 @@ private struct TwoDotOrbitProcessing: View {
     .allowsHitTesting(false)
   }
 
-  // Keep the Canvas drawing math separate from SwiftUI's view-builder type
-  // inference. Positions and reduce-motion behavior remain unchanged.
   private static func drawDots(
     in context: inout GraphicsContext,
     extent: CGSize,

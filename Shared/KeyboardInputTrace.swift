@@ -1,7 +1,5 @@
 import Foundation
 
-/// Bounded input-action breadcrumbs. No text, keystroke, cursor position,
-/// host bundle ID, transcript, or candidate text is saved.
 @MainActor
 enum KeyboardInputTrace {
   enum Action: String {

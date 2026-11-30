@@ -3,7 +3,6 @@ import Foundation
 import Darwin
 #endif
 
-/// Speech transcription only. Never stores the host application's text.
 struct ExperimentalLiveTranscript: Codable, Sendable {
   let sessionToken: String
   let revision: Int
@@ -15,8 +14,6 @@ enum ExperimentalLiveTranscription {
   static let fileName = "experimental-live-transcript.json"
   private static let hostReceiptPrefix = "experimental-live-inserted-"
 
-  /// A text-free, request-scoped receipt is committed BEFORE any UIKit write.
-  /// A fresh keyboard controller must not replay a partially inserted session.
   static func hasHostInsertionStarted(
     for token: String, container: URL? = AppGroup.containerURL
   ) -> Bool {
@@ -24,8 +21,6 @@ enum ExperimentalLiveTranscription {
     return FileManager.default.fileExists(atPath: url.path)
   }
 
-  /// O_EXCL is atomic across keyboard processes. A failed receipt write
-  /// disables live insertion; the final transcript remains in History/outbox.
   @discardableResult
   static func claimHostInsertion(
     for token: String, container: URL? = AppGroup.containerURL
@@ -73,8 +68,6 @@ enum ExperimentalLiveTranscription {
   static func clear() {
     guard let container = AppGroup.containerURL else { return }
     try? FileManager.default.removeItem(at: container.appendingPathComponent(fileName))
-    // A new capture invalidates receipts for older tokens. Retain the current
-    // receipt until the final delivery is consumed or a newer capture starts.
     let keep = SharedSettings().dictationSessionToken
     let keepName = keep.map { hostReceiptPrefix + $0 + ".receipt" }
     if let files = try? FileManager.default.contentsOfDirectory(
@@ -89,7 +82,6 @@ enum ExperimentalLiveTranscription {
   }
 }
 
-/// Non-destructive spacing between recognized speech segments.
 enum ExperimentalSpeechSegments {
   static func append(_ segment: String, to previous: String) -> String {
     let next = segment.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,8 +96,6 @@ enum ExperimentalSpeechSegments {
   }
 }
 
-/// Cross-process first-text timing only. Never persist recognized or host text.
-/// At most one timestamp per milestone for the latest dictation request.
 enum LiveDictationLatency {
   enum Point: String, CaseIterable {
     case audioCaptured, modelReady, firstChunkReady, firstDecoded, firstPublished, firstHostInsert

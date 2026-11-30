@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Dictation transcript output preferences, independent of AI action formatting.
 struct VoiceOutputSettingsView: View {
   var inline = false
 

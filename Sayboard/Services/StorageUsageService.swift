@@ -42,8 +42,6 @@ enum StorageUsageService {
       }
       if let group {
         roots.append(StorageUsageRoot(url: group, label: "Shared"))
-        // These are the existing owners' persisted folders; inspecting storage
-        // must not invoke their directory-creating or transcript-loading APIs.
         let sharedRoutes: [(String, StorageUsageCategory)] = [
           ("audio", .voiceNotes), ("transcription-outbox-v1", .voiceNotes),
           ("meetings", .meetings), ("conversation-draft", .conversationDraft),
@@ -77,8 +75,6 @@ enum StorageUsageService {
       }
       try Task.checkCancellation()
       let duration = max(0, Int(Date().timeIntervalSince(started) * 1_000))
-      // Capacity, file sizes, names and paths stay on-device. Diagnostics record
-      // lifecycle and partial-result status only, using the shared bounded store.
       if snapshot.isIncomplete || snapshot.inventory.usedSizeFallback {
         FeatureDiagnostics.record(.storage, .fallback, operationID: operationID)
       }

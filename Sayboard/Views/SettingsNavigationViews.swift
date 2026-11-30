@@ -119,7 +119,6 @@ struct DictationSettingsView: View {
   @State private var experimentalLiveEnabled = SharedSettings().experimentalLiveDictationEnabled
 }
 
-// The Settings home owns the recording-session toggle.
 struct ActiveSessionToggle: View {
   @EnvironmentObject private var speechService: SpeechRecognitionService
   @State private var activationError: String?

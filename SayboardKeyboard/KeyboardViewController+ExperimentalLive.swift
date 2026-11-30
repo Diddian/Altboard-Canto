@@ -14,7 +14,6 @@ extension KeyboardViewController {
     }
   }
 
-  // Live words are a keyboard preview. The final result is the only host write.
   func applyExperimentalLiveUpdate() {
     let settings = SharedSettings()
     settings.synchronize()

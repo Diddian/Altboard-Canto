@@ -1,7 +1,5 @@
 import Foundation
 
-/// A single captured turn. Only source/translated text and the user's chosen
-/// speaker/target are saved. ASR language is an estimate, not a speaker ID.
 enum ConversationSpeaker: String, Codable, Sendable, CaseIterable {
   case other, me
 
@@ -62,7 +60,6 @@ enum ConversationTurnPolicy {
     return count <= maximumRecoverySamples - currentCount
   }
 
-  /// A folder import may never resolve a filename outside its own audio dir.
   static func validAudioFileName(_ name: String) -> Bool {
     name.range(of: "^[A-Fa-f0-9-]{36}\\.caf$", options: .regularExpression) != nil
   }

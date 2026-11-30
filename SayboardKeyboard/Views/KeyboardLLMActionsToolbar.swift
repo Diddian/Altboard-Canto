@@ -1,8 +1,5 @@
 import SwiftUI
 
-/// Replaces the original toolbar, never covers live gear/output/microphone
-/// controls. All inputs are available immediately on press; LLM work starts
-/// only after a user explicitly chooses an action.
 struct KeyboardLLMActionsToolbar: View {
   let proxy: KeyboardProxy
   @ObservedObject var keyboardState: KeyboardState

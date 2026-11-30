@@ -1,7 +1,5 @@
 import Foundation
 
-/// Release-safe diagnostic breadcrumbs that survive an app termination.
-/// Never store audio, transcripts, prompts, names or model file paths.
 enum DictationBreadcrumb {
   private static let storageKey = "canto.diagnostics.recentSteps"
   private static let maxSteps = 30

@@ -2,8 +2,6 @@ import AVFoundation
 import Combine
 import Foundation
 
-/// Plays a meeting as one timeline while keeping its stored 15-minute parts
-/// separate. Only one audio file is opened at a time.
 @MainActor
 final class MeetingAudioPlayback: ObservableObject {
   @Published private(set) var recordID: UUID?

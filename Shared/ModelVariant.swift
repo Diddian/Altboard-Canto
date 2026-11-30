@@ -123,8 +123,8 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   var downloadSizeMB: Int {
     switch self {
     case .qwen3ASR06B: 1000
-    case .qwen3ASR17B: 3300 // Estimate; actual files vary by the selected repository.
-    case .qwen3ASR17BCantoneseHK: 1460 // Q4 weights + audio encoder.
+    case .qwen3ASR17B: 3300
+    case .qwen3ASR17BCantoneseHK: 1460
     case .senseVoiceSmall: 237
     case .whisperTiny: 69
     case .whisperBase: 132
@@ -143,9 +143,9 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   var ramRequirementMB: Int {
     switch self {
     case .qwen3ASR06B: 2500
-    case .qwen3ASR17B: 6000 // Estimate; peak has not been measured on iPhone.
-    case .qwen3ASR17BCantoneseHK: 3500 // Initial budget, not an iPhone measurement.
-    case .senseVoiceSmall: 850 // Conservative initial estimate; measure on iPhone.
+    case .qwen3ASR17B: 6000
+    case .qwen3ASR17BCantoneseHK: 3500
+    case .senseVoiceSmall: 850
     case .whisperTiny: 130
     case .whisperBase: 250
     case .whisperSmall: 850
@@ -162,10 +162,10 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
 
   var accuracy: Double {
     switch self {
-    case .qwen3ASR06B: 0.75 // Placeholder ordering; not benchmarked.
-    case .qwen3ASR17B: 0.85 // Placeholder ordering; not benchmarked.
-    case .qwen3ASR17BCantoneseHK: 0.852 // UI sorting only; unbenchmarked.
-    case .senseVoiceSmall: 0.60 // UI sort placeholder only, not a benchmark.
+    case .qwen3ASR06B: 0.75
+    case .qwen3ASR17B: 0.85
+    case .qwen3ASR17BCantoneseHK: 0.852
+    case .senseVoiceSmall: 0.60
     case .whisperTiny: 0.35
     case .whisperBase: 0.48
     case .whisperSmall: 0.68
@@ -182,10 +182,10 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
 
   var speed: Double {
     switch self {
-    case .qwen3ASR06B: 0.50 // Estimated; no iPhone benchmark yet.
-    case .qwen3ASR17B: 0.25 // Estimated; no iPhone benchmark yet.
-    case .qwen3ASR17BCantoneseHK: 0.247 // UI sorting only; unbenchmarked.
-    case .senseVoiceSmall: 0.75 // UI sort placeholder only, not an iPhone measurement.
+    case .qwen3ASR06B: 0.50
+    case .qwen3ASR17B: 0.25
+    case .qwen3ASR17BCantoneseHK: 0.247
+    case .senseVoiceSmall: 0.75
     case .whisperTiny: 0.98
     case .whisperBase: 0.93
     case .whisperSmall: 0.85
@@ -227,9 +227,9 @@ enum ModelVariant: String, CaseIterable, Identifiable, Codable, Sendable {
   var supportedLanguages: Set<String> {
     switch self {
     case .qwen3ASR17B, .qwen3ASR06B:
-      ["yue", "zh", "en", "de", "ja", "tr", "ar"] // Qwen3 multilingual ASR; device accuracy unverified.
+      ["yue", "zh", "en", "de", "ja", "tr", "ar"]
     case .qwen3ASR17BCantoneseHK:
-      ["yue", "zh", "en"] // Only reported fine-tuning use cases.
+      ["yue", "zh", "en"]
     case .senseVoiceSmall:
       ["yue", "zh", "en", "ja", "ko"]
     case .whisperTiny, .whisperBase, .whisperSmall, .whisperTurbo:

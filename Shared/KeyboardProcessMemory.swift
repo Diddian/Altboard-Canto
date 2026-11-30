@@ -6,8 +6,6 @@ import Darwin
 import os
 #endif
 
-/// Low-frequency, process-local memory measurements for development diagnostics.
-/// Never contains typed characters, host content, paths, or device identifiers.
 enum KeyboardProcessMemory {
   struct Snapshot: Codable, Sendable {
     let footprintMiB: Int?
@@ -16,13 +14,10 @@ enum KeyboardProcessMemory {
     let estimatedBudgetMiB: Int?
   }
 
-  // Stable across keyboard controllers in one extension process, but changes
-  // after iOS launches another extension process.
   static let processLaunchID = String(UUID().uuidString.prefix(8))
 
   static func snapshot() -> Snapshot? {
     #if os(iOS) && !APPSTORE
-    // Apple's advisory headroom is much cheaper than Mach task_info.
     let headroom = UInt64(os_proc_available_memory())
     let available = headroom > 0 ? mebibytes(headroom) : nil
 

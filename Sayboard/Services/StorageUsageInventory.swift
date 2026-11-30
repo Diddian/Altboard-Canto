@@ -45,8 +45,6 @@ struct StorageUsageRoot: Sendable {
 struct StorageUsageRoute: Sendable {
   let url: URL
   let category: StorageUsageCategory
-  // A non-nil catalog groups the first directory under this root as a model.
-  // Unknown and incomplete model folders still appear using their folder name.
   var modelNames: [String: String]? = nil
 }
 
@@ -79,8 +77,6 @@ struct StorageUsageInventory: Sendable {
   }
 }
 
-/// Reads filesystem metadata only. Call from a utility worker, never the main actor.
-/// No file contents, absolute paths or inventory values leave this process.
 enum StorageUsageScanner {
   static let detailLimit = 30
   static let resourceKeys: Set<URLResourceKey> = [
@@ -109,7 +105,6 @@ enum StorageUsageScanner {
       if isCancelled() { throw CancellationError() }
     }
 
-    // Resolve only trusted roots. Do not traverse symlinks found within a root.
     for root in roots {
       try checkCancellation()
       do {
@@ -141,16 +136,11 @@ enum StorageUsageScanner {
         try checkCancellation()
         do {
           let values = try readValues(url)
-          // DirectoryEnumerator already leaves symlink targets unvisited.
-          // Changing its descent state here can skip a real sibling directory.
           if values.isSymbolicLink == true {
             continue
           }
           guard values.isRegularFile == true else { continue }
           let path = url.standardizedFileURL.path
-          // Numeric device/inode identity also works when Foundation's opaque
-          // resource identifiers cannot be bridged to Swift Hashable values.
-          // attributesOfItem reads symlink metadata without following the link.
           let attributes = try fm.attributesOfItem(atPath: path)
           guard attributes[.type] as? FileAttributeType == .typeRegular,
                 let device = attributes[.systemNumber] as? NSNumber,

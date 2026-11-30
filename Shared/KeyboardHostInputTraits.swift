@@ -1,7 +1,5 @@
 import UIKit
 
-/// UIKit input traits of the active host field. Never infer these from typed
-/// content and never retain text from the host document.
 struct KeyboardHostInputTraits: Equatable {
   var keyboardType: UIKeyboardType = .default
   var returnKeyType: UIReturnKeyType = .default

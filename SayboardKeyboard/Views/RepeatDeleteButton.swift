@@ -1,17 +1,12 @@
 import SwiftUI
 
-/// A tap removes one character. Holding first repeats characters, then words.
-/// The task is always cancelled on release or when the view disappears.
 struct RepeatDeleteButton: View {
   let proxy: KeyboardProxy
   let fixedWidth: CGFloat
-  /// Return true when a composition absorbed this delete.
   var onDeleteIntercept: (() -> Bool)? = nil
-  /// Separate optional quick-tap interception. Hold behavior stays unchanged.
   var onTapDeleteIntercept: (() -> Bool)? = nil
   var onHostDeletion: (() -> Void)? = nil
   var fastCompositionRepeat = false
-  /// Emoji category rail is icon-only, unlike the rectangular text keys.
   var nativeEmojiStyle = false
 
   @State private var deletionTask: Task<Void, Never>?
@@ -41,7 +36,6 @@ struct RepeatDeleteButton: View {
               try? await Task.sleep(for: .milliseconds(self.fastCompositionRepeat ? 310 : 420))
               guard !Task.isCancelled else { return }
               self.didRepeat = true
-              // A held Delete is not evidence for adjacent-key touch correction.
               KeyboardTouchLearning.shared.invalidate()
               var repeats = 0
               while !Task.isCancelled {
@@ -64,8 +58,6 @@ struct RepeatDeleteButton: View {
             self.deletionTask?.cancel()
             self.deletionTask = nil
             if !self.didRepeat {
-              // A verified just-swiped word is one undo unit on the first
-              // Delete tap. Ordinary text still deletes one character.
               let intercepted = self.onTapDeleteIntercept?() ?? false
               if !intercepted {
                 KeyboardTouchLearning.shared.recordDelete()

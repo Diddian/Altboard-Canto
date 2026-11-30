@@ -1,6 +1,5 @@
 import Foundation
 
-/// Pre-edit buffer; input is never sent to the host until commit.
 struct JyutpingComposition: Equatable {
   private(set) var buffer = ""
 
@@ -23,8 +22,6 @@ struct JyutpingComposition: Equatable {
     return true
   }
 
-  /// The host has already inserted these Latin characters. Remove the same
-  /// syllable length from our tracking buffer before deleting host characters.
   mutating func removeLast(_ length: Int) {
     guard length > 0, length <= buffer.count else { return }
     buffer.removeLast(length)

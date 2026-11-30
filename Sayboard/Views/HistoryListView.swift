@@ -10,8 +10,6 @@ struct HistoryListView: View {
       .overlay {
         if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer {
           self.emptyState
-            // The empty-state decoration must not intercept the test TextField
-            // placed by safeAreaInset or dismiss its focus on touch-down.
             .allowsHitTesting(false)
         }
       }
@@ -110,8 +108,6 @@ struct HistoryListView: View {
     .padding(.bottom, 4)
   }
 
-  /// Always available directly above the tab bar, including empty History.
-  /// Text stays in memory and is never added to history or sent for analysis.
   private var keyboardTestingField: some View {
     HStack(spacing: 10) {
       Image(systemName: "keyboard")
@@ -138,7 +134,6 @@ struct HistoryListView: View {
     .padding(.horizontal, 16)
     .padding(.vertical, 10)
     .frame(minHeight: 76)
-    // Fill under the system-rounded keyboard corners using one shared color.
     .background {
       Color(uiColor: KeyboardPalette.backdrop)
         .ignoresSafeArea(edges: .bottom)

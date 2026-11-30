@@ -20,7 +20,6 @@ struct EmojiTonePickerChecks {
     let right = geometry(right: true)
     precondition(left.originX == 0 && left.originY == -49)
     precondition(right.originX == -184 && right.originY == -49)
-    // Both popovers keep the displayed left-to-right order.
     for (x, index) in zip([24.0, 60, 96, 132, 168, 204], 0..<6) {
       precondition(left.selection(atX: x, y: -21.5) == index)
     }
@@ -30,8 +29,6 @@ struct EmojiTonePickerChecks {
     precondition(right.selection(atX: 20, y: -21.5) == 5)
     precondition(right.selection(atX: -16, y: -21.5) == 4)
 
-    // Unicode mixed-person sequences have up to 26 variants. Every one must
-    // remain reachable in the bounded grid, including the incomplete last row.
     let grid = geometry(right: false, itemHeight: 36, count: 26)
     precondition(grid.columns == 6 && grid.rows == 5)
     precondition(grid.popupWidth == 228 && grid.popupHeight == 192)

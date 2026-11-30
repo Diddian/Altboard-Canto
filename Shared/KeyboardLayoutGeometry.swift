@@ -1,9 +1,6 @@
 import Foundation
 
-/// One fixed iPhone keyboard geometry policy for both the real extension
-/// and the main-app previews. No user-adjustable height multiplier exists.
 enum KeyboardLayoutGeometry {
-  // Fixed extension canvas heights; iOS owns the accessory area below.
   static let fullTypingHeight: CGFloat = 277
   static let microphoneCompactHeight: CGFloat = 150
   static let topCornerRadius: CGFloat = 24
@@ -14,8 +11,6 @@ enum KeyboardLayoutGeometry {
   static let alphabetEdgeInset: CGFloat = 3.67
   static let alphabetSecondInset: CGFloat = 25
   static let alphabetSpecialRowInset: CGFloat = 6.67
-  // The visual letter keys add 3pt of their own side padding, so 11.67pt
-  // between key cells produces the native 14.67pt Shift/letter gap.
   static let alphabetSpecialGap: CGFloat = 11.67
   static let alphabetSymbolsRowInset: CGFloat = 6.67
   static let alphabetSymbolsWideKeyWidth: CGFloat = 50

@@ -1,7 +1,5 @@
 import Foundation
 
-/// FIFO of 16 kHz mono samples. Consumed audio is compacted in batches so a
-/// long meeting does not repeatedly shift the entire pending audio buffer.
 struct AudioSampleQueue: Sendable {
   private var storage: ContiguousArray<Float> = []
   private var readIndex = 0
@@ -68,7 +66,6 @@ struct AudioSampleQueue: Sendable {
   private mutating func compactIfNeeded() {
     guard readIndex > 0 else { return }
     if readIndex == storage.count {
-      // Internal compaction must not erase evidence that audio was skipped.
       if storage.capacity > Self.maximumRetainedCapacity {
         storage = []
       } else {

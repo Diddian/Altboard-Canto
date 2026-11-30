@@ -1,16 +1,11 @@
 import Foundation
 
-/// Pure rules shared by the app, keyboard and headless smoke tests.
-/// Language preferences are taken from "Languages I Speak"; there is no
-/// second English/German/Cantonese mode switch.
 enum LatinWordSuggestionPolicy {
   struct CheckerLocale: Equatable {
     let preference: String
     let identifier: String
   }
 
-  /// Prefer the selected languages in the user's own order. Han scripts
-  /// are handled by the separate Cantonese IME, not the Latin spell checker.
   static func preferredCodes(_ preferred: [String]) -> [String] {
     LanguagePriority.ordered(preferred).filter { $0.count == 2 && $0 != "zh" }
   }
@@ -29,8 +24,6 @@ enum LatinWordSuggestionPolicy {
     return resolved
   }
 
-  /// Take only the word immediately before the cursor. Never inspect or
-  /// save the rest of the host's text. Works for German umlauts and ß.
   static func trailingWord(in context: String?) -> String? {
     guard let context, !context.isEmpty else { return nil }
     let characters = context.reversed().prefix { character in
@@ -43,16 +36,11 @@ enum LatinWordSuggestionPolicy {
     return word
   }
 
-  /// Separate two consecutive Latin words when the previous swipe did not
-  /// already leave a space. Do not add spaces after whitespace or punctuation.
   static func swipeLeadingSeparator(in context: String?) -> String {
     guard let last = context?.last else { return "" }
     return isLatinLetter(last) || last.isNumber ? " " : ""
   }
 
-  /// Replacements never run unless the original word still exists directly
-  /// to the left of the cursor. This prevents corrupting host text after a
-  /// cursor move, external edit, or extension callback delay.
   static func canReplace(_ typed: String, in context: String?) -> Bool {
     guard let context, trailingWord(in: context) == typed else { return false }
     return context.hasSuffix(typed)
@@ -66,15 +54,11 @@ enum LatinWordSuggestionPolicy {
     return suggestion.prefix(1).uppercased() + suggestion.dropFirst()
   }
 
-  /// Automatic replacement needs one spelling across all installed dictionaries.
-  /// Keep the dictionary's case, including German nouns and proper names.
   static func uniqueCorrection(_ candidates: Set<String>, typed: String) -> String? {
     guard candidates.count == 1, let word = candidates.first else { return nil }
     return matchCapitalization(word, typed: typed)
   }
 
-  /// Explicit split-word correction: somepeolpe -> some people.
-  /// No automatic replacement; the user chooses the suggested phrase.
   static func splitPhraseCorrections(
     for typed: String, dictionary: [String], limit: Int = 3
   ) -> [String] {
@@ -106,16 +90,11 @@ enum LatinWordSuggestionPolicy {
     return ranked.prefix(limit).map { matchCapitalization($0, typed: typed) }
   }
 
-  /// A small offline safety net when UITextChecker is unavailable or does not
-  /// offer a candidate. Keep prefix matches first; only suggest one-edit
-  /// corrections as explicit choices, never automatic replacements.
   static func fallbackCandidates(
     for typed: String, dictionary: [String], limit: Int = 12
   ) -> [String] {
     guard (2...32).contains(typed.count), limit > 0 else { return [] }
     let normalized = typed.lowercased()
-    // Once a complete word is already in the offline vocabulary, the fallback
-    // must not invent a typo correction. OS spell checker remains independent.
     if dictionary.contains(where: { $0.lowercased() == normalized }) { return [] }
     var results: [String] = []
     var seen = Set<String>()
@@ -128,7 +107,6 @@ enum LatinWordSuggestionPolicy {
     for word in dictionary where results.count < limit {
       if word.lowercased().hasPrefix(normalized) { append(word) }
     }
-    // A short prefix has too many one-edit neighbors to be meaningful.
     if typed.count >= 4 && results.count < limit {
       for word in dictionary where results.count < limit {
         if oneEditApart(normalized, word.lowercased()) { append(word) }
@@ -137,8 +115,6 @@ enum LatinWordSuggestionPolicy {
     return results
   }
 
-  /// Bounded single insertion/deletion/substitution or adjacent transposition.
-  /// Two edits and concatenated phrases are deliberately out of scope.
   static func oneEditApart(_ input: String, _ candidate: String) -> Bool {
     let lhs = Array(input), rhs = Array(candidate)
     guard !lhs.isEmpty, abs(lhs.count - rhs.count) <= 1,

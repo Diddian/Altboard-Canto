@@ -46,7 +46,6 @@ final class KeyboardState: ObservableObject {
   @Published var llmError: LLMError?
   @Published var dictationOutcome: DictationOutcome?
   @Published var finalOutputPreview: String?
-  // Visible only until the user explicitly inserts an undelivered result.
   @Published var recoverableDictationPreview: String?
   var insertRecoverableDictation: (() -> Void)?
   @Published var liveSourcePreview: String?
@@ -57,9 +56,7 @@ final class KeyboardState: ObservableObject {
   @Published var documentEpoch = UUID()
   @Published var textContextRevision = 0
   @Published var keyboardAppearanceRevision = 0
-  // Only a confirmed missing-row probe forces a new UIKit touch-row tree.
   @Published var keyboardTouchRowsRecoveryRevision = 0
-  // Render-only expectation; does not store host text or touch coordinates.
   var expectsAlphabeticTouchRows = false
   @Published var hostInputTraits = KeyboardHostInputTraits()
   @Published var keyboardKind = KeyboardKind.standard
@@ -69,9 +66,6 @@ final class KeyboardState: ObservableObject {
 
   var openURLAction: ((URL) -> Void)?
 
-  /// Installed by UIInputViewController; configure the real UIKit globe key
-  /// with Apple's handleInputModeList(from:with:) on all touch events.
-  /// The callback captures the controller weakly to avoid a retain cycle.
   var configureInputModeListButton: ((UIButton) -> Void)?
   #if !APPSTORE
   var liveDebugAction: ((KeyboardLiveDebugAction) -> Void)?
@@ -79,9 +73,6 @@ final class KeyboardState: ObservableObject {
 
   var appearedAt: CFAbsoluteTime = 0
 
-  /// Keep typing controls visible while recording in every non-mic mode.
-  // A third-party keyboard must retain ordinary typing without microphone,
-  // Full Access, a downloaded model, or writable App Group storage.
   enum BasicTypingFallbackReason: String, Sendable {
     case fullAccessUnavailable
     case appGroupUnavailable
@@ -124,8 +115,6 @@ final class KeyboardState: ObservableObject {
     self.llmTextHistory.count > 1
   }
 
-  /// A small final result preview remains in the existing control row for
-  /// five seconds, without changing the host application's input field.
   func showFinalOutputPreview(_ text: String) {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
@@ -173,8 +162,6 @@ final class KeyboardState: ObservableObject {
   func refresh() {
     self.settings.synchronize()
     self.isStartingRecording = false
-    // Shared flags may survive termination. Only a fresh host capture
-    // acknowledgment may turn the recording animation back on.
     self.isRecording = false
     self.recordingStartedAt = 0
     self.syncVoiceSessionReadiness()
@@ -212,8 +199,6 @@ final class KeyboardState: ObservableObject {
     self.checkDiskSpace()
   }
 
-  /// Refresh the main app's local progress file, including when the keyboard
-  /// reappears midway through a slow ASR/translation operation.
   func syncVoiceProcessingProgress() {
     self.settings.synchronize()
     guard let update = TranscriptionBridge.readVoiceProgress(),
@@ -224,8 +209,6 @@ final class KeyboardState: ObservableObject {
       return
     }
     self.voiceProcessingProgress = update
-    // Every published stage belongs to finalization. A suspended keyboard
-    // may miss stoppingAudio and first observe loading/transcribing instead.
     self.isRecording = false
     self.isStartingRecording = false
     self.recordingStartedAt = 0
@@ -301,7 +284,6 @@ final class KeyboardState: ObservableObject {
   }
 
   private func pollAudioLevel() {
-    // Scrolling levels come from the microphone RMS tap, never a fake sine.
     let level = max(0, min(1, self.levelBridge.readLevel()))
     self.audioLevel = level
     self.recentAudioLevels.removeFirst()

@@ -12,8 +12,6 @@ struct VerifyKeyboardHandoff {
     precondition(changed[0].outcome == .modeChangedAwayBeforeLoad)
     precondition(changed[0].changeAwayDelayMs == 132)
 
-    // Real device regression: remembered multilingual hint, focus changes to Normal,
-    // and extension mounts after Normal receives focus.
     let crossed = A.analyze([
       .init(10_000, .hostLanguageHint, remembersSelection: true, activationID: "remembered1"),
       .init(12_575, .fieldEnded, remembersSelection: true, activationID: "remembered1"),
@@ -56,12 +54,10 @@ struct VerifyKeyboardHandoff {
     precondition(deduplicated[0].outcome == .launchNotObserved)
     precondition(deduplicated[0].extensionStage == nil)
 
-    // Legacy samples without activation IDs cannot safely identify fields.
     precondition(A.analyze([
       .init(49_000, .hostLanguageHint, remembersSelection: true),
       .init(49_100, .extensionMounted)
     ], nowMs: 54_000).isEmpty)
-    // Other-language mode hints cannot be treated as Altboard handoffs.
     precondition(A.analyze([
       .init(55_000, .hostOther, remembersSelection: false, activationID: "other7"),
       .init(55_100, .extensionStarting, sessionID: "unrelated")

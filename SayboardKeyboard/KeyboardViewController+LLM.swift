@@ -42,8 +42,6 @@ extension KeyboardViewController {
   func autoApplyLLMIfNeeded(
     directText: String? = nil, sourceDeliveryID: UUID? = nil
   ) -> Bool {
-    // Voice transcription has already been processed by the main app.
-    // Never apply a second, unrelated automatic LLM action.
     guard !SharedSettings().lastVoiceOutputProcessed else { return false }
     guard self.keyboardState.llmEnabled else { return false }
     guard self.keyboardState.hasUsableLLMModel else { return false }
@@ -118,7 +116,6 @@ extension KeyboardViewController {
         self.llmDirectSelectedText = proxy.selectedText
       }
     } else {
-      // The proxy can expose selected text, not arbitrary host-field contents.
       guard let selected = self.textDocumentProxy.selectedText,
             !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         self.keyboardState.llmError = .selectText
@@ -165,13 +162,10 @@ extension KeyboardViewController {
     self.llmRequestID = request.requestID
     self.llmSourceDeliveryID = sourceDeliveryID
     self.llmDictationRequestToken = sourceDeliveryID == nil ? nil : self.dictationRequestToken
-    // The bridge checks for previous requests/results under a cross-process
-    // lock. Never delete a different keyboard's unfinished output.
     guard LLMBridge.writeRequest(request) else {
       let occupied = LLMBridge.readRequest() != nil || LLMBridge.hasResult()
       self.keyboardState.llmError = .storageUnavailable
       if sourceDeliveryID == nil {
-        // Automatic ASR lets its verified caller insert the original once.
         self.insertPendingAutoActionFallback()
       }
       self.keyboardState.showFinalOutputPreview(occupied
@@ -203,7 +197,6 @@ extension KeyboardViewController {
       || self.recoverableDictationForManualCopy() != nil
   }
 
-  /// Explicit user-initiated copy; do not paste an orphan into the focused field.
   func copyRecoverableLLMResult() {
     if let result = LLMBridge.recoverableResult() {
       UIPasteboard.general.string = result.text
@@ -212,8 +205,6 @@ extension KeyboardViewController {
         self.keyboardState.showFinalOutputPreview("Copy failed. AI result remains saved.")
         return
       }
-      // Release the original ASR only after a confirmed user copy and
-      // successful result cleanup; a busy App Group lock can be retried.
       guard LLMBridge.clearResult(matching: result.requestID) else {
         FeatureDiagnostics.record(.bridge, .failed)
         self.keyboardState.showFinalOutputPreview("Result copied. Cleanup pending; retry later.")
@@ -228,8 +219,6 @@ extension KeyboardViewController {
       return
     }
 
-    // A failed or timed-out AI request can leave only the original ASR.
-    // User explicitly chooses Copy saved text; never paste into another app.
     guard let delivery = self.recoverableDictationForManualCopy() else {
       self.refreshRecoverableLLMResult()
       return
@@ -251,7 +240,6 @@ extension KeyboardViewController {
       self.keyboardState.llmError = .selectText
       return
     }
-    // Explicit user action: iOS may display a paste permission prompt.
     guard self.keyboardState.hasFullAccess,
           let copied = UIPasteboard.general.string,
           !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -271,8 +259,6 @@ extension KeyboardViewController {
     guard let result = LLMBridge.readResult(matching: self.llmRequestID),
           !result.isEmpty else {
       FeatureDiagnostics.record(.bridge, .rejected)
-      // A response owned by a previous keyboard/request must never enter
-      // the currently focused document.
       return
     }
     self.insertLLMResult()
@@ -340,8 +326,6 @@ extension KeyboardViewController {
   private func insertPendingAutoActionFallback() -> Bool {
     guard let fallbackText = self.pendingAutoActionText else { return false }
     guard self.currentLLMFieldMatches() else {
-      // The original ASR delivery remains in the outbox for deliberate recovery.
-      // Never acknowledge it or write private speech to the clipboard here.
       FeatureDiagnostics.record(.bridge, .fallback, failureReason: .destinationChanged)
       return false
     }
@@ -358,7 +342,6 @@ extension KeyboardViewController {
     guard let result = LLMBridge.readResult(matching: self.llmRequestID),
           !result.isEmpty else {
       if LLMBridge.hasResult() {
-        // A stale response must not end an unrelated, still-active action.
         return
       }
       FeatureDiagnostics.record(.bridge, .unavailable)
@@ -383,8 +366,6 @@ extension KeyboardViewController {
       return
     }
     if let originalSelection = self.llmSelectedText {
-      // Never overwrite a changed selection after asynchronous inference.
-      // Both IDs must exist. nil == nil must never authorize replacement.
       let matches = self.llmDocumentIdentifier != nil
         && self.availableDocumentIdentifier() == self.llmDocumentIdentifier
         && textDocumentProxy.selectedText == originalSelection
@@ -446,8 +427,6 @@ extension KeyboardViewController {
   }
 
   private func deferLLMResultForManualRecovery() {
-    // Keep the completed bridge result and original ASR delivery until
-    // the user explicitly selects Copy Result in the existing keyboard UI.
     FeatureDiagnostics.record(.bridge, .fallback, failureReason: .destinationChanged)
     self.keyboardState.showFinalOutputPreview(
       "Input changed. AI result saved. Use Copy Result to recover."
@@ -465,8 +444,6 @@ extension KeyboardViewController {
       if !preserveResultForRecovery {
         LLMBridge.clearResult(matching: id)
       }
-      // Removing the completed request exposes the retained manual result.
-      // Only explicit recovery may release its associated ASR outbox.
       LLMBridge.clearRequest(matching: id)
       LLMBridge.clearStatus(matching: id)
     }

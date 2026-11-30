@@ -19,8 +19,6 @@ enum SpeechModelRecommendation {
   ) -> ModelVariant {
     let wanted = self.wanted(languages)
     if wanted.contains("yue") {
-      // The Hong Kong fine-tune handles Cantonese and English. Prefer the
-      // original multilingual Qwen when any selected language is unsupported.
       for candidate in [ModelVariant.qwen3ASR17BCantoneseHK, .qwen3ASR17B, .qwen3ASR06B, .senseVoiceSmall] {
         if wanted.isSubset(of: candidate.supportedLanguages), isSupported(candidate) {
           return candidate

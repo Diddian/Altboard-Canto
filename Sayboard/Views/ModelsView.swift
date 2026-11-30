@@ -253,8 +253,6 @@ struct ModelsView: View, Equatable {
   }
 
   private var recommendedVariant: ModelVariant {
-    // A trial filter is an explicit request to try recognition in that
-    // language; otherwise respect the person's saved spoken-language set.
     let languages = self.selectedLanguageFilter.map { [$0] }
       ?? SharedSettings().preferredSpokenLanguages
     return SpeechModelRecommendation.recommendedVariant(languages: languages)

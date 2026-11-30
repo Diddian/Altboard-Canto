@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Five large stroke keys sharing UIKit's immediate touch-down handling.
 struct ChineseStrokeGrid: View {
   let proxy: KeyboardProxy
   let onStroke: (String) -> Void
@@ -26,8 +25,6 @@ struct ChineseStrokeGrid: View {
       let keyWidth = max(30.kbScaled, (fullWidth - 2 * gap) / 3)
       let deleteWidth = 50.kbScaled
       let strokeHeight = max(45.kbScaled, (geometry.size.height - gap) / 2)
-      // Preserve the original two-stroke width instead of stretching them
-      // after removing the unused Shift key.
       let leadingSpace = max(0, fullWidth - 2 * keyWidth - deleteWidth - 3 * gap)
       let lowerX = inset + leadingSpace + gap
 

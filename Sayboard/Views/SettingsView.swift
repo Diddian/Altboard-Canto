@@ -1,8 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Put the decisions users make first. Advanced controls stay in one clearly
-/// named destination instead of a flat page of unrelated toggles.
 struct SettingsView: View {
   @EnvironmentObject private var permissionService: PermissionService
   @AppStorage(SharedKey.hasUsableModel, store: UserDefaults(suiteName: AppGroup.identifier))

@@ -14,9 +14,6 @@ ALPHABET = ROOT / "SayboardKeyboard" / "Views" / "Layouts" / "AlphabeticKeyboard
 EXTENDED = ROOT / "SayboardKeyboard" / "Views" / "Layouts" / "ExtendedKeyboardLayout.swift"
 
 def row(source: str, name: str) -> list[str]:
-    # Swift allows either "let row = [...]" or "let row: [String] = [...]".
-    # ExtendedKeyboardLayout deliberately uses the typed form; the previous
-    # parser rejected every typed declaration and blocked the IPA before Xcode.
     pattern = (
         r"^[ \t]*private static let " + re.escape(name)
         + r"(?:[ \t]*:[ \t]*\[String\])?[ \t]*=[ \t]*(\[[^\r\n]*\])[ \t]*$"
@@ -58,8 +55,6 @@ class SymbolVisibilityTests(unittest.TestCase):
             with self.subTest(glyph=c):
                 self.assertIn(c, src)
         self.assertIn("self.characterRow(", src)
-        # ?123 key labels stay Western; long press can include Cantonese
-        # punctuation only when the user has selected Chinese.
         self.assertIn("case .numbers: self.characterRow(Self.numbersRow2,", src)
         self.assertIn("chineseAlternates: self.usesChinesePunctuation)", src)
         self.assertIn("chineseAlternates: self.usesChinesePunctuation", src)

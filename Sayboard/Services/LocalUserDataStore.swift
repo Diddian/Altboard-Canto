@@ -35,8 +35,6 @@ enum LocalUserDataStore {
       || ConversationCoordinator.shared.processing
   }
 
-  /// Only files in the containing app's sandbox tmp directory are eligible.
-  /// Protect current exports, active captures and learned App Group data.
   static func deleteOldTemporaryFiles() throws -> Int {
     guard !LocalUserDataStore.hasActiveOperation else { throw CocoaError(.userCancelled) }
     let fm = FileManager.default
@@ -126,7 +124,6 @@ enum LocalUserDataStore {
              FileManager.default.fileExists(atPath: pending.path) {
             try FileManager.default.removeItem(at: pending)
           }
-          // Include orphaned audio left by an interrupted or failed earlier cleanup.
           if let audio = HistoryStore.shared.audioDirectoryURL {
             try FileManager.default.removeItem(at: audio)
           }
@@ -157,8 +154,6 @@ enum LocalUserDataStore {
     do {
       guard let group = AppGroup.containerURL else { throw CocoaError(.fileReadNoSuchFile) }
       let wantsNotes = categories.contains(.voiceNotes)
-      // A broken history index must not prevent the owner from exporting
-      // surviving CAF recordings and unindexed metadata.
       var historyIndexUnreadable = false
       var records = [HistoryRecord]()
       if wantsNotes {
@@ -173,8 +168,6 @@ enum LocalUserDataStore {
       let audioDirectory = HistoryStore.shared.audioDirectoryURL
       let recoveryExport = historyIndexUnreadable
       let vocabulary = categories.contains(.vocabulary) ? try self.vocabularyData() : nil
-      // Cancelled exports stop producing an archive, even when the view
-      // disappears. A single worker owns and cleans its temporary directory.
       let worker = Task.detached(priority: .userInitiated) { () throws -> URL in
         let fm = FileManager.default
         let temporary = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -194,8 +187,6 @@ enum LocalUserDataStore {
               try warning.write(to: notes.appendingPathComponent("History-Recovery.txt"),
                 atomically: true, encoding: .utf8)
               if let rawIndexURL, fm.fileExists(atPath: rawIndexURL.path) {
-                // Keep the original damaged bytes unchanged. An index-copy
-                // failure must not suppress a valid export of surviving audio.
                 do {
                   try fm.copyItem(at: rawIndexURL,
                     to: notes.appendingPathComponent("Original-History-Index.json"))

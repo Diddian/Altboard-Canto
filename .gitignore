@@ -1,8 +1,6 @@
-# Xcode -- generated project (XcodeGen)
 *.xcodeproj/
 *.xcworkspace/
 
-# Xcode -- build artifacts
 DerivedData/
 build/
 *.ipa
@@ -12,49 +10,37 @@ build/
 *.moved-aside
 xcuserdata/
 
-# Swift Package Manager
 .build/
 Package.resolved
 .swiftpm/
 
-# Local packages -- track Package.swift, ignore binary artifacts.
-# No trailing slash: a worktree that links the framework instead of copying it leaves a symlink,
-# which git does not treat as a directory and a `dir/` pattern therefore misses.
 Packages/LlamaCpp/llama.xcframework
 Packages/LlamaCpp/.build/
 
-# CocoaPods
 Pods/
 
-# Carthage
 Carthage/Build/
 
-# Fastlane
 fastlane/.env
 fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
-# Playgrounds
 timeline.xctimeline
 playground.xcworkspace
 
-# macOS
 .DS_Store
 .AppleDouble
 .LSOverride
 ._*
 
-# Editors
 *.swp
 *.swo
 *~
 .vscode/
 
-# Tutorial generation -- preview output
 scripts/tutorials/output/
 
-# Claude Code
 .claude/*
 !.claude/commands/

@@ -93,7 +93,7 @@ struct OnboardingProgress: Equatable, Sendable {
     case .inputMethod: return self.record.passedSteps.contains(.keyboardType)
     case .languages: return self.hasUsableModel
     case .microphone: return self.microphoneGranted
-    case .keyboard: return false // A permission flag is not proof of keyboard selection.
+    case .keyboard: return false
     case .practice: return !self.canPractice
     case .keyboardType, .writingStyle: return false
     }

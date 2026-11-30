@@ -1,7 +1,5 @@
 import Foundation
 
-/// A phonetic suffix is only deleted by syllable when it is an exact match
-/// for a complete offline lexicon entry. Unknown English remains characterwise.
 enum CantoneseSyllableEditing {
   static func lastSyllableLength(typed: String, canonical: String) -> Int? {
     let input = typed.lowercased()
@@ -13,15 +11,11 @@ enum CantoneseSyllableEditing {
     let spellings = [syllables, jyutping, yale, sidneyLau]
     for parts in spellings {
       if parts.joined() == input { return parts.last?.count }
-      // Only a terminal optional vowel+h is accepted as a suffix of the
-      // last confirmed syllable (nah, woh, goh). Delete both together.
       if let tail = parts.last, let lastLetter = tail.last,
          "aeiou".contains(lastLetter),
          parts.joined() + "h" == input {
         return tail.count + 1
       }
-      // ng is a deliberate colloquial spelling of 唔, not a general
-      // substitution for every syllable containing n/g.
       let positions = syllables.enumerated().compactMap {
         $0.element == "m4" ? $0.offset : nil
       }.prefix(3)
@@ -38,8 +32,6 @@ enum CantoneseSyllableEditing {
     return nil
   }
 
-  // Keep conversion identical to the pinned SQLite builder. A long -aa
-  // open syllable is written -a in Yale/Sidney, but -aan/-aam/-aak retain aa.
   private static let finals: Set<String> = Set(
     ("aa aai aau aam aan aang aap aat aak ai au am an ang ap at ak " +
     "e ei eu em en eng ep et ek eoi eon eot " +

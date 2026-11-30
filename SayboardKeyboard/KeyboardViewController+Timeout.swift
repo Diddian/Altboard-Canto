@@ -6,8 +6,6 @@ extension KeyboardViewController {
   static let processingCheckInterval: TimeInterval = 5
   static let processingHardTimeout: TimeInterval = 180
 
-  /// Restore the absolute timeout after iOS suspends/recreates the keyboard.
-  /// Progress start time is App Group state, not the lifetime of this view.
   func resumeProcessingTimeoutIfNeeded() {
     guard self.viewIfLoaded?.window != nil, !self.keyboardState.isRecording,
           self.keyboardState.isProcessing || self.keyboardState.isLLMProcessing else { return }
@@ -20,8 +18,6 @@ extension KeyboardViewController {
     } else if self.processingStartTime == nil {
       self.processingStartTime = Date()
     }
-    // The host may answer a status ping with this same progress notification.
-    // A current timer owns reconciliation; notifications must not rearm it.
     guard self.processingTimeoutTimer?.isValid != true else { return }
     self.startProcessingTimeout()
   }
@@ -59,8 +55,6 @@ extension KeyboardViewController {
         guard self.keyboardState.isProcessing || self.keyboardState.isLLMProcessing else { return }
         guard self.viewIfLoaded?.window != nil else { return }
 
-        // Darwin notifications are wakeups, not durable delivery. Reconcile
-        // the scoped outbox on every tick before deciding to wait or cancel.
         if self.keyboardState.isProcessing, self.insertTranscribedText() {
           self.finalizeProcessingPipeline()
         }
@@ -78,8 +72,6 @@ extension KeyboardViewController {
 
         let settings = SharedSettings()
         settings.synchronize()
-        // A released hold can outlive a host that never started. Allow time
-        // for a late capture acknowledgement and check durable progress first.
         if self.keyboardState.isProcessing, elapsed >= 15,
            let token = self.stoppedBeforeCaptureToken, token == self.dictationRequestToken,
            DictationRequestPolicy.isCurrent(started: token, current: settings.dictationSessionToken,
@@ -101,8 +93,6 @@ extension KeyboardViewController {
           if elapsed < Self.processingHardTimeout {
             self.startProcessingTimeout()
           } else {
-            // The previous implementation reset only the keyboard flags,
-            // leaving the host worker and session token alive indefinitely.
             FeatureDiagnostics.record(.speechFinalization, .failed,
               operationID: self.dictationRequestToken)
             if self.keyboardState.isProcessing {
@@ -130,7 +120,6 @@ extension KeyboardViewController {
     if !self.isPerformingHistoryNavigation {
       self.keyboardState.clearLLMHistory()
     }
-    // Request reconciliation; the extension cannot stop the host audio engine.
     self.pingMainAppForSessionStatus()
   }
 }

@@ -150,8 +150,6 @@ struct KeyboardView: View {
           FeatureDiagnostics.record(.keyboardRender, .llmPromptMounted)
         }
       } else {
-        // A single source of truth for the visible layout. The alphabetic
-        // fallback no longer mounts a competing copy of the same keyboard.
         Group {
           switch self.keyboardState.effectiveTypingKind {
           case .standard:

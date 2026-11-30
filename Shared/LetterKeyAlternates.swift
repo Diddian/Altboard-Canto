@@ -1,6 +1,5 @@
 import Foundation
 
-/// Local Latin long-press choices for the English QWERTZ/QWERTY layout.
 enum LetterKeyAlternates {
   static func choices(for letter: String, uppercase: Bool,
                       secondary: String? = nil) -> [String] {
@@ -13,8 +12,6 @@ enum LetterKeyAlternates {
     return [base] + (secondary.map { [$0] } ?? []) + other
   }
 
-  /// Holding must select an alternative, never the original tap character.
-  /// A plain tap still inserts the base key via the touch-row's normal path.
   static func holdChoices(for letter: String, uppercase: Bool,
                           secondary: String? = nil) -> [String] {
     Array(choices(for: letter, uppercase: uppercase, secondary: secondary).dropFirst())
@@ -33,8 +30,6 @@ enum LetterKeyAlternates {
   ]
 }
 
-/// Physical-position secondary characters from the first ?123 layout.
-/// Accents stay available in the same hold popup.
 enum LetterKeySecondary {
   private static let rows: [[String]] = [
     ["1","2","3","4","5","6","7","8","9","0"],
@@ -47,9 +42,6 @@ enum LetterKeySecondary {
   }
 }
 
-/// The first held option is always visually nearest the pressed key.
-/// Right-hand popups expand left and display their choices in reverse order,
-/// so a leftward finger movement selects a leftward visual option.
 enum LetterHoldNavigation {
   static func expandsLeft(column: Int, keyCount: Int) -> Bool {
     column >= keyCount / 2
@@ -71,7 +63,6 @@ enum LetterHoldNavigation {
 }
 
 
-/// Compact, deterministic native-style alternatives for number/symbol pages.
 enum SymbolKeyAlternates {
   private static let variants: [String: [String]] = [
     "0": ["°", "⁰", "₀"], "1": ["¹", "½", "¼", "₁"],
@@ -117,8 +108,6 @@ enum SymbolKeyAlternates {
     "」": ["』", "”", "’"]
   ]
 
-  /// Chinese symbol alternatives are available only on #+= in Chinese
-  /// contexts. Plain taps and all English/German symbols remain unchanged.
   private static let chineseVariants: [String: [String]] = [
     "[": ["「", "『", "【", "〔", "［"],
     "]": ["」", "』", "】", "〕", "］"],

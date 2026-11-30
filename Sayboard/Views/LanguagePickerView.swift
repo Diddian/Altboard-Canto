@@ -223,8 +223,6 @@ enum SpeechLanguageNames {
     guard code == "zh" else {
       return locale.capitalizedLanguageName(forLanguageCode: code)
     }
-    // SwiftUI's environment locale follows the chosen App language, whereas
-    // String(localized:) may still fall back to the bundle's English locale.
     let identifier = locale.identifier.replacingOccurrences(of: "_", with: "-").lowercased()
     if identifier.hasPrefix("zh-hant") || identifier.hasPrefix("zh-hk")
         || identifier.hasPrefix("zh-mo") || identifier.hasPrefix("yue") {

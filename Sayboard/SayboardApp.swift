@@ -145,9 +145,6 @@ struct SayboardApp: App {
     Self.configureDefaultLanguageIfNeeded()
     let settings = SharedSettings()
     settings.synchronize()
-    // The keyboard starts a cold microphone request before this app launches.
-    // Clearing its token here breaks destination ownership: transcription
-    // reaches History but can no longer insert into the originating host.
     let preserveColdRequest = DictationRequestPolicy.shouldPreserveColdStartRequest(
       token: settings.dictationSessionToken,
       isRecentKeyboardRequest: settings.isKeyboardRequestRecent(),
@@ -524,8 +521,6 @@ private struct SayboardRootView: View {
       self.hostActivationFailed = false
     }
 
-    // A Darwin request may start recording just before a fallback deep link.
-    // Reuse its active session and complete the host-return request.
     if self.speechService.isRecording {
       DictationBreadcrumb.record("host: recording already active; returning to host")
       if !staysInApp { self.returnToHostWhenResolved() }
@@ -564,8 +559,6 @@ private struct SayboardRootView: View {
       while SharedSettings().hostBundleId == nil, Date() < deadline {
         try? await Task.sleep(for: .milliseconds(Self.hostResolvePollInterval))
       }
-      // Private host activation APIs do not confirm foreground transition.
-      // Keep the manual-return hint until the app actually backgrounds.
       guard let host = SharedSettings().hostBundleId else {
         DictationBreadcrumb.record("host: no resolved host; manual return shown")
         self.showsHostReturnHint = true

@@ -1,9 +1,6 @@
 import SwiftUI
 import NaturalLanguage
 
-/// Face-to-face subtitles: both parties see live source, then each sees
-/// the result intended for them. The speaker sees the cleaned original;
-/// the listener sees only the translated text.
 struct ConversationView: View {
   @EnvironmentObject private var speechService: SpeechRecognitionService
   @ObservedObject private var conversation = ConversationCoordinator.shared
@@ -102,8 +99,6 @@ struct ConversationView: View {
     } else if self.conversation.processing,
               let recent, recent.sourceText.isEmpty,
               !self.conversation.liveSource.isEmpty {
-      // Both panels retain the latest recognized source while the final
-      // transcript or target-language translation is being prepared.
       displayText = self.visibleSource(
         self.conversation.liveSource, spokenBy: recent.speaker
       )
@@ -243,8 +238,6 @@ struct ConversationView: View {
   }
 
   private func visibleSource(_ source: String, spokenBy speaker: ConversationSpeaker) -> String {
-    // Both sides display the same live source. Cantonese script conversion is
-    // display-only, and never alters the saved or detected original transcript.
     let selected = speaker == .other ? self.visitorOutput : self.myOutput
     return selected == .cantonese ? CantoneseOutput.normalize(source) : source
   }
@@ -342,7 +335,6 @@ struct ConversationView: View {
     }
   }
 
-  /// The requested output belongs to the person listening, never the speaker.
   private func output(for speaker: ConversationSpeaker) -> VoiceOutputConfiguration {
     let target = speaker == .me ? self.visitorOutput : self.myOutput
     let code = speaker == .me ? self.visitorCode : self.myCode

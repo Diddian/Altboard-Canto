@@ -1,6 +1,5 @@
 import Foundation
 
-/// Revision-pinned GGUF downloads verified against the publisher's LFS metadata.
 enum HereticModelCatalog {
   static func entry(for variant: LLMModelVariant) -> LLMModelEntry? {
     switch variant {

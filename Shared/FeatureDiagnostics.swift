@@ -5,8 +5,6 @@ import Darwin
 import Glibc
 #endif
 
-/// Milestone-only diagnostics shared by the app and keyboard extension.
-/// Do not accept text, paths, host identifiers, prompts or typed characters.
 enum FeatureDiagnostics {
   enum Area: String, Sendable {
     case speech, speechAudio, speechDecode, speechFinalization, liveDictation, voiceOutput, aiActions, speechModel, textModel, keyboardGlobe, haptics
@@ -76,9 +74,6 @@ enum FeatureDiagnostics {
       residentMB: residentMB.map { max(0, min(131_072, $0)) },
       failureReason: failureReason
     )
-    // All event persistence is asynchronous. A failure can originate on the
-    // keyboard's touch path; waiting for the App Group file lock would stall it.
-    // The serial queue preserves this process's event order.
     queue.async { append(entry) }
     #endif
   }
@@ -132,7 +127,6 @@ enum FeatureDiagnostics {
 
   static var eventCount: Int { entries().count }
 
-  // Export-only heuristics; never label a repeated event as proven duplicate work.
   private static func patterns(in items: [[String: Any]]) -> [String: Any] {
     var counts = [String: Int]()
     var repeatedStartOrQueue = [String: Int]()

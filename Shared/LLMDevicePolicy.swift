@@ -39,8 +39,6 @@ enum LLMDevicePolicy {
   }
 }
 
-/// Pure checks at the native-model and keyboard-request boundaries.
-/// Mutable model and request state remains with their existing owners.
 enum LLMOperationPolicy {
   static func canPublish(requestID: UUID, currentRequestID: UUID?, cancelled: Bool) -> Bool {
     !cancelled && currentRequestID == requestID

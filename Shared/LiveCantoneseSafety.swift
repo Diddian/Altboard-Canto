@@ -1,7 +1,5 @@
 import Foundation
 
-/// Pure, testable guard against deleting text that the IME did not just type.
-/// The host's UITextDocumentProxy may return a truncated or nil context.
 enum LiveCantoneseSafety {
   static func matches(buffer: String, hostContext: String?) -> Bool {
     guard !buffer.isEmpty, let hostContext, hostContext.count >= buffer.count else { return false }
@@ -16,8 +14,6 @@ enum LiveCantoneseSafety {
 }
 
 
-/// A complete two-character-or-longer phrase takes priority over the raw
-/// romanization. Invalid, incomplete and host-mismatched input stays literal.
 enum CantonesePhraseCommitPolicy {
   static func hidesLatinLiteral(firstCandidate: String?,
                                 isCurrentComposition: Bool,

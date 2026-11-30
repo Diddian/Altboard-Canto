@@ -48,7 +48,6 @@ struct DataAndStorageSettingsView: View {
       if phase == .active { self.storageRefreshID = UUID() }
     }
     .onDisappear {
-      // The share sheet still owns its temporary file until dismissal.
       self.exportTask?.cancel()
     }
     .confirmationDialog(
@@ -441,7 +440,6 @@ struct DataAndStorageSettingsView: View {
       try Task.checkCancellation()
       self.storage = result
     } catch is CancellationError {
-      // SwiftUI cancels this task when the destination closes or refreshes.
     } catch {
       if !Task.isCancelled { self.storageScanFailed = true }
     }

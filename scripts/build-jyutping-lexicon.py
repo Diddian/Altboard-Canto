@@ -24,10 +24,6 @@ DOWNLOAD_URL = f"https://raw.githubusercontent.com/yuetyam/jyutping/{REVISION}/{
 VALID_ROMANIZATION = re.compile(r"^[a-z]+[1-6](?: [a-z]+[1-6])*$")
 
 
-# Both traditional systems keep long aa before codas (chaan, faan), but
-# represent the open Jyutping -aa final with a single a (naa -> na).
-# Sidney Lau also distinguishes -o from -ou using oh/o, and -u/-ui/-un/-ut
-# using oo/ooi/oon/oot. These differences must not be lost in the index.
 _JYUTPING_FINALS = frozenset(
     "aa aai aau aam aan aang aap aat aak ai au am an ang ap at ak "
     "e ei eu em en eng ep et ek eoi eon eot "
@@ -67,13 +63,10 @@ def _split_jyutping(jyutping: str) -> tuple[str, str]:
 def _traditional_syllable(jyutping: str, finals: dict[str, str]) -> str:
     onset, final = _split_jyutping(jyutping)
     if final not in _JYUTPING_FINALS:
-        # Preserve an unusual upstream spelling rather than synthesizing
-        # an invalid phonetic reading.
         return jyutping.rstrip("123456")
     prefix = _TRADITIONAL_INITIALS.get(onset, onset)
     value = finals.get(final, final)
     if onset == "j" and final.startswith("yu"):
-        # Jyutping jy- is one initial, not a y+y digraph in Yale.
         return (value if finals is _YALE_FINALS else "y" + value)
     return prefix + value
 
@@ -131,14 +124,11 @@ def mixed_phrase_aliases(word: str, romanization: str) -> list[str]:
                 result.append(colloquial)
         if len(result) >= 128:
             break
-    # Preserve existing reviewed colloquial spellings when long aa
-    # distinctions are corrected in the Yale/Sidney Lau indexes.
     if word == "唔係呀嘛" and romanization == "m4 hai6 aa3 maa3":
         for legacy in ("nghaiama", "nghaiamaa", "nghaiaama", "nghaiaamaa"):
             if legacy not in seen:
                 seen.add(legacy)
                 result.append(legacy)
-    # Informal n/l interchange occurs here only in this reviewed phrase.
     if word == "可能" and romanization == "ho2 nang4":
         for casual in ("holang", "hohlang"):
             if casual not in seen:
@@ -161,9 +151,6 @@ def negative_particle_aliases(word: str, romanization: str) -> list[str]:
                  if character == "唔" and syllable == "m4"]
     if not positions:
         return []
-    # Every 唔 position is supported. Enumerate mixed m/ng masks for
-    # ordinary phrases; for long unusual phrases cover each position
-    # individually and the all-ng spelling, without 2**n expansion.
     from itertools import combinations
     if len(positions) <= 5:
         subsets = [
@@ -271,8 +258,6 @@ def compile_database(source: bytes, output: pathlib.Path, verify_upstream: bool)
         seen = set()
         seen_aliases = set()
         count = 0
-        # Reviewed common Cantonese phrases rank before the upstream lexicon.
-        # Keep the upstream bytes/hash unchanged and additions auditable.
         supplemental = pathlib.Path(__file__).with_name("cantonese-phrases.tsv")
         reviewed = supplemental.read_text(encoding="utf-8").splitlines()
         rare_file = supplemental.with_name("hk-rare-cantonese.tsv")

@@ -131,7 +131,6 @@ final class PermissionService: ObservableObject {
     }
   }
 
-  /// Starts the app's audio engine to test hardware permission, without recording speech.
   func testAudioInput(session: BackgroundAudioSession) {
     self.refreshMicrophoneState()
     guard self.microphoneState == .granted else {

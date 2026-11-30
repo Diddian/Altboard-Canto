@@ -105,8 +105,6 @@ struct SpaceBarKey: View {
     }
     guard self.isTrackpadActive else { return }
 
-    // The spacebar owns this gesture even when the finger moves over the
-    // dimmed letter rows: no second recognizer or printable key is invoked.
     let horizontal = Int(value.translation.width / Self.pointsPerCharacter)
     let delta = horizontal - self.lastReportedCharOffset
     if delta != 0 {

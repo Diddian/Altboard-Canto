@@ -112,8 +112,6 @@ final class ConversationCoordinator: ObservableObject {
           await self.stop(using: service)
         }
       }
-      // Partial words are visible while recording when a warmed model is
-      // available. Never run two native ASR decodes concurrently.
       self.startLivePreview(using: service)
       if service.activeLoadState != .loaded {
         self.scheduleLivePreviewWarmup(using: service)
@@ -142,8 +140,6 @@ final class ConversationCoordinator: ObservableObject {
     }
   }
 
-  /// Stop capture before awaiting slow native inference. Each completed audio
-  /// part is written to the existing App Group before any model processing.
   func stop(using service: SpeechRecognitionService) async {
     guard let side = self.recordingSide, !self.processing,
           let identifier = self.activeID else { return }
@@ -174,7 +170,6 @@ final class ConversationCoordinator: ObservableObject {
     self.sessionStartedHere = false
     self.startedAt = nil
     self.activeID = nil
-    // Keep the source preview visible while ASR/translation finalizes.
     self.livePreviewUnavailable = false
     guard let saved, !saved.writeFailed, saved.duration > 0 else {
       self.status = "Audio could not be saved. Nothing was overwritten."
@@ -221,7 +216,6 @@ final class ConversationCoordinator: ObservableObject {
     }
     let started = CFAbsoluteTimeGetCurrent()
     let result = await service.transcribeSamples(samples)
-    // Late recognition cannot mutate a different speaker's saved turn.
     guard self.processing, self.turns.indices.contains(index),
           self.turns[index].id == turnID else { return }
     FeatureDiagnostics.record(
@@ -255,7 +249,6 @@ final class ConversationCoordinator: ObservableObject {
     let hasTextModel = coordinator?.downloadService?.hasUsableModel == true
     guard hasTextModel, let coordinator else {
       if options.target == .original {
-        // Same-language output must remain usable without a text model.
         self.turns[index].status = .original
         self.status = "Transcript saved in original language"
         _ = self.persistDraft()
@@ -270,14 +263,10 @@ final class ConversationCoordinator: ObservableObject {
     }
 
     self.status = "Preparing transcript and translation…"
-    // Cleanup and translation run in one already-loaded text-model session.
-    // Save the cleaned speaker text before the listener's translation finishes.
     let translation = await coordinator.processConversationTurn(source, options: options) {
       [weak self] cleaned in
       guard let self, self.turns.indices.contains(index),
             self.turns[index].id == turnID else { return }
-      // A single-pass translation does not independently produce a cleaned
-      // source transcript; keep the original rather than mislabeling it.
       self.turns[index].cleanedSourceText = cleaned == source ? nil : cleaned
       self.status = options.target == .original
         ? "Transcript ready" : "Translating…"
@@ -372,7 +361,6 @@ final class ConversationCoordinator: ObservableObject {
         try FileManager.default.removeItem(at: folder)
       }
     } catch {
-      // The Meeting is committed. Keep the draft so cleanup can be retried.
       self.status = "Meeting saved. Conversation draft could not be cleared; retry Save as Meeting."
       FeatureDiagnostics.record(.conversation, .fallback)
       return false
@@ -401,8 +389,6 @@ final class ConversationCoordinator: ObservableObject {
     return true
   }
 
-  /// Prepare the selected offline recognizer when Conversation becomes visible.
-  /// Reuse the same task after recording begins; do not start a second load.
   func prepareLivePreview(using service: SpeechRecognitionService) {
     guard self.recordingSide == nil, !self.processing,
           !LocalUserDataStore.isExporting,
@@ -444,8 +430,6 @@ final class ConversationCoordinator: ObservableObject {
       if needsLoad {
         await service.loadModelIfAvailable(downloadService: downloads)
       } else {
-        // Another operation is loading the same recognizer. Wait for its
-        // terminal state rather than leaving the live preview unarmed.
         for _ in 0..<150 {
           guard !Task.isCancelled && service.activeLoadState == .loading else { break }
           if self.activeID != nil && self.recordingSide == nil { break }
@@ -525,7 +509,6 @@ final class ConversationCoordinator: ObservableObject {
         }
         if firstChunk && !published && retryableNoSpeech && isQwen,
            let next = LiveDictationChunkPolicy.retryFirstWindow(after: firstWindow) {
-          // Retry the original samples, retaining the first syllables.
           firstWindow = next
         } else {
           offset += samples.count
@@ -616,7 +599,6 @@ final class ConversationCoordinator: ObservableObject {
     FeatureDiagnostics.record(.conversation, .fallback)
   }
 
-  /// Read a bounded saved turn for recovery without loading an entire meeting.
   private static func readAudio(at url: URL) -> [Float]? {
     guard ConversationTurnPolicy.validAudioFileName(url.lastPathComponent),
           let file = try? AVAudioFile(forReading: url),

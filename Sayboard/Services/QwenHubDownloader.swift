@@ -1,7 +1,5 @@
 import Foundation
 
-/// Foreground-only on-device model installer. Files are downloaded to disk, not into memory.
-/// The source is a compatible Hugging Face sherpa-onnx Qwen3-ASR repository.
 @MainActor
 enum QwenHubDownloader {
   struct TreeEntry: Decodable {

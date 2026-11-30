@@ -3,8 +3,6 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// A bounded, verified download path shared by the two optional Cantonese ASR models.
-/// Only the caller can accept a downloaded file; this helper never trusts a mirror alone.
 @MainActor
 enum ASRDownloadSources {
   enum Event: Sendable {
@@ -36,13 +34,10 @@ enum ASRDownloadSources {
     config.waitsForConnectivity = false
     #endif
     config.timeoutIntervalForRequest = transferIdleTimeout
-    // Large model transfers must not time out merely because they take a while.
     config.timeoutIntervalForResource = 7_200
     return URLSession(configuration: config)
   }()
 
-  /// A single retry owner for metadata and binary transfers.
-  /// Cancellation never triggers a request to the next host.
   static func withFallback<T>(
     report: @escaping @MainActor @Sendable (Event) -> Void = { _ in },
     attempt: (String) async throws -> T
@@ -61,7 +56,6 @@ enum ASRDownloadSources {
     throw SourceError.allFailed(errors)
   }
 
-  /// Decode on each host before declaring success. Invalid JSON also retries.
   static func metadata<T: Decodable>(
     _ type: T.Type,
     relativePath: String,
@@ -81,7 +75,6 @@ enum ASRDownloadSources {
     }
   }
 
-  /// Validation runs BEFORE acceptance. A corrupted file retries the mirror.
   static func download(
     relativePath: String,
     session: URLSession? = nil,

@@ -2,7 +2,7 @@ import SwiftUI
 
 extension KeyboardState {
   var showsGlobeButton: Bool {
-    self.needsInputModeSwitchKey && !self.showGlobeKey // The optional top Globe replaces the required bottom switch.
+    self.needsInputModeSwitchKey && !self.showGlobeKey
   }
 
   var showsAIButton: Bool {
@@ -18,8 +18,6 @@ struct KeyboardChromeMetrics {
   init(keyboardState: KeyboardState) {
     let compact = keyboardState.showOutputLanguageButton || keyboardState.showsAIButton
     let side: CGFloat = (keyboardState.effectiveTypingKind == .alphabetic ? 48 : (compact ? 43 : 45)).kbScaled
-    // Alphabetic always reserves the dedicated Emoji key beside ?123.
-    // Other layouts reserve this slot only for the required system Globe.
     let showsGlobe = keyboardState.effectiveTypingKind == .alphabetic
       || keyboardState.showsGlobeButton
 
@@ -50,7 +48,6 @@ struct KeyboardChromeMetrics {
   let returnWidth: CGFloat
   let showsGlobe: Bool
 
-  /// Exactly the width of SpaceBarKey in KeyboardBottomRow.
   @MainActor
   func spaceBarWidth(totalWidth: CGFloat) -> CGFloat {
     max(
@@ -62,7 +59,6 @@ struct KeyboardChromeMetrics {
   }
 }
 
-/// Short, noninteractive notice that live speech text may be incomplete.
 struct LiveDictationNoticeView: View {
   @AppStorage(SharedKey.experimentalLiveDictationEnabled,
               store: AppGroup.sharedDefaults ?? .standard)
@@ -104,8 +100,6 @@ struct LiveDictationNoticeView: View {
   }
 }
 
-/// Staggered, low-amplitude animation runs only while the recording notice is
-/// visible. VoiceOver reads the whole status rather than individual characters.
 private struct AnimatedDictationNoticeLine: View {
   let text: String
   let size: CGFloat
@@ -133,8 +127,6 @@ private struct AnimatedDictationNoticeLine: View {
   }
 }
 
-/// One explicit user action for a completed result whose former field
-/// could not be proved after the keyboard extension was recreated.
 struct SavedDictationRecoveryButton: View {
   @ObservedObject var keyboardState: KeyboardState
 
@@ -161,7 +153,6 @@ struct SavedDictationRecoveryButton: View {
   }
 }
 
-/// Centered status in the existing control row; no extra keyboard height.
 struct KeyboardStatusStrip: View {
   @ObservedObject var keyboardState: KeyboardState
   var compact = false
@@ -380,9 +371,6 @@ struct KeyboardBottomRow: View {
     .frame(height: KeyboardChromeMetrics.keyHeight + 4.kbScaled)
   }
 
-  /// Native letter keys are narrow, but isolated shortcut buttons retain
-  /// 44pt hit areas. On narrow iPhones, omit optional shortcuts rather than
-  /// compressing Space or Return below a usable touch width.
   private func visibleShortcuts(_ requested: [String], totalWidth: CGFloat) -> [String] {
     let padding = (self.keyboardState.effectiveTypingKind == .alphabetic ? 6.67 : 4).kbScaled
     let gap = KeyboardChromeMetrics.buttonSpacing

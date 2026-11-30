@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Immediate UIKit touch ownership and native-like horizontal hold selection.
-/// Shared by Cantonese, English, German, numbers and symbol pages.
 struct SymbolHoldKey: View {
   let symbol: String
   var face: String? = nil

@@ -48,7 +48,6 @@ struct VerifyMicrophonePress {
     MicrophoneHoldStopIntent.clear(defaults: defaults)
     precondition(!MicrophoneHoldStopIntent.isRequested(for: "old-session", defaults: defaults))
 
-    // Fresh UIKit controllers can recover the same field without persisting its ID.
     let token = UUID().uuidString
     let field = UUID()
     let fingerprint = DictationRequestPolicy.destinationFingerprint(
@@ -70,7 +69,6 @@ struct VerifyMicrophonePress {
     precondition(DictationRequestPolicy.destinationFingerprint(
       sessionToken: nil, document: field
     ) == nil)
-    // Even a matching document cannot substitute for continuously held focus.
     let epoch = UUID()
     let focused = DictationRequestPolicy.Focus(
       document: field, epoch: epoch, before: "粵語 und English", after: " Ende"
@@ -93,7 +91,6 @@ struct VerifyMicrophonePress {
       token: token, process: (pid: 1234, version: 7)
     )
     precondition(origin != nil)
-    // A matching host process does not prove that the original field is focused.
     precondition(DictationRequestPolicy.originProcessMarker(
       token: token, process: (pid: 1234, version: 7)
     ) == origin)
@@ -122,9 +119,6 @@ struct VerifyMicrophonePress {
       keyboardActive: false, appActive: false, heartbeat: 1, now: 10,
       practiceFocused: false
     ))
-    // A stale persisted recording must not trap the next microphone press.
-    // Neither a late callback, cancellation nor a live audio tap may create
-    // another capture owner.
     precondition(DictationRequestPolicy.shouldRestartUnacknowledgedRecording(
       requestToken: token, currentToken: token, cancelled: false,
       acknowledged: false, heartbeat: 1, now: 10

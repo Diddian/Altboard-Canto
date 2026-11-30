@@ -1,8 +1,6 @@
 import CryptoKit
 import Foundation
 
-/// Pinned model family and verified local GGUF pair. The original ONNX
-/// Qwen model has a different variant and is never overwritten by this one.
 enum HKCantoneseGGUFModelBundle {
   static let repository = "joe2643/Qwen3-ASR-1.7B-Cantonese-HK-GGUF"
   static let modelName = "Qwen3-ASR-1.7B-Cantonese-HK.Q4_K_M.gguf"
@@ -38,7 +36,6 @@ enum HKCantoneseGGUFModelBundle {
     ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value
   }
 
-  /// Stream from disk. A downloaded speech model must never be hashed in RAM.
   static func sha256(of file: URL) throws -> String {
     let handle = try FileHandle(forReadingFrom: file)
     defer { try? handle.close() }
@@ -51,7 +48,6 @@ enum HKCantoneseGGUFModelBundle {
   }
 }
 
-/// HTTPS + Hugging Face revision pin + LFS SHA-256 checks before atomic install.
 @MainActor
 enum HKCantoneseGGUFDownloader {
   enum Failure: LocalizedError {
@@ -83,7 +79,7 @@ enum HKCantoneseGGUFDownloader {
       progress(1)
       return
     }
-    progress(0.01) // Metadata lookup has not transferred model bytes yet.
+    progress(0.01)
     let repo = HKCantoneseGGUFModelBundle.repository
     let revision = try await ASRDownloadSources.metadata(
       Revision.self, relativePath: "api/models/\(repo)",
@@ -100,7 +96,6 @@ enum HKCantoneseGGUFDownloader {
     let audio = try self.require(entries, name: HKCantoneseGGUFModelBundle.audioName,
                                  minimumSize: 300_000_000)
     let required = model.bytes + audio.bytes
-    // URLSession's temporary files and the staged installation can overlap.
     if let free = ModelDiskReserve.availableBytes(), free < required * 2 + 600_000_000 {
       throw Failure.storage
     }

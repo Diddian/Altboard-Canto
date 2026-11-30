@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Screenshot-traced iOS-style Emoji key face. The eyes and grin are actual
-/// transparent cutouts: in light appearance the same shape renders black.
 struct NativeEmojiGlyph: Shape {
   func path(in rect: CGRect) -> Path {
     let unit = min(rect.width, rect.height) / 56

@@ -1,9 +1,7 @@
 import Foundation
 import NaturalLanguage
 
-/// Shared display-only language shorthand. Does not affect model language IDs.
 enum VoiceLanguageAbbreviation {
-  /// Use the language's own writing system where a short label is meaningful.
   private static func normalizedCode(_ code: String) -> String {
     let value = code.trimmingCharacters(in: .whitespacesAndNewlines)
       .lowercased().replacingOccurrences(of: "_", with: "-")
@@ -13,8 +11,6 @@ enum VoiceLanguageAbbreviation {
   }
 
   static func shortLabel(for code: String) -> String {
-    // Spoken Mandarin ("zh") is not the same as Traditional written output.
-    // Codes using Latin script retain their native ISO abbreviations.
     switch Self.normalizedCode(code) {
     case "yue": "粵"
     case "zh": "普"
@@ -207,8 +203,6 @@ enum VoiceOutputPrompt {
       """
   }
 
-  /// Short generation prompt for bounded offline chunks. Keep it below small
-  /// GGUF context/batch limits without weakening faithful translation rules.
   static func compactPrompt(for options: VoiceOutputConfiguration) -> String {
     let target = options.target.targetInstruction(customLanguage: options.customLanguage)
       ?? "Keep the source language. Do not translate."
@@ -266,7 +260,6 @@ enum VoiceOutputPrompt {
 }
 
 
-/// Conservative validation for user-selected translation output languages.
 enum VoiceLanguageValidator {
   static func matches(
     _ output: String, target: VoiceOutputTarget, customLanguage: String = ""
@@ -285,8 +278,6 @@ enum VoiceLanguageValidator {
           "yue", "yue-hk"].contains(code) {
         return Self.matches(output, target: code.hasPrefix("yue") ? .cantonese : .traditionalChinese)
       }
-      // Short snippets are too ambiguous for language classification.
-      // Reject long, confidently wrong-language output without guessing.
       guard output.count >= 60 else { return true }
       let expected = NLLanguage(rawValue: String(code.split(separator: "-")[0]))
       let recognizer = NLLanguageRecognizer()
@@ -312,8 +303,6 @@ enum VoiceLanguageValidator {
       }
       return true
     case .cantonese, .traditionalChinese:
-      // A short Latin or Cyrillic transcript is not Cantonese. Only Han
-      // output, or language-neutral numbers/punctuation, may pass this gate.
       let foreignScript = output.unicodeScalars.contains {
         (0x3040...0x30FF).contains($0.value) || (0x31F0...0x31FF).contains($0.value)
           || (0xFF66...0xFF9F).contains($0.value) || (0xAC00...0xD7AF).contains($0.value)

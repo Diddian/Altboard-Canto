@@ -12,8 +12,6 @@ struct ChineseShapeCandidate: Identifiable, Equatable {
   var id: String { "\(mode.rawValue)|\(code)|\(text)|\(variant)" }
 }
 
-/// Read-only fused Fcitx5/Rime table with bounded explicit-choice ranking.
-/// One SQLite connection, no Rime runtime, no network, no raw host typing logs.
 @MainActor
 final class ChineseShapeDictionary {
   static let shared = ChineseShapeDictionary()
@@ -53,7 +51,6 @@ final class ChineseShapeDictionary {
       : [:]
     let confirmedChinese = ConfirmedChoiceLearning.chineseCounts(defaults: self.defaults)
     let maxLimit = max(1, min(200, limit))
-    // A bounded prefix lookup is only used when there are few exact matches.
     let exact = self.fetch(mode: mode, code: code, prefix: false, limit: 300)
     let prefix = exact.count < maxLimit
       ? self.fetch(mode: mode, code: code, prefix: true,
@@ -61,8 +58,6 @@ final class ChineseShapeDictionary {
     var best: [String: (candidate: ChineseShapeCandidate, score: Int)] = [:]
     var matchedVariants: [String: Set<Int>] = [:]
 
-    // A prefix can match both generations even when its exact code cannot.
-    // Only unambiguous explicit selections should influence generation bias.
     for hit in exact + prefix {
       matchedVariants[hit.word, default: []].insert(hit.variant)
     }
@@ -87,8 +82,6 @@ final class ChineseShapeDictionary {
         best[hit.word] = (candidate, score)
       }
     }
-    // Never propose a missing-font square or replacement character on iOS.
-    // Keep its source record intact, but omit it from visible candidates.
     return Array(best.values.filter { Self.canDisplay($0.candidate.text) }.sorted {
       if $0.score != $1.score { return $0.score < $1.score }
       return $0.candidate.text < $1.candidate.text
@@ -110,8 +103,6 @@ final class ChineseShapeDictionary {
       candidate.text, defaults: self.defaults
     )
 
-    // Learn only the explicitly selected glyph under the canonical stroke
-    // prefix. A match shared by Rime and Fcitx5 must not imply source bias.
     if candidate.mode == .stroke,
        let prefix = self.normalized(typedCode, mode: .stroke) {
       let key = prefix + "|" + candidate.text
@@ -184,8 +175,6 @@ final class ChineseShapeDictionary {
   private func fetch(mode: ChineseInputMode, code: String,
                      prefix: Bool, limit: Int) -> [Hit] {
     guard let db = self.database else { return [] }
-    // Short stroke prefixes use a precomputed top-240 index to avoid
-    // sorting the whole full-length Rime dictionary on every key press.
     let shortStroke = mode == .stroke && prefix && code.count <= 3
     let sql = shortStroke
       ? "SELECT word,code,0 AS variant,priority FROM stroke_prefix WHERE prefix=? ORDER BY priority LIMIT ?"

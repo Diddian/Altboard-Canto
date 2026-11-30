@@ -17,7 +17,6 @@ struct LiveInsertionReceiptTests {
     #expect(ExperimentalLiveTranscription.hasHostInsertionStarted(for: token, container: folder))
     #expect(!ExperimentalLiveTranscription.claimHostInsertion(for: token, container: folder))
 
-    // Another capture owns a separate receipt and is not blocked by the first.
     let next = UUID().uuidString
     #expect(!ExperimentalLiveTranscription.hasHostInsertionStarted(for: next, container: folder))
     #expect(ExperimentalLiveTranscription.claimHostInsertion(for: next, container: folder))

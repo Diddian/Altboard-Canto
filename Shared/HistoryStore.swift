@@ -18,8 +18,6 @@ struct HistoryStore: Sendable {
   }
 
   func audioFileURL(for fileName: String) -> URL? {
-    // Stored history can be imported or corrupted. Never resolve an audio
-    // filename outside this app's private recordings directory.
     guard !fileName.isEmpty, fileName != ".", fileName != "..",
           !fileName.contains("/"), !fileName.contains("\\"),
           !fileName.contains("\0") else { return nil }
@@ -46,8 +44,6 @@ struct HistoryStore: Sendable {
     return total
   }
 
-  /// Raw index for a deliberate export when JSON decoding fails.
-  /// Do not modify this file during recovery.
   var rawHistoryIndexURL: URL? { self.historyFileURL }
 
   func historyModificationDate() -> Date? {
@@ -101,8 +97,6 @@ struct HistoryStore: Sendable {
     guard (try? self.readRecords().first(where: { $0.id == id })?
       .displayedTranscription) == text else { return false }
 
-    // Derive a conservative phrase dictionary only from repeated explicit
-    // corrections. This is local post-recognition learning, not weight updates.
     let candidates = SpeechCorrectionLearning.recurringPairs(in: records)
     if !candidates.isEmpty {
       let settings = SharedSettings()
@@ -113,9 +107,6 @@ struct HistoryStore: Sendable {
         rules.append(CantoneseCorrectionRule(
           heard: pair.heard, intended: pair.intended
         ))
-        // Three independent, manually corrected recordings also provide
-        // bounded positive evidence for a Chinese word across IME methods.
-        // No full transcript or audio is copied into the keyboard profile.
         _ = ConfirmedChoiceLearning.rememberConfirmedChinese(
           pair.intended, defaults: AppGroup.sharedDefaults
         )
@@ -226,8 +217,6 @@ struct HistoryStore: Sendable {
     }
   }
 
-  /// Keep metadata beside the recorded audio if the primary history index
-  /// cannot be read or written. Data export includes this private audio folder.
   private func preserveUnindexedRecord(_ record: HistoryRecord) {
     guard let folder = self.audioDirectoryURL,
           let data = try? JSONEncoder.historyEncoder.encode(record) else { return }

@@ -1,7 +1,5 @@
 import Foundation
 
-/// One microphone press supports both the original tap toggle and hold-to-talk.
-/// The view owns only the gesture; the containing app still owns audio and ASR.
 struct MicrophonePressPolicy {
   enum InitialState: Equatable {
     case idle
@@ -33,7 +31,6 @@ struct MicrophonePressPolicy {
     return true
   }
 
-  /// Called once after the threshold while the finger is still held.
   mutating func activateHold(at time: TimeInterval) -> Bool {
     guard let beganAt, initialState == .idle, !startedOnHold,
           time - beganAt >= Self.holdThreshold else { return false }
@@ -64,8 +61,6 @@ struct MicrophonePressPolicy {
   }
 }
 
-/// Short-lived, token-scoped stop intent survives a late capture acknowledgement.
-/// It holds no audio, transcript, host text or gesture path.
 enum MicrophoneHoldStopIntent {
   private static let key = "canto.dictation.holdStopSession.v1"
 

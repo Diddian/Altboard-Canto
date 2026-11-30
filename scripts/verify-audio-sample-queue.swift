@@ -18,7 +18,6 @@ struct AudioSampleQueueSmoke {
     precondition(queue.consumeAll() == [3, 4, 5, 6])
     precondition(queue.snapshot().isEmpty)
 
-    // Compare the optimized buffer against an independent reference FIFO.
     var reference = [Float]()
     for iteration in 0..<800 {
       let incoming = [Float](repeating: Float(iteration % 13), count: 512)

@@ -1,7 +1,5 @@
 import Foundation
 
-/// Language-scoped corrections learned from repeated manual History edits.
-/// This never retrains ASR weights or stores raw recordings/host text.
 enum LatinSpeechCorrectionLearning {
   struct Rule: Codable, Hashable, Sendable {
     let language: String
@@ -12,7 +10,6 @@ enum LatinSpeechCorrectionLearning {
   static let storageKey = "canto.speech.verifiedLatinCorrections.v1"
   static let maximumRules = 40
 
-  /// A multilingual recording is ambiguous; never teach a language from it.
   static func unambiguousLanguage(_ languages: [String]) -> String? {
     let codes = Set(languages.map { $0.lowercased().split(separator: "-").first.map(String.init) ?? "" })
     guard codes.count == 1, let code = codes.first, ["en", "de"].contains(code)
@@ -30,9 +27,6 @@ enum LatinSpeechCorrectionLearning {
     }
   }
 
-  /// Accept exactly one changed *complete* word. Paragraph rewrites,
-  /// punctuation differences, capitalization-only and contractions do not
-  /// provide reliable evidence for ASR substitutions.
   static func singleWordChange(heard: String, intended: String, language: String) -> Rule? {
     guard ["en", "de"].contains(language), heard != intended,
           (2...2000).contains(heard.count), (2...2000).contains(intended.count) else {
@@ -98,7 +92,6 @@ enum LatinSpeechCorrectionLearning {
           !recognized.isEmpty else { return recognized }
     var result = recognized
     for rule in read(defaults: defaults) where rule.language == language {
-      // No substring matches inside longer words or German compounds.
       let pattern = #"(?<![\p{L}\p{N}])"#
         + NSRegularExpression.escapedPattern(for: rule.heard)
         + #"(?![\p{L}\p{N}])"#

@@ -14,8 +14,6 @@ extension SharedSettings {
     }
   }
 
-  /// Only the in-app keyboard selection field uses this marker. It must not
-  /// activate microphone-practice hints on the keyboard.
   var onboardingKeyboardTestProcessID: Int? {
     get {
       let pid = self.defaults.integer(forKey: SharedKey.onboardingKeyboardTestPid)

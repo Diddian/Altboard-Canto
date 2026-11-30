@@ -1,8 +1,5 @@
 import Foundation
 
-/// A small, local-only bridge between confirmed Cantonese selections.
-/// Phonetic, Quick, Cangjie and stroke keep their own code-specific evidence;
-/// only a chosen Han word is shared. No host text, touch paths or ASR audio.
 enum ConfirmedChoiceLearning {
   static let chineseKey = "canto.ime.confirmedChineseChoices.v1"
   static let shapeWordKey = "canto.ime.shapeWordCounts.v1"

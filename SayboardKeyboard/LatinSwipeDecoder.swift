@@ -1,6 +1,5 @@
 import Foundation
 
-/// Keyboard-local logical points; paths are transient and never persisted.
 struct LatinSwipePoint: Equatable, Sendable {
   let x: Double
   let y: Double
@@ -10,8 +9,6 @@ struct LatinSwipePoint: Equatable, Sendable {
   }
 }
 
-/// Offline geometric prototype. This deliberately makes no claim to Apple
-/// QuickPath's private language model or prediction algorithm.
 enum LatinSwipeDecoder {
   static let sampleCount = 40
 
@@ -50,7 +47,6 @@ enum LatinSwipeDecoder {
       .min { $0.value.distance(to: point) < $1.value.distance(to: point) }?.key
   }
 
-  /// Arc-length sample points uniformly, not by frame rate or touch speed.
   static func resample(_ points: [LatinSwipePoint], count: Int = sampleCount)
     -> [LatinSwipePoint] {
     guard let first = points.first, count > 1 else { return points }
@@ -96,8 +92,6 @@ enum LatinSwipeDecoder {
       .filter { $0.isASCII && $0.isLetter }
   }
 
-  /// Banded elastic alignment permits long words, turns and self-crossings.
-  /// The first cheap pass limits work before running DTW on 48 finalists.
   private static func warpedDistance(_ a: [LatinSwipePoint],
                                      _ b: [LatinSwipePoint]) -> Double {
     guard a.count == b.count, !a.isEmpty else { return .infinity }
@@ -165,7 +159,6 @@ enum LatinSwipeDecoder {
 
 }
 
-/// One retained gesture, including moves beyond the row where it began.
 final class LatinSwipeSession {
   private(set) var points = [LatinSwipePoint]()
   private(set) var travelDistance = 0.0
@@ -186,7 +179,6 @@ final class LatinSwipeSession {
     guard points.count < 384 else { return }
     let previous = points.last
     if let previous, previous.distance(to: point) < 4 { return }
-    // Fill sparse UIKit events so fast cross-row swipes still visit keys.
     let distance = previous?.distance(to: point) ?? 0
     let segments = max(1, Int(ceil(distance / 18)))
     for index in 1...segments {
@@ -211,9 +203,6 @@ final class LatinSwipeSession {
   }
 
   var isLikelyGlide: Bool {
-    // Short two-letter swipes cannot visit three distinct letters reliably.
-    // Require longer physical travel for two-key gestures than for a
-    // conventional tap-to-neighbor correction.
     (visited.count >= 3 && travelDistance >= 62)
       || (visited.count >= 2 && travelDistance >= 65)
   }

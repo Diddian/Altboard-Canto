@@ -1,10 +1,7 @@
 import SwiftUI
 
-/// One place for optional keyboard behaviors, separate from layout selection.
 struct KeyboardCustomizationView: View {
   var inline = false
-  // The parent Settings view owns the persisted toggles. Share its live bindings
-  // with the preview instead of creating a second AppStorage observer.
   @Binding var showGlobe: Bool
   @Binding var showSettingsKey: Bool
   @Binding var showOutputButton: Bool

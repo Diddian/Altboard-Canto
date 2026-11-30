@@ -168,7 +168,6 @@ final class ModelDownloadService: ObservableObject {
       return
     }
     if variant.engine == .qwen3 {
-      // Avoid concurrent foreground tasks for the same multi-GB model.
       guard self.enqueueTasks[variant] == nil else { return }
     }
     guard
@@ -252,8 +251,6 @@ final class ModelDownloadService: ObservableObject {
   }
 
   func resumeInterruptedDownloadIfNeeded() {
-    // A missing/corrupt task index cannot identify a safe resume owner.
-    // Require the user to choose Retry after unknown system tasks are cancelled.
     guard AppGroup.sharedDefaults?.bool(forKey: BackgroundDownloadManager.recoveryNoticeKey) != true
     else { return }
     let settings = SharedSettings()
