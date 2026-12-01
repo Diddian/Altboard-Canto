@@ -1384,6 +1384,23 @@ extension KeyboardViewController {
       setActionBarVisible: { [weak self] visible in
         self?.updateKeyboardHeight(actionBarVisible: visible)
       },
+      replaceTrailingLatinWord: { [weak self] typed, replacement, expectedContext in
+        guard let self, !self.keyboardState.hostInputTraits.disallowsAutoCorrection else { return false }
+        let document = self.textDocumentProxy
+        guard document.documentContextBeforeInput == expectedContext,
+              LatinWordSuggestionPolicy.canAutomaticallyReplace(
+                typed, before: document.documentContextBeforeInput,
+                after: document.documentContextAfterInput, selection: document.selectedText
+              ) else { return false }
+        self.previousSpaceTap = nil
+        for _ in typed { document.deleteBackward() }
+        document.insertText(replacement)
+        self.refreshHostInputTraits()
+        #if !APPSTORE
+        self.recordLiveDebugAction(.textCommitted)
+        #endif
+        return true
+      },
     )
   }
 }

@@ -135,9 +135,25 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('UIDevice.current.playInputClick()', haptics)
         self.assertIn('spellCheckEnabled && typed.count >= 3', latin)
         self.assertIn('func automaticCorrection(for typed:', latin)
-        self.assertIn('self.autoCorrectionEnabled && self.page == .letters', layout)
-        self.assertIn('self.composition.isEmpty || self.isLatinGrid', layout)
-        self.assertIn('LatinWordSuggestionPolicy.canReplace(typed, in: context)', layout)
+        correction = layout.split("private func applyAutomaticLatinCorrection(", 1)[1].split(
+            "private func handleReturn()", 1)[0]
+        self.assertIn("guard self.autoCorrectionEnabled, self.page == .letters || allowSymbolBoundary", correction)
+        self.assertIn("!self.keyboardState.hostInputTraits.disallowsAutoCorrection", correction)
+        self.assertIn("!JyutpingDictionary.shared.hasExactEntry(for: self.composition.buffer)", correction)
+        self.assertIn("LatinWordSuggestionPolicy.canReplace(typed, in: context)", correction)
+        self.assertIn("self.proxy.replaceTrailingLatinWord(typed, correction, context)", correction)
+        self.assertIn("epoch == self.keyboardState.documentEpoch", correction)
+        self.assertIn("self.applyAutomaticLatinCorrection(allowSymbolBoundary: true)", layout)
+        self.assertIn("self.applyAutomaticLatinCorrection()", layout.split("private func handleSpace()", 1)[1].split("private func applyAutomaticLatinCorrection(", 1)[0])
+        self.assertIn("self.applyAutomaticLatinCorrection()", layout.split("private func handleReturn()", 1)[1].split("private func syncExpectedLetterRows()", 1)[0])
+        replacement = controller.split("replaceTrailingLatinWord:", 1)[1].split("extension KeyboardViewController", 1)[0]
+        self.assertIn("document.documentContextBeforeInput == expectedContext", replacement)
+        self.assertIn("after: document.documentContextAfterInput, selection: document.selectedText", replacement)
+        self.assertIn("Policy.confidentCorrection(ranked, typed: typed)", latin)
+        self.assertIn("Policy.joinedWordCorrections(for: typed,", latin)
+        self.assertIn("self.rankedCorrections(for: typed, preferred: preferred, context: context)", latin)
+        self.assertNotIn("splitPhraseCorrections", latin.split("func fastChoices(", 1)[1].split("func choices(", 1)[0])
+        self.assertIn("|| self.supportsSystemAutoFill", read("Shared/KeyboardHostInputTraits.swift"))
 
     def test_one_pass_conversation_translation_uses_voice_output(self):
         source = read("Sayboard/Services/LLMProcessingCoordinator.swift")

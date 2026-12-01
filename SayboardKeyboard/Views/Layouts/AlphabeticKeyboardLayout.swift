@@ -73,6 +73,10 @@ struct AlphabeticKeyboardLayout: View {
     LetterKeyArrangement(rawValue: self.arrangementRaw) ?? .qwertz
   }
 
+  private var showsSpellingCorrections: Bool {
+    self.spellCheckingEnabled && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
+  }
+
   private var offersCantonese: Bool {
     !self.keyboardState.hostInputTraits.usesASCIITypingOnly
       && SharedSettings().preferredTypingLanguages.contains("yue")
@@ -500,7 +504,7 @@ struct AlphabeticKeyboardLayout: View {
     } else if self.isLatinGrid, let typed = self.activeLatinWord {
       let all = LatinWordSuggestions.shared.choices(
         for: typed, preferred: SharedSettings().preferredTypingLanguages, limit: 48,
-        spellCheckEnabled: self.spellCheckingEnabled
+        spellCheckEnabled: self.showsSpellingCorrections
       )
       self.expandedLatinSuggestions = all
       self.latinSuggestions = Array(all.prefix(9))
@@ -740,7 +744,7 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          if !prioritizesChinese && self.chineseMode != .stroke {
+          if (!prioritizesChinese || self.showsSpellingCorrections) && self.chineseMode != .stroke {
             ForEach(Array(self.latinSuggestions.enumerated()), id: \.offset) { _, suggestion in
               self.suggestionCell(suggestion.text, width: width, showDivider: true) {
                 if self.usesShapeMode {
@@ -1127,6 +1131,9 @@ struct AlphabeticKeyboardLayout: View {
 
   private func handleCharacter(_ character: String) {
     if self.isCursorTracking { self.isCursorTracking = false }
+    if character.count == 1, ".,!?;:。！？、，；：".contains(character) {
+      self.applyAutomaticLatinCorrection(allowSymbolBoundary: true)
+    }
     if !character.allSatisfy({ $0.isASCII && $0.isLetter }) {
       KeyboardTouchLearning.shared.invalidate()
     }
@@ -1205,7 +1212,7 @@ struct AlphabeticKeyboardLayout: View {
       let typed = self.shapeLatinBuffer
       let preferred = SharedSettings().preferredTypingLanguages
       let immediate = LatinWordSuggestions.shared.fastChoices(
-        for: typed, preferred: preferred, spellCheckEnabled: self.spellCheckingEnabled
+        for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
       )
       if self.latinSuggestions != immediate { self.latinSuggestions = immediate }
       self.latinRefreshTask = Task { @MainActor in
@@ -1213,7 +1220,7 @@ struct AlphabeticKeyboardLayout: View {
         guard !Task.isCancelled, self.shapeLatinBuffer == typed,
               self.usesShapeMode else { return }
         let values = LatinWordSuggestions.shared.choices(
-          for: typed, preferred: preferred, spellCheckEnabled: self.spellCheckingEnabled
+          for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
         )
         guard !Task.isCancelled, self.shapeLatinBuffer == typed else { return }
         if self.latinSuggestions != values {
@@ -1290,7 +1297,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     let preferred = SharedSettings().preferredTypingLanguages
     let immediate = LatinWordSuggestions.shared.fastChoices(
-      for: typed, preferred: preferred, spellCheckEnabled: self.spellCheckingEnabled
+      for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
     )
     if self.latinSuggestions != immediate { self.latinSuggestions = immediate }
 
@@ -1305,7 +1312,7 @@ struct AlphabeticKeyboardLayout: View {
       let values = LatinWordSuggestions.shared.choices(
         for: typed, preferred: preferred,
         context: self.proxy.documentContextBeforeInput(), limit: 48,
-        spellCheckEnabled: self.spellCheckingEnabled
+        spellCheckEnabled: self.showsSpellingCorrections
       )
       guard !Task.isCancelled, self.activeLatinWord == typed else { return }
       let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
@@ -1613,19 +1620,7 @@ struct AlphabeticKeyboardLayout: View {
     self.nextCantoneseWords.removeAll()
     self.predictionAnchor = nil
     let returnToLetters = self.page != .letters && self.lastInputWasSymbol
-    if self.autoCorrectionEnabled && self.page == .letters
-        && !self.usesShapeMode
-        && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
-        && (!self.offersCantonese || self.composition.isEmpty || self.isLatinGrid),
-       let context = self.proxy.documentContextBeforeInput(),
-       let typed = LatinWordSuggestionPolicy.trailingWord(in: context),
-       LatinWordSuggestionPolicy.canReplace(typed, in: context),
-       let correction = LatinWordSuggestions.shared.automaticCorrection(
-         for: typed, preferred: SharedSettings().preferredTypingLanguages
-       ) {
-      for _ in typed { self.proxy.deleteBackward() }
-      self.proxy.insertText(correction)
-    }
+    self.applyAutomaticLatinCorrection()
     self.clearComposition()
     self.proxy.insertSpace()
     if returnToLetters { self.page = .letters }
@@ -1633,6 +1628,37 @@ struct AlphabeticKeyboardLayout: View {
     KeyboardInputTrace.record(.spaceCommitted)
     self.refreshAutomaticShift()
     self.updateCandidates()
+  }
+
+  private func applyAutomaticLatinCorrection(allowSymbolBoundary: Bool = false) {
+    guard self.autoCorrectionEnabled, self.page == .letters || allowSymbolBoundary,
+          !self.usesShapeMode, !self.isCursorTracking,
+          !self.keyboardState.hostInputTraits.disallowsAutoCorrection,
+          let context = self.proxy.documentContextBeforeInput(),
+          let typed = LatinWordSuggestionPolicy.trailingWord(in: context),
+          LatinWordSuggestionPolicy.canReplace(typed, in: context) else { return }
+    if self.offersCantonese && !self.composition.isEmpty {
+      // Evaluate the current spelling, not a possibly stale debounced grid.
+      guard self.trackedTextMatches,
+            self.composition.buffer.caseInsensitiveCompare(typed) == .orderedSame,
+            !JyutpingDictionary.shared.hasExactEntry(for: self.composition.buffer) else { return }
+    }
+    let epoch = self.keyboardState.documentEpoch
+    let startedAt = ProcessInfo.processInfo.systemUptime
+    guard let correction = LatinWordSuggestions.shared.automaticCorrection(
+      for: typed, preferred: SharedSettings().preferredTypingLanguages, context: context
+    ) else { return }
+    guard epoch == self.keyboardState.documentEpoch,
+          self.proxy.replaceTrailingLatinWord(typed, correction, context) else {
+      FeatureDiagnostics.record(.latinCorrection, .rejected)
+      return
+    }
+    self.clearComposition()
+    self.latinRefreshTask?.cancel()
+    self.activeLatinWord = nil
+    self.latinSuggestions.removeAll()
+    FeatureDiagnostics.record(.latinCorrection, .completed,
+                              durationMs: Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000))
   }
 
   private func handleReturn() {
@@ -1649,6 +1675,7 @@ struct AlphabeticKeyboardLayout: View {
         self.clearShapeComposition()
       }
     }
+    self.applyAutomaticLatinCorrection()
     self.swipeAlternatives.removeAll()
     self.nextCantoneseWords.removeAll()
     self.predictionAnchor = nil

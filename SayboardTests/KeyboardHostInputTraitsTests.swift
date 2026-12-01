@@ -63,6 +63,11 @@ struct KeyboardHostInputTraitsTests {
     #expect(KeyboardHostInputTraits(keyboardType: .emailAddress).disallowsAutoCorrection)
     #expect(KeyboardHostInputTraits(keyboardType: .URL).disallowsAutoCorrection)
     #expect(KeyboardHostInputTraits(keyboardType: .numberPad).disallowsAutoCorrection)
+    #expect(KeyboardHostInputTraits(keyboardType: .namePhonePad).disallowsAutoCorrection)
+    #expect(KeyboardHostInputTraits(keyboardType: .asciiCapableNumberPad).disallowsAutoCorrection)
+    for type in [UITextContentType.oneTimeCode, .username, .password, .newPassword] {
+      #expect(KeyboardHostInputTraits(contentType: type.rawValue).disallowsAutoCorrection)
+    }
     #expect(!KeyboardHostInputTraits().disallowsAutoCorrection)
   }
 

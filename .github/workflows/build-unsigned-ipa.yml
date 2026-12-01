@@ -342,8 +342,13 @@ jobs:
             scripts/verify-keyboard-core.swift
           "$RUNNER_TEMP/keyboard-smoke"
           swiftc -o "$RUNNER_TEMP/latin-suggestions-smoke" \
-            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift scripts/verify-latin-suggestions.swift
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift scripts/verify-latin-suggestions.swift
           "$RUNNER_TEMP/latin-suggestions-smoke"
+          swiftc -O -o "$RUNNER_TEMP/latin-typos-smoke" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
+            Shared/KeyboardKind.swift SayboardKeyboard/LatinSwipeDecoder.swift SayboardKeyboard/SwipeWordLexicon.swift \
+            scripts/verify-latin-typos.swift
+          "$RUNNER_TEMP/latin-typos-smoke"
           swiftc -o "$RUNNER_TEMP/touch-smoke" \
             Shared/KeyTouchMap.swift scripts/verify-key-touch-map.swift
           "$RUNNER_TEMP/touch-smoke"
@@ -416,6 +421,7 @@ jobs:
           grep -q '^you ' SayboardKeyboard/Resources/english-frequency.txt
           grep -q '^not ' SayboardKeyboard/Resources/english-frequency.txt
           grep -q '^actually ' SayboardKeyboard/Resources/english-frequency.txt
+          "$RUNNER_TEMP/latin-typos-smoke" "$PWD/SayboardKeyboard/Resources/english-frequency.txt"
 
       - name: Stamp matching build SHA into app and keyboard
         shell: bash

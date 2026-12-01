@@ -14,6 +14,17 @@ final class LatinWordSuggestions {
   private let checker = UITextChecker()
   private let defaults = AppGroup.sharedDefaults
   private let storageKey = "canto.latin.selectedSuggestions"
+  private typealias Policy = LatinWordSuggestionPolicy
+
+  private struct CorrectionSnapshot {
+    let typed: String
+    let preferred: [String]
+    let contextHash: Int?
+    let arrangement: LetterKeyArrangement
+    let ranked: [Policy.RankedCorrection]
+  }
+  private var correctionSnapshot: CorrectionSnapshot?
+  private var lastSlowCorrectionAt = -Double.infinity
 
   private init() {}
 
@@ -59,16 +70,14 @@ final class LatinWordSuggestions {
     if result.count == limit { return result }
     for code in codes where code == "en" || code == "de" {
       let words = Self.commonWords[code] ?? []
-      let phrases = spellCheckEnabled
-        ? LatinWordSuggestionPolicy.splitPhraseCorrections(for: typed, dictionary: words, limit: 2)
-        : []
+      // Spelling and segmentation run only in the deferred/full lookup.
       let lexicon = code == "en"
         ? SwipeWordLexicon.shared.prefixMatches(typed, limit: 10) : []
       let prefixes = words.filter {
         $0.lowercased().hasPrefix(typed.lowercased())
           && $0.lowercased() != typed.lowercased()
       }
-      for raw in phrases + lexicon + prefixes {
+      for raw in lexicon + prefixes {
         let text = LatinWordSuggestionPolicy.matchCapitalization(raw, typed: typed)
         if seen.insert(text.lowercased()).inserted {
           result.append(LatinWordSuggestion(text: text, language: code))
@@ -112,10 +121,6 @@ final class LatinWordSuggestions {
           forPartialWordRange: range, in: typed, language: locale
         ) ?? []
         collect(completions, code: code)
-        if spellCheckEnabled && typed.count >= 3 {
-          let guesses = checker.guesses(forWordRange: range, in: typed, language: locale) ?? []
-          collect(guesses, code: code)
-        }
       }
 
       if code == "en" || code == "de" {
@@ -137,36 +142,133 @@ final class LatinWordSuggestions {
       return saved * 32 + (weights[candidate.language + "|" + token] ?? 0)
         + (languageBoosts[candidate.language] ?? 0)
     }
-    return Array(collected.enumerated().sorted { lhs, rhs in
+    let ordinary = collected.enumerated().sorted { lhs, rhs in
       let a = score(lhs.element), b = score(rhs.element)
       return a == b ? lhs.offset < rhs.offset : a > b
-    }.prefix(max(1, limit)).map(\.element))
+    }.map(\.element)
+    var corrections = [LatinWordSuggestion]()
+    if spellCheckEnabled && typed.count >= 3 {
+      corrections = self.rankedCorrections(for: typed, preferred: preferred, context: context)
+        .prefix(min(6, limit)).map {
+          LatinWordSuggestion(text: Policy.matchCapitalization($0.candidate.text, typed: typed),
+                              language: $0.candidate.language)
+        }
+    }
+    var unique = Set<String>()
+    return Array((corrections + ordinary).filter {
+      unique.insert($0.text.lowercased()).inserted
+    }.prefix(max(1, limit)))
   }
 
-  func automaticCorrection(for typed: String, preferred: [String]) -> String? {
-    guard (4...24).contains(typed.count),
-          !self.recognizesWholeWord(typed, preferred: preferred) else { return nil }
-    let locales = LatinWordSuggestionPolicy.checkerLocales(
-      preferred: preferred, available: UITextChecker.availableLanguages
-    )
-    guard !locales.isEmpty else { return nil }
-    let range = NSRange(location: 0, length: typed.utf16.count)
-    var choices = Set<String>()
-    for locale in locales {
-      let error = self.checker.rangeOfMisspelledWord(
-        in: typed, range: range, startingAt: 0, wrap: false, language: locale.identifier
-      )
-      if error.location == NSNotFound { return nil }
-      let candidates = (self.checker.guesses(
-        forWordRange: range, in: typed, language: locale.identifier
-      ) ?? []).filter {
-        LatinWordSuggestionPolicy.oneEditApart(typed.lowercased(), $0.lowercased())
-          && !$0.contains(" ") && (2...32).contains($0.count)
-      }
-      choices.formUnion(candidates)
-      if choices.count > 1 { return nil }
+  private static let commonCorrectionWords = commonWords.mapValues {
+    Dictionary($0.map { ($0.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+  }
+
+  private func rankedCorrections(for typed: String, preferred: [String], context: String?)
+    -> [Policy.RankedCorrection] {
+    guard (3...32).contains(typed.count),
+          !self.recognizesWholeWord(typed, preferred: preferred) else { return [] }
+    let codes = Policy.preferredCodes(preferred)
+    guard !codes.isEmpty else { return [] }
+    let arrangement = SharedSettings().keyboardLetterArrangement
+    let contextHash = context.map { String($0.suffix(160)).hashValue }
+    if let cached = self.correctionSnapshot, cached.typed == typed,
+       cached.preferred == codes, cached.contextHash == contextHash, cached.arrangement == arrangement {
+      return cached.ranked
     }
-    return LatinWordSuggestionPolicy.uniqueCorrection(choices, typed: typed)
+    let startedAt = ProcessInfo.processInfo.systemUptime
+    let geometry = Policy.TypingGeometry(rows: arrangement.rows)
+    let locales = Policy.checkerLocales(preferred: codes, available: UITextChecker.availableLanguages)
+    for locale in locales where locale.preference != "en" && locale.preference != "de" {
+      let range = NSRange(location: 0, length: typed.utf16.count)
+      if self.checker.rangeOfMisspelledWord(in: typed, range: range,
+          startingAt: 0, wrap: false, language: locale.identifier).location == NSNotFound {
+        return []
+      }
+    }
+    let weights = InformalNgramStore.shared.contextWeights(context: context, current: typed, preferred: codes)
+    let boosts = LanguagePriority.boosts(codes)
+    func baseEvidence(_ word: String, code: String) -> Int {
+      let common = Self.commonCorrectionWords[code]?[word.lowercased()] == nil ? 0 : 35
+      let corpus = code == "en" ? SwipeWordLexicon.shared.frequency(of: word).map(Policy.corpusEvidence) ?? 0 : 0
+      return max(common, corpus)
+    }
+    func known(_ word: String, code: String) -> String? {
+      if let known = Self.commonCorrectionWords[code]?[word] { return known }
+      guard code == "en", let count = SwipeWordLexicon.shared.frequency(of: word) else { return nil }
+      // Ignore obscure fragments when searching for a lost word boundary.
+      let topFrequency = SwipeWordLexicon.shared.frequency(of: "the") ?? 1
+      return Policy.reliableBoundaryWord(frequency: count, topFrequency: topFrequency) ? word : nil
+    }
+    func pool(_ input: String, code: String, includeChecker: Bool) -> [Policy.CorrectionCandidate] {
+      var words = [String: Policy.CorrectionCandidate]()
+      func offer(_ word: String, evidence: Int) {
+        let key = word.lowercased()
+        guard key != input.lowercased(), abs(word.count - input.count) <= 5,
+              (2...37).contains(word.count) else { return }
+        let value = Policy.CorrectionCandidate(text: word, language: code, evidence: evidence)
+        if let prior = words[key], prior.evidence >= evidence { return }
+        words[key] = value
+      }
+      for word in Self.commonWords[code] ?? [] where abs(word.count - input.count) <= 3 {
+        offer(word, evidence: 35)
+      }
+      if code == "en" {
+        for match in SwipeWordLexicon.shared.correctionPool(for: input, geometry: geometry) {
+          offer(match.word, evidence: Policy.corpusEvidence(match.frequency))
+        }
+      }
+      if includeChecker, let locale = locales.first(where: { $0.preference == code }) {
+        let range = NSRange(location: 0, length: input.utf16.count)
+        let guesses = self.checker.guesses(forWordRange: range, in: input, language: locale.identifier) ?? []
+        for (index, word) in guesses.prefix(12).enumerated() {
+          offer(word, evidence: max(24, 50 - 3 * index, baseEvidence(word, code: code)))
+        }
+      }
+      return Array(words.values)
+    }
+    var candidates = [Policy.CorrectionCandidate]()
+    for code in codes {
+      let singles = pool(typed, code: code, includeChecker: true)
+      candidates.append(contentsOf: singles)
+      let joined = Policy.joinedWordCorrections(for: typed,
+        known: { known($0, code: code) },
+        nearby: { part in
+          Policy.rankCorrections(for: part,
+            candidates: pool(part, code: code, includeChecker: false), geometry: geometry, limit: 3)
+            .filter { $0.cost <= 190 && known($0.candidate.text.lowercased(), code: code) != nil }
+            .map(\.candidate.text)
+        })
+      for phrase in joined {
+        let parts = phrase.split(separator: " ").map(String.init)
+        let weakest = parts.map { baseEvidence($0, code: code) }.min() ?? 0
+        candidates.append(.init(text: phrase, language: code, evidence: weakest + 10))
+      }
+    }
+    candidates = candidates.map { candidate in
+      let first = candidate.text.lowercased().split(separator: " ").first.map(String.init) ?? ""
+      let contextBoost = 2 * min(18, max(0, weights[candidate.language + "|" + first] ?? 0))
+      return .init(text: candidate.text, language: candidate.language,
+                   evidence: candidate.evidence + contextBoost + (boosts[candidate.language] ?? 0) / 3)
+    }
+    let ranked = Policy.rankCorrections(for: typed, candidates: candidates, geometry: geometry)
+    self.correctionSnapshot = .init(typed: typed, preferred: codes, contextHash: contextHash,
+                                    arrangement: arrangement, ranked: ranked)
+    let now = ProcessInfo.processInfo.systemUptime
+    if now - startedAt >= 0.016, now - self.lastSlowCorrectionAt >= 2 {
+      self.lastSlowCorrectionAt = now
+      FeatureDiagnostics.record(.latinCorrection, .slow, durationMs: Int((now - startedAt) * 1_000))
+    }
+    return ranked
+  }
+
+  func automaticCorrection(for typed: String, preferred: [String], context: String? = nil) -> String? {
+    let ranked = self.rankedCorrections(for: typed, preferred: preferred, context: context)
+    let correction = Policy.confidentCorrection(ranked, typed: typed)
+    if correction == nil && !ranked.isEmpty {
+      FeatureDiagnostics.record(.latinCorrection, .fallback)
+    }
+    return correction
   }
 
   func recognizesWholeWord(_ typed: String, preferred: [String]) -> Bool {
@@ -221,6 +323,7 @@ final class LatinWordSuggestions {
 
   func remember(_ suggestion: LatinWordSuggestion) {
     guard ["en", "de", "yue", "und"].contains(suggestion.language) else { return }
+    self.correctionSnapshot = nil
     let counts = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
     defaults?.set(
       ConfirmedChoiceLearning.increment(

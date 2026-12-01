@@ -59,6 +59,7 @@ struct KeyboardProxy {
   let undoLLM: () -> Void
   let redoLLM: () -> Void
   let setActionBarVisible: (Bool) -> Void
+  var replaceTrailingLatinWord: (String, String, String) -> Bool = { _, _, _ in false }
 }
 
 enum SetupBlocker {

@@ -63,31 +63,13 @@ enum LatinWordSuggestionPolicy {
     for typed: String, dictionary: [String], limit: Int = 3
   ) -> [String] {
     guard (6...28).contains(typed.count), limit > 0 else { return [] }
-    let query = typed.lowercased()
     let known = Dictionary(dictionary.map { ($0.lowercased(), $0) },
                            uniquingKeysWith: { first, _ in first })
-    guard known[query] == nil else { return [] }
-    let letters = Array(query)
-    var exact = Set<String>()
-    var corrections = Set<String>()
-    for split in 2...(letters.count - 2) {
-      let left = String(letters[..<split]), right = String(letters[split...])
-      if let first = known[left], let second = known[right] {
-        exact.insert(first + " " + second)
-      } else if let first = known[left] {
-        for word in dictionary where abs(word.count - right.count) <= 1
-          && oneEditApart(right, word.lowercased()) {
-          corrections.insert(first + " " + word)
-        }
-      } else if let second = known[right] {
-        for word in dictionary where abs(word.count - left.count) <= 1
-          && oneEditApart(left, word.lowercased()) {
-          corrections.insert(word + " " + second)
-        }
-      }
-    }
-    let ranked = exact.sorted() + corrections.subtracting(exact).sorted()
-    return ranked.prefix(limit).map { matchCapitalization($0, typed: typed) }
+    return joinedWordCorrections(for: typed, limit: limit,
+      known: { known[$0] },
+      nearby: { input in
+        dictionary.filter { oneEditApart(input, $0.lowercased()) }.sorted()
+      }).map { matchCapitalization($0, typed: typed) }
   }
 
   static func fallbackCandidates(

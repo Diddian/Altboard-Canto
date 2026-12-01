@@ -60,9 +60,10 @@ struct KeyboardHostInputTraits: Equatable {
   }
 
   var disallowsAutoCorrection: Bool {
-    self.autocorrectionType == .no || self.usesASCIITypingOnly
+    self.autocorrectionType == .no || self.usesASCIITypingOnly || self.supportsSystemAutoFill
       || self.keyboardType == .webSearch || self.keyboardType == .numberPad
       || self.keyboardType == .phonePad || self.keyboardType == .decimalPad
+      || self.keyboardType == .namePhonePad || self.keyboardType == .asciiCapableNumberPad
   }
 
   var prefersNumberPage: Bool {
