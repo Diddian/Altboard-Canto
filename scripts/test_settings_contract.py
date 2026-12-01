@@ -611,6 +611,11 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("self.visible && settings.keyboardHapticDriver == .coreHaptics", haptics)
         prewarm = haptics.split("static func prewarm(", 1)[1].split("static func play(", 1)[0]
         self.assertIn("newEngine.start { error in", prewarm)
+        schedule, begin = prewarm.split("private static func beginPrewarm(", 1)
+        self.assertIn("self.beginPrewarm(strength: strength, requestedGeneration: requestedGeneration)", schedule)
+        self.assertNotIn("newEngine.start", schedule)
+        self.assertTrue(begin.startswith("strength: Double, requestedGeneration: UInt64) {"))
+        self.assertIn("newEngine.start { error in", begin)
         self.assertIn("guard requestedGeneration == self.generation, self.starting", prewarm)
         self.assertLess(prewarm.index("Task { @MainActor in"), prewarm.index("try self.makeEngine()"))
         self.assertNotIn("try newEngine.start()", prewarm)

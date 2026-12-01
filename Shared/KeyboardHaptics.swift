@@ -91,30 +91,34 @@ private enum KeyboardCoreHaptic {
     self.starting = true
     let requestedGeneration = self.generation
     Task { @MainActor in
-      guard requestedGeneration == self.generation, self.starting else { return }
-      do {
-        let newEngine = try self.makeEngine()
-        self.engine = newEngine
-        let generation = self.generation
-        newEngine.start { error in
-          Task { @MainActor in
-            guard generation == self.generation else { return }
-            self.starting = false
-            if let error {
+      self.beginPrewarm(strength: strength, requestedGeneration: requestedGeneration)
+    }
+  }
+
+  private static func beginPrewarm(strength: Double, requestedGeneration: UInt64) {
+    guard requestedGeneration == self.generation, self.starting else { return }
+    do {
+      let newEngine = try self.makeEngine()
+      self.engine = newEngine
+      let generation = self.generation
+      newEngine.start { error in
+        Task { @MainActor in
+          guard generation == self.generation else { return }
+          self.starting = false
+          if let error {
+            _ = self.fail(error, prefix: "engine-prewarm-failed")
+          } else {
+            do {
+              _ = try self.preparePlayer(strength: strength)
+              FeatureDiagnostics.record(.haptics, .ready)
+            } catch {
               _ = self.fail(error, prefix: "engine-prewarm-failed")
-            } else {
-              do {
-                _ = try self.preparePlayer(strength: strength)
-                FeatureDiagnostics.record(.haptics, .ready)
-              } catch {
-                _ = self.fail(error, prefix: "engine-prewarm-failed")
-              }
             }
           }
         }
-      } catch {
-        _ = self.fail(error, prefix: "engine-prewarm-failed")
       }
+    } catch {
+      _ = self.fail(error, prefix: "engine-prewarm-failed")
     }
   }
 
