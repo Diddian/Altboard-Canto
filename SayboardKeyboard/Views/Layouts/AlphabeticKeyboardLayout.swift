@@ -348,9 +348,8 @@ struct AlphabeticKeyboardLayout: View {
 
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-      if !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
-         self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
-        if !self.keyboardState.showLLMActions {
+      if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
+        if !self.keyboardState.showLLMActions && !self.keyboardState.hostInputTraits.supportsSystemAutoFill {
           NativeInputModeSwitchKey(
             configure: self.keyboardState.configureInputModeListButton,
             iconName: "globe"
