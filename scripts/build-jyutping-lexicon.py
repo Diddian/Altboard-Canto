@@ -98,6 +98,10 @@ def sidney_lau_spelling(jyutping: str) -> str:
     return "".join(sidney_lau_syllable(syl) for syl in jyutping.split())
 
 
+def tone_free_syllable_spellings(syllable: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys((syllable[:-1], yale_syllable(syllable), sidney_lau_syllable(syllable))))
+
+
 def mixed_phrase_aliases(word: str, romanization: str) -> list[str]:
     """Indexed cross-scheme aliases for reviewed phrases, not the upstream corpus.
 
@@ -107,11 +111,7 @@ def mixed_phrase_aliases(word: str, romanization: str) -> list[str]:
     syllables = romanization.split()
     if len(syllables) < 2:
         return []
-    choices = []
-    for syllable in syllables:
-        variants = [syllable.rstrip("123456"), yale_syllable(syllable),
-                    sidney_lau_syllable(syllable)]
-        choices.append(list(dict.fromkeys(variants)))
+    choices = [tone_free_syllable_spellings(syllable) for syllable in syllables]
     canonical = "".join(s[0] for s in choices)
     uniform = {
         canonical, yale_spelling(romanization), sidney_lau_spelling(romanization)
@@ -229,11 +229,11 @@ def pronunciation_aliases(word: str, syllables: list[str], curated: bool) -> dic
             for index, reading in edits:
                 altered[index] = reading
                 mask |= 1 << index
-            for spelling in (
-                "".join(altered), "".join(s[:-1] for s in altered),
-                yale_spelling(" ".join(altered)), sidney_lau_spelling(" ".join(altered)),
-            ):
-                aliases.setdefault(spelling, mask)
+            aliases.setdefault("".join(altered), mask)
+            # Each syllable can use a different scheme. The four-character limit bounds the product.
+            choices = [tone_free_syllable_spellings(syllable) for syllable in altered]
+            for parts in itertools.product(*choices):
+                aliases.setdefault("".join(parts), mask)
     return aliases
 
 

@@ -79,6 +79,10 @@ class UniversalCantoneseTests(unittest.TestCase):
                     ("go3lin4", "過年", "gwo3 nin4", 3),
                     ("an4hon4", "銀行", "ngan4 hong4", 3),
                     ("leoizai", "女仔", "neoi5 zai2", 1),
+                    ("luijai", "女仔", "neoi5 zai2", 1),
+                    ("luizai", "女仔", "neoi5 zai2", 1),
+                    ("leoijai", "女仔", "neoi5 zai2", 1),
+                    ("leuizai", "女仔", "neoi5 zai2", 1),
                 ):
                     with self.subTest(alias=alias, word=word):
                         self.assertIn((word, canonical, mask), db.execute(lookup, (alias, 72)).fetchall())
