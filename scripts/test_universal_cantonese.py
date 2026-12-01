@@ -1,6 +1,7 @@
 """Regression tests for one indexed Jyutping/Yale/Sidney Lau candidate engine."""
 import importlib.util
 import pathlib
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -44,6 +45,58 @@ CASES = {
 }
 
 class UniversalCantoneseTests(unittest.TestCase):
+    def test_pronunciation_alias_lookup_retains_tone_and_character_positions(self):
+        readings = {
+            "力": "lik6", "親暱": "can1 nik1", "匿名": "nik1 ming4",
+            "暱稱": "nik1 cing1", "你": "nei5", "我": "ngo5", "愛": "oi3", "國": "gwok3",
+            "鄺": "kwong3", "講": "gong2", "黑": "hak1", "吳": "ng4", "五": "ng5",
+            "香港": "hoeng1 gong2", "過年": "gwo3 nin4", "銀行": "ngan4 hong4",
+            "女仔": "neoi5 zai2", "渴": "hot3", "瓜": "gwaa1",
+            "屋": "uk1",
+        }
+        dictionary = (ROOT / "SayboardKeyboard" / "JyutpingDictionary.swift").read_text(encoding="utf-8")
+        lookup = re.search(r'pronunciationLookup = """\s*(.*?)\s*"""', dictionary, re.S).group(1)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = pathlib.Path(tmp) / "pronunciation.sqlite3"
+            source = "".join(f"{word}\t{reading}\n" for word, reading in readings.items())
+            BUILDER.compile_database(source.encode(), dest, verify_upstream=False)
+            with sqlite3.connect(dest) as db:
+                for alias, word, canonical, mask in (
+                    ("lik", "暱", "nik1", 1), ("lik1", "匿", "nik1", 1),
+                    ("canlik", "親暱", "can1 nik1", 2),
+                    ("can1lik1", "親暱", "can1 nik1", 2),
+                    ("chanlik", "親暱", "can1 nik1", 2),
+                    ("likming", "匿名", "nik1 ming4", 1),
+                    ("lik1cing1", "暱稱", "nik1 cing1", 1),
+                    ("lei5", "你", "nei5", 1), ("o5", "我", "ngo5", 1),
+                    ("ngoi3", "愛", "oi3", 1), ("gok3", "國", "gwok3", 1),
+                    ("nguk1", "屋", "uk1", 1),
+                    ("kong3", "鄺", "kwong3", 1), ("gon2", "講", "gong2", 1),
+                    ("hat1", "黑", "hak1", 1),
+                    ("hok3", "渴", "hot3", 1),
+                    ("m4", "吳", "ng4", 1), ("m5", "五", "ng5", 1),
+                    ("hoen1gon2", "香港", "hoeng1 gong2", 3),
+                    ("go3lin4", "過年", "gwo3 nin4", 3),
+                    ("an4hon4", "銀行", "ngan4 hong4", 3),
+                    ("leoizai", "女仔", "neoi5 zai2", 1),
+                ):
+                    with self.subTest(alias=alias, word=word):
+                        self.assertIn((word, canonical, mask), db.execute(lookup, (alias, 72)).fetchall())
+                for spelling in ("lik5", "can1lik5", "lik5ming4"):
+                    self.assertFalse(any(row[0] in {"匿", "暱", "親暱", "匿名"}
+                                         for row in db.execute(lookup, (spelling, 72))))
+                self.assertEqual(db.execute(
+                    "SELECT romanization FROM entries WHERE plain='cannik' AND word='親暱'"
+                ).fetchone(), ("can1 nik1",))
+                self.assertEqual(db.execute(
+                    "SELECT romanization FROM entries WHERE compact='lik6' AND word='力'"
+                ).fetchone(), ("lik6",))
+                self.assertFalse(BUILDER.pronunciation_alternatives("gwaa1"))
+                self.assertFalse(BUILDER.pronunciation_alternatives("m4"))
+                plan = " ".join(row[-1] for row in db.execute("EXPLAIN QUERY PLAN " + lookup, ("lik", 72)))
+                self.assertIn("SEARCH a USING PRIMARY KEY (alias=?)", plan)
+                self.assertNotIn("USE TEMP B-TREE", plan)
+
     def test_structural_aliases_and_collisions(self):
         for word, readings in CASES.items():
             plain, yale, sidney = readings

@@ -49,6 +49,15 @@ _SIDNEY_FINALS = {
     "yu": "ue", "yun": "uen", "yut": "uet",
 }
 
+# Hong Kong onset and coda mergers: https://www.polyu.edu.hk/clc/pronunciation/
+# Study and vowel contexts: https://hub.hku.hk/handle/10722/214685
+_MERGED_FINALS = {source: alternate for first, second in (
+    ("aan", "aang"), ("an", "ang"), ("on", "ong"),
+    ("en", "eng"), ("oen", "oeng"),
+    ("aat", "aak"), ("at", "ak"), ("ot", "ok"), ("et", "ek"),
+) for source, alternate in ((first, second), (second, first))}
+_HAN_WORD = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U000323af]+")
+
 
 def _split_jyutping(jyutping: str) -> tuple[str, str]:
     plain = jyutping.rstrip("123456")
@@ -179,6 +188,55 @@ def negative_particle_aliases(word: str, romanization: str) -> list[str]:
     return aliases
 
 
+def pronunciation_alternatives(syllable: str) -> list[str]:
+    onset, final = _split_jyutping(syllable)
+    tone = syllable[-1]
+    if not onset and final == "ng":
+        return ["m" + tone]
+    if final not in _JYUTPING_FINALS or final in ("m", "ng"):
+        return []
+    spellings = []
+    if onset == "n":
+        spellings.append("l" + final)
+    nasal_onset_context = final.startswith(("a", "o", "e")) or final in ("uk", "ung")
+    if onset == "ng" and nasal_onset_context:
+        spellings.append(final)
+    elif not onset and nasal_onset_context:
+        spellings.append("ng" + final)
+    if onset in ("gw", "kw") and final in ("o", "ong", "ok"):
+        spellings.append(onset[0] + final)
+    if final in _MERGED_FINALS:
+        spellings.append(onset + _MERGED_FINALS[final])
+    return [spelling + tone for spelling in spellings]
+
+
+def pronunciation_aliases(word: str, syllables: list[str], curated: bool) -> dict[str, int]:
+    if len(syllables) != len(word) or not 1 <= len(word) <= 4 or not _HAN_WORD.fullmatch(word):
+        return {}
+    changes = [
+        (index, reading)
+        for index, syllable in enumerate(syllables)
+        for reading in pronunciation_alternatives(syllable)
+    ]
+    aliases = {}
+    max_edits = 2 if curated or len(word) == 2 else 1
+    for edit_count in range(1, max_edits + 1):
+        for edits in itertools.combinations(changes, edit_count):
+            if edit_count == 2 and edits[0][0] == edits[1][0]:
+                continue
+            altered = syllables.copy()
+            mask = 0
+            for index, reading in edits:
+                altered[index] = reading
+                mask |= 1 << index
+            for spelling in (
+                "".join(altered), "".join(s[:-1] for s in altered),
+                yale_spelling(" ".join(altered)), sidney_lau_spelling(" ".join(altered)),
+            ):
+                aliases.setdefault(spelling, mask)
+    return aliases
+
+
 def read_source(input_file: str | None) -> bytes:
     if input_file:
         return pathlib.Path(input_file).read_bytes()
@@ -251,10 +309,11 @@ def compile_database(source: bytes, output: pathlib.Path, verify_upstream: bool)
             yale TEXT NOT NULL,
             sidney TEXT NOT NULL,
             initials TEXT NOT NULL,
-            priority INTEGER NOT NULL
+            priority INTEGER PRIMARY KEY
         )""")
         batch = []
         mixed_batch = []
+        pronunciation_batch = []
         seen = set()
         seen_aliases = set()
         count = 0
@@ -284,6 +343,12 @@ def compile_database(source: bytes, output: pathlib.Path, verify_upstream: bool)
             romanization TEXT NOT NULL,
             priority INTEGER NOT NULL
         )""")
+        db.execute("""CREATE TABLE pronunciation_aliases (
+            alias TEXT NOT NULL,
+            priority INTEGER NOT NULL,
+            hint_mask INTEGER NOT NULL,
+            PRIMARY KEY (alias, priority)
+        ) WITHOUT ROWID""")
         for line_number, raw in enumerate(lines):
             fields = raw.strip().split("\t")
             if len(fields) != 2:
@@ -304,21 +369,32 @@ def compile_database(source: bytes, output: pathlib.Path, verify_upstream: bool)
             sidney = sidney_lau_spelling(romanization)
             batch.append((word, romanization, plain, compact, yale, sidney, initials, count))
             aliases = negative_particle_aliases(word, romanization)
-            if line_number < len(reviewed) + len(rare):
+            curated = line_number < len(reviewed) + len(rare)
+            if curated:
                 aliases.extend(mixed_phrase_aliases(word, romanization))
             for alias in aliases:
                 key_alias = (alias, word)
                 if key_alias not in seen_aliases:
                     seen_aliases.add(key_alias)
                     mixed_batch.append((alias, word, romanization, count))
+            direct = {compact, plain, yale, sidney}
+            pronunciation_batch.extend(
+                (alias, count, mask)
+                for alias, mask in pronunciation_aliases(word, syllables, curated).items()
+                if alias not in direct
+            )
             count += 1
             if len(batch) >= 15000:
                 db.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)", batch)
                 batch.clear()
+                db.executemany("INSERT INTO pronunciation_aliases VALUES (?,?,?)", pronunciation_batch)
+                pronunciation_batch.clear()
         if batch:
             db.executemany("INSERT INTO entries VALUES (?,?,?,?,?,?,?,?)", batch)
         if mixed_batch:
             db.executemany("INSERT INTO mixed_aliases VALUES (?,?,?,?)", mixed_batch)
+        if pronunciation_batch:
+            db.executemany("INSERT INTO pronunciation_aliases VALUES (?,?,?)", pronunciation_batch)
         if count < 10000 and verify_upstream:
             raise ValueError(f"Lexicon unexpectedly small: {count} entries")
         db.executescript("""

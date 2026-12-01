@@ -4,8 +4,29 @@ import SQLite3
 struct JyutpingCandidate: Identifiable, Equatable {
   let text: String
   let romanization: String
+  let pronunciationMask: Int
+
+  init(text: String, romanization: String, pronunciationMask: Int = 0) {
+    self.text = text
+    self.romanization = romanization
+    self.pronunciationMask = pronunciationMask
+  }
 
   var id: String { self.text + "|" + self.romanization }
+  var isPronunciationMatch: Bool { self.pronunciationMask != 0 }
+
+  var pronunciationHints: [Int: String] {
+    guard self.isPronunciationMatch else { return [:] }
+    let syllables = self.romanization.split(separator: " ")
+    guard syllables.count == self.text.count else { return [:] }
+    var hints = [Int: String]()
+    for (index, syllable) in syllables.enumerated() {
+      if self.pronunciationMask & (1 << index) != 0 {
+        hints[index] = String(syllable.dropLast())
+      }
+    }
+    return hints
+  }
 }
 
 @MainActor
@@ -13,6 +34,11 @@ final class JyutpingDictionary {
   static let shared = JyutpingDictionary()
 
   private var database: OpaquePointer?
+  private var pronunciationLookupAvailable = false
+  private static let pronunciationLookup = """
+    SELECT e.word,e.romanization,a.hint_mask FROM pronunciation_aliases a
+    JOIN entries e ON e.priority=a.priority WHERE a.alias=? ORDER BY a.priority LIMIT ?
+    """
   private var corpusAvailable = false
   private var curatedWordWeights = [String: Int]()
   private var curatedGramWeights = [String: Int]()
@@ -25,6 +51,7 @@ final class JyutpingDictionary {
     self.defaults?.set(false, forKey: "canto.ime.offlineDictionaryReady")
     guard let url = Bundle.main.url(forResource: "jyutping", withExtension: "sqlite3") else {
       DiagnosticLog.write("jyutping: offline dictionary resource missing")
+      FeatureDiagnostics.record(.cantonesePronunciation, .unavailable)
       return
     }
     var handle: OpaquePointer?
@@ -39,10 +66,19 @@ final class JyutpingDictionary {
       self.curatedWordWeights = self.loadCuratedCounts(table: "curated_cantonese_words")
       self.curatedGramWeights = self.loadCuratedCounts(table: "curated_cantonese_ngrams")
       self.japaneseExplicitOnly = self.loadJapaneseExplicitOnly()
+      var pronunciationProbe: OpaquePointer?
+      self.pronunciationLookupAvailable = sqlite3_prepare_v2(
+        handle, Self.pronunciationLookup, -1, &pronunciationProbe, nil
+      ) == SQLITE_OK
+      _ = sqlite3_finalize(pronunciationProbe)
+      FeatureDiagnostics.record(
+        .cantonesePronunciation, self.pronunciationLookupAvailable ? .ready : .unavailable
+      )
       self.defaults?.set(true, forKey: "canto.ime.offlineDictionaryReady")
     } else {
       sqlite3_close_v2(handle)
       DiagnosticLog.write("jyutping: failed to open offline dictionary")
+      FeatureDiagnostics.record(.cantonesePronunciation, .unavailable)
     }
   }
 
@@ -166,11 +202,27 @@ final class JyutpingDictionary {
       )
     }
 
+    let pronunciationMatches = self.pronunciationMatches(for: input, limit: queryLimit)
+    if !pronunciationMatches.isEmpty {
+      var indexes = Dictionary(uniqueKeysWithValues: results.enumerated().map { ($0.element.text, $0.offset) })
+      for candidate in pronunciationMatches {
+        if let index = indexes[candidate.text] {
+          let previous = results[index]
+          guard !previous.isPronunciationMatch, (originRank[previous.id] ?? 3) >= 2 else { continue }
+          results[index] = candidate
+        } else {
+          indexes[candidate.text] = results.count
+          results.append(candidate)
+        }
+      }
+    }
+
     let counts = self.defaults?.dictionary(forKey: self.memoryKey) as? [String: Int] ?? [:]
     let sharedChoices = ConfirmedChoiceLearning.chineseCounts(defaults: self.defaults)
     var ordered = results.enumerated().sorted { lhs, rhs in
       func group(_ c: JyutpingCandidate) -> Int {
-        (originRank[c.id] ?? 3) * 2 + (c.text.count == 1 ? 0 : 1)
+        let rank = c.isPronunciationMatch ? 6 : (originRank[c.id] ?? 3) * 4
+        return rank + (c.text.count == 1 ? 0 : 1)
       }
       let aGroup = group(lhs.element), bGroup = group(rhs.element)
       if aGroup != bGroup { return aGroup < bGroup }
@@ -202,7 +254,26 @@ final class JyutpingDictionary {
       let promote = CantoneseSchemePreference.prefersColloquialNg(preferences)
       ordered.insert(negative, at: min(promote ? 0 : 1, ordered.count))
     }
+    // Keep two pronunciation matches reachable in the compact strip while preserving its first ten positions.
+    for (offset, candidate) in ordered.filter(\.isPronunciationMatch).prefix(2).enumerated() {
+      let slot = 10 + offset
+      if let index = ordered.firstIndex(of: candidate), index > slot {
+        ordered.remove(at: index)
+        ordered.insert(candidate, at: slot)
+      }
+    }
     return Array(ordered.prefix(boundedLimit))
+  }
+
+  private func pronunciationMatches(for input: String, limit: Int) -> [JyutpingCandidate] {
+    guard self.pronunciationLookupAvailable else { return [] }
+    let startedAt = ProcessInfo.processInfo.systemUptime
+    let matches = self.query(Self.pronunciationLookup, argument: input, limit: limit)
+    let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
+    if durationMs >= 24 {
+      FeatureDiagnostics.record(.cantonesePronunciation, .slow, durationMs: durationMs)
+    }
+    return matches
   }
 
   func exactRomanization(for rawInput: String) -> String? {
@@ -494,6 +565,10 @@ final class JyutpingDictionary {
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
       sqlite3_finalize(statement)
+      if sql == Self.pronunciationLookup {
+        self.pronunciationLookupAvailable = false
+        FeatureDiagnostics.record(.cantonesePronunciation, .fallback)
+      }
       return []
     }
     defer { sqlite3_finalize(statement) }
@@ -651,7 +726,9 @@ final class JyutpingDictionary {
   }
 
   func remember(_ candidate: JyutpingCandidate, typed: String? = nil) {
-    if let typed {
+    if candidate.isPronunciationMatch {
+      FeatureDiagnostics.record(.cantonesePronunciation, .selected)
+    } else if let typed {
       let counts = self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:]
       let updated = CantoneseSchemePreference.recordingSelection(
         in: counts, typed: typed, canonical: candidate.romanization
@@ -697,7 +774,10 @@ final class JyutpingDictionary {
     while sqlite3_step(statement) == SQLITE_ROW {
       guard let word = sqlite3_column_text(statement, 0),
             let romanization = sqlite3_column_text(statement, 1) else { continue }
-      found.append(JyutpingCandidate(text: String(cString: word), romanization: String(cString: romanization)))
+      let mask = sqlite3_column_count(statement) > 2 ? Int(sqlite3_column_int(statement, 2)) : 0
+      found.append(JyutpingCandidate(
+        text: String(cString: word), romanization: String(cString: romanization), pronunciationMask: mask
+      ))
     }
     return found
   }

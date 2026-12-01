@@ -674,7 +674,8 @@ struct AlphabeticKeyboardLayout: View {
         : EnglishCaseSuggestion.replacement(for: self.currentLiteral)
       let learnable = self.learnableLatinWord
       let hideLatinLiteral = CantonesePhraseCommitPolicy.hidesLatinLiteral(
-        firstCandidate: self.candidates.first?.text,
+        firstCandidate: self.candidates.first?.isPronunciationMatch == true
+          ? nil : self.candidates.first?.text,
         isCurrentComposition: self.offersCantonese && !self.usesShapeMode
           && self.trackedTextMatches
           && !self.composition.isEmpty
@@ -728,7 +729,10 @@ struct AlphabeticKeyboardLayout: View {
           }
 
           ForEach(Array(self.candidates.enumerated()), id: \.offset) { _, candidate in
-            self.suggestionCell(candidate.text, width: width, showDivider: true) {
+            self.suggestionCell(
+              candidate.text, width: width, showDivider: true,
+              pronunciationHints: candidate.pronunciationHints
+            ) {
               self.choose(candidate)
             }
           }
@@ -835,11 +839,12 @@ struct AlphabeticKeyboardLayout: View {
         spacing: 3.kbScaled
       ) {
         ForEach(self.expandedCandidates) { candidate in
+          let hints = candidate.pronunciationHints
           Button {
             KeyboardHaptics.key()
             self.choose(candidate)
           } label: {
-            Text(verbatim: candidate.text)
+            self.suggestionText(candidate.text, pronunciationHints: hints)
               .font(.system(size: 20.kbScaled))
               .foregroundStyle(.primary)
               .lineLimit(1)
@@ -851,6 +856,7 @@ struct AlphabeticKeyboardLayout: View {
               )
           }
           .buttonStyle(.plain)
+          .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(candidate.text, hints: hints)))
         }
       }
       .padding(6.kbScaled)
@@ -873,13 +879,14 @@ struct AlphabeticKeyboardLayout: View {
     _ value: String,
     width: CGFloat?,
     showDivider: Bool,
+    pronunciationHints: [Int: String] = [:],
     onSelect: @escaping () -> Void
   ) -> some View {
     Button {
       KeyboardHaptics.key()
       onSelect()
     } label: {
-      Text(verbatim: value)
+      self.suggestionText(value, pronunciationHints: pronunciationHints)
         .font(.system(size: 19.kbScaled, weight: .regular))
         .foregroundStyle(Color(uiColor: KeyboardPalette.suggestionGlyph))
         .lineLimit(1)
@@ -890,6 +897,7 @@ struct AlphabeticKeyboardLayout: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(value, hints: pronunciationHints)))
     .overlay(alignment: .trailing) {
       if showDivider {
         Rectangle()
@@ -902,6 +910,33 @@ struct AlphabeticKeyboardLayout: View {
           .allowsHitTesting(false)
       }
     }
+  }
+
+  @ViewBuilder
+  private func suggestionText(_ value: String, pronunciationHints: [Int: String]) -> some View {
+    if pronunciationHints.isEmpty {
+      Text(verbatim: value)
+    } else {
+      HStack(spacing: 0) {
+        ForEach(Array(value.enumerated()), id: \.offset) { index, character in
+          VStack(spacing: 0) {
+            Text(verbatim: String(character))
+            Text(verbatim: pronunciationHints[index] ?? " ")
+              .font(.system(size: 9.kbScaled))
+              .foregroundStyle(Color(uiColor: .secondaryLabel))
+          }
+        }
+      }
+      .accessibilityHidden(true)
+    }
+  }
+
+  private func suggestionAccessibilityLabel(_ value: String, hints: [Int: String]) -> String {
+    guard !hints.isEmpty else { return value }
+    let readings = value.enumerated().compactMap { index, character in
+      hints[index].map { "\(character) \($0)" }
+    }
+    return ([value] + readings).joined(separator: ", ")
   }
 
   @ViewBuilder
@@ -1201,6 +1236,7 @@ struct AlphabeticKeyboardLayout: View {
         guard !Task.isCancelled, self.composition.buffer == prefix else { return }
         let compact = Array(ranked.prefix(12))
         let exactPhrase = (compact.first?.text.count ?? 0) >= 2
+          && compact.first?.isPronunciationMatch == false
           && JyutpingDictionary.shared.hasExactEntry(for: prefix)
         let recognizedLatin = exactPhrase
           && LatinWordSuggestions.shared.recognizesWholeWord(
@@ -1554,6 +1590,7 @@ struct AlphabeticKeyboardLayout: View {
         ? self.candidates : JyutpingDictionary.shared.candidates(for: spelling)
       if let first = available.first,
          first.text.count >= 2,
+         !first.isPronunciationMatch,
          !JyutpingDictionary.shared.requiresExplicitSelection(for: first.text),
          CantonesePhraseCommitPolicy.commitsFirstOnSpace(
            spelling: spelling, firstCandidate: first.text,
