@@ -1065,6 +1065,7 @@ struct AlphabeticKeyboardLayout: View {
       letters: letters,
       appearanceRevision: self.keyboardState.keyboardAppearanceRevision,
       uppercase: self.shiftActive || self.capsLock,
+      currentUppercase: { self.shiftActive || self.capsLock },
       horizontalInset: inset.kbScaled,
       topHitInset: top.kbScaled,
       bottomHitInset: bottom.kbScaled,

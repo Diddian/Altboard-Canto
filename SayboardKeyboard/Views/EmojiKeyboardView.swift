@@ -292,13 +292,15 @@ struct EmojiKeyboardView: View {
     AlphabeticTouchRow(
       letters: arrangement.rows[row],
       appearanceRevision: self.keyboardState.keyboardAppearanceRevision,
-      uppercase: self.searchShift, horizontalInset: inset.kbScaled,
+      uppercase: self.searchShift, currentUppercase: { self.searchShift },
+      horizontalInset: inset.kbScaled,
       topHitInset: top.kbScaled, bottomHitInset: bottom.kbScaled,
       typedContext: nil, completionWords: [], showTouchDebug: false,
       adaptiveTouchEnabled: false, swipeEnabled: false, swipeArrangement: arrangement,
       swipeRowIndex: row, chineseInputMode: .phonetic, onSwipe: { _ in }, onSwipePath: { _ in }
     ) { text in
       self.search += text
+      self.refreshSearchShift()
     }
     .frame(height: KeyboardChromeMetrics.keyHeight + top.kbScaled + bottom.kbScaled)
   }

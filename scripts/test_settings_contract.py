@@ -14,6 +14,30 @@ def read(path):
 
 
 class SettingsContractTests(unittest.TestCase):
+    def test_letter_rows_accept_overlapping_contacts_without_replacing_gestures(self):
+        surface = read("SayboardKeyboard/Views/ImmediateKeyTouchSurface.swift")
+        row = read("SayboardKeyboard/Views/AlphabeticTouchRow.swift")
+        alphabet = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        emoji = read("SayboardKeyboard/Views/EmojiKeyboardView.swift")
+        self.assertIn("var allowsRollover = false", surface)
+        self.assertIn("uiView.isMultipleTouchEnabled = self.allowsRollover", surface)
+        self.assertIn("private var contacts = KeyTouchRollover()", surface)
+        self.assertIn("touches.sorted", surface)
+        self.assertIn("self.contacts.end(releases)", surface)
+        self.assertIn("self.contacts.cancel(ids)", surface)
+        self.assertIn("self.contacts.reset()", surface)
+        self.assertIn("self.physicalIDs.removeAll", surface)
+        self.assertIn("generation == self.generation", surface)
+        self.assertIn("allowsRollover: true", row)
+        self.assertIn("self.onInsert(output)", row)
+        self.assertIn("currentUppercase: { self.shiftActive || self.capsLock }", alphabet)
+        self.assertIn("currentUppercase: { self.searchShift }", emoji)
+        self.assertIn("self.search += text\n      self.refreshSearchShift()", emoji)
+        self.assertIn("self.currentUppercase?() ?? self.uppercase", row)
+        self.assertIn("FeatureDiagnostics.record(.keyboardTyping, .queued)", surface)
+        self.assertIn("FeatureDiagnostics.record(.keyboardTyping, .slow,", surface)
+        self.assertIn("now - self.lastSlowAt >= 2", surface)
+
     def test_key_sounds_are_always_distinct_and_system_managed(self):
         feedback = read("Shared/KeyboardHaptics.swift")
         click = feedback.split("enum KeyboardClickSound:", 1)[1].split(

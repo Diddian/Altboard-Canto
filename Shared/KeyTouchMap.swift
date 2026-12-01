@@ -83,3 +83,82 @@ enum KeyTouchPrediction {
     return row.map { min(1, (counts[$0.lowercased()] ?? 0) / peak) }
   }
 }
+
+// One row owns one gesture at a time, but overlapping contacts are retained
+// until their real terminal event. Nothing is committed on touch-down alone.
+struct KeyTouchRollover {
+  enum Action: Equatable {
+    case began(CGPoint)
+    case moved(CGPoint, from: CGPoint)
+    case ended(CGPoint)
+    case cancelled
+  }
+
+  private struct Contact {
+    let id: UInt64
+    let origin: CGPoint
+    var moves = [CGPoint]()
+    var release: CGPoint?
+  }
+
+  static let capacity = 32
+  private var contacts = [Contact]()
+  var count: Int { contacts.count }
+
+  mutating func begin(_ id: UInt64, at point: CGPoint) -> [Action]? {
+    guard contacts.count < Self.capacity,
+          !contacts.contains(where: { $0.id == id }) else { return nil }
+    let isFirst = contacts.isEmpty
+    contacts.append(Contact(id: id, origin: point))
+    return isFirst ? [.began(point)] : []
+  }
+
+  mutating func move(_ id: UInt64, to point: CGPoint) -> [Action] {
+    guard let index = contacts.firstIndex(where: { $0.id == id }),
+          contacts[index].release == nil else { return [] }
+    if index == 0 { return [.moved(point, from: contacts[0].origin)] }
+    // Bound a waiting contact's transient path just like the swipe decoder.
+    if contacts[index].moves.count < 384 {
+      contacts[index].moves.append(point)
+    } else {
+      contacts[index].moves[383] = point
+    }
+    return []
+  }
+
+  mutating func end(_ releases: [(UInt64, CGPoint)]) -> [Action] {
+    for (id, point) in releases {
+      if let index = contacts.firstIndex(where: { $0.id == id }),
+         contacts[index].release == nil {
+        contacts[index].release = point
+      }
+    }
+    guard let point = contacts.first?.release else { return [] }
+    contacts.removeFirst()
+    return [.ended(point)] + promoteWaiting()
+  }
+
+  mutating func cancel(_ ids: Set<UInt64>) -> [Action] {
+    let cancelsCurrent = contacts.first.map { ids.contains($0.id) } ?? false
+    contacts.removeAll { ids.contains($0.id) }
+    return cancelsCurrent ? [.cancelled] + promoteWaiting() : []
+  }
+
+  mutating func reset() { contacts.removeAll(keepingCapacity: true) }
+
+  private mutating func promoteWaiting() -> [Action] {
+    var actions = [Action]()
+    while let next = contacts.first {
+      actions.append(.began(next.origin))
+      actions.append(contentsOf: next.moves.map { .moved($0, from: next.origin) })
+      if let release = next.release {
+        actions.append(.ended(release))
+        contacts.removeFirst()
+      } else {
+        contacts[0].moves.removeAll(keepingCapacity: false)
+        break
+      }
+    }
+    return actions
+  }
+}

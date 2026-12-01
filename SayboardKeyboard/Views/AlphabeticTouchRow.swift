@@ -5,6 +5,7 @@ struct AlphabeticTouchRow: View {
   let letters: [String]
   let appearanceRevision: Int
   let uppercase: Bool
+  var currentUppercase: (() -> Bool)? = nil
   let horizontalInset: CGFloat
   let topHitInset: CGFloat
   let bottomHitInset: CGFloat
@@ -30,6 +31,8 @@ struct AlphabeticTouchRow: View {
   @State private var swipeSession = LatinSwipeSession()
   @State private var isGliding = false
   @State private var trailUpdateCount = 0
+
+  private var insertionUppercase: Bool { self.currentUppercase?() ?? self.uppercase }
 
   private var bandHeight: CGFloat {
     KeyboardChromeMetrics.keyHeight + self.topHitInset + self.bottomHitInset
@@ -57,7 +60,7 @@ struct AlphabeticTouchRow: View {
           .accessibilityAddTraits(.isButton)
           .accessibilityAction {
             KeyboardHaptics.key()
-            self.onInsert(self.uppercase ? letter.uppercased() : letter.lowercased())
+            self.onInsert(self.insertionUppercase ? letter.uppercased() : letter.lowercased())
           }
         }
       }
@@ -84,6 +87,7 @@ struct AlphabeticTouchRow: View {
       .overlay {
         ImmediateKeyTouchSurface(
           resetToken: self.appearanceRevision,
+          allowsRollover: true,
           onBegan: { point in
             self.beginTouch(at: point, width: geometry.size.width, weights: weights)
           },
@@ -277,7 +281,7 @@ struct AlphabeticTouchRow: View {
     if self.showingAlternates, !options.isEmpty {
       output = options[min(self.alternateIndex, options.count - 1)]
     } else {
-      output = self.uppercase
+      output = self.insertionUppercase
         ? self.letters[index].uppercased() : self.letters[index].lowercased()
     }
     if self.showingAlternates {
@@ -302,7 +306,7 @@ struct AlphabeticTouchRow: View {
 
   private func options(for index: Int) -> [String] {
     LetterKeyAlternates.holdChoices(
-      for: self.letters[index], uppercase: self.uppercase,
+      for: self.letters[index], uppercase: self.insertionUppercase,
       secondary: LetterKeySecondary.symbol(row: self.swipeRowIndex, index: index)
     )
   }
