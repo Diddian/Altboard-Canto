@@ -132,12 +132,14 @@ struct KeyboardAutoFillBar: View {
 
   var body: some View {
     HStack(spacing: 4.kbScaled) {
-      NativeInputModeSwitchKey(
-        configure: self.keyboardState.configureInputModeListButton,
-        iconName: "globe"
-      )
-      .frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)
-      .accessibilityLabel("Switch keyboard for AutoFill")
+      if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
+        NativeInputModeSwitchKey(
+          configure: self.keyboardState.configureInputModeListButton,
+          iconName: "globe"
+        )
+        .frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)
+        .accessibilityLabel("Switch keyboard for AutoFill")
+      }
       Text("Use the Apple keyboard for AutoFill")
         .font(.system(size: 13.kbScaled))
         .lineLimit(1)

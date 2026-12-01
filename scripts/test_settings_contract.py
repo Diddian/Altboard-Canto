@@ -24,7 +24,8 @@ class SettingsContractTests(unittest.TestCase):
         auto_fill = chrome.split("struct KeyboardAutoFillBar:", 1)[1].split(
             "struct SavedDictationRecoveryButton:", 1
         )[0]
-        self.assertIn("NativeInputModeSwitchKey(", auto_fill)
+        self.assertIn("if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {", auto_fill)
+        self.assertEqual(auto_fill.count("NativeInputModeSwitchKey("), 1)
         self.assertNotIn("UIPasteboard", auto_fill)
 
     def test_diagnostics_input_fields_distinguish_email_and_login(self):
