@@ -14,10 +14,12 @@ struct ConversationView: View {
 
   private var liveLanguage: String? {
     let text = self.conversation.liveSource
-    guard text.count >= 12 else { return nil }
+    guard text.count >= 12 else {
+      return ConversationTurnPolicy.sourceLanguage(for: text, detected: nil)
+    }
     let recognizer = NLLanguageRecognizer()
     recognizer.processString(text)
-    return recognizer.dominantLanguage?.rawValue
+    return ConversationTurnPolicy.sourceLanguage(for: text, detected: recognizer.dominantLanguage?.rawValue)
   }
 
   var body: some View {
@@ -89,7 +91,9 @@ struct ConversationView: View {
     let showsOriginalLanguage = speakerOwnsLastTurn || recent?.targetCode == ""
     let target = side == .other ? self.visitorOutput : self.myOutput
     let code = side == .other ? self.visitorCode : self.myCode
-    let detected = live ? self.liveLanguage : recent?.detectedLanguageCode
+    let detected = live ? self.liveLanguage : recent.flatMap {
+      ConversationTurnPolicy.sourceLanguage(for: $0.sourceText, detected: $0.detectedLanguageCode)
+    }
     let isReceiver = recent != nil && !speakerOwnsLastTurn
     let displayText: String
     if live {

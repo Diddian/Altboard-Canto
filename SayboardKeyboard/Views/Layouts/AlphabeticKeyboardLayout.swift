@@ -216,6 +216,7 @@ struct AlphabeticKeyboardLayout: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .overlay(alignment: .top) {
       if !self.showsEmojiPage, self.showsCandidateGrid,
+         !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
          (!self.expandedCandidates.isEmpty || !self.expandedShapeCandidates.isEmpty
            || !self.expandedLatinSuggestions.isEmpty),
          self.page == .letters {
@@ -348,7 +349,7 @@ struct AlphabeticKeyboardLayout: View {
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
-        if !self.keyboardState.showLLMActions {
+        if !self.keyboardState.showLLMActions || self.keyboardState.hostInputTraits.supportsSystemAutoFill {
           NativeInputModeSwitchKey(
             configure: self.keyboardState.configureInputModeListButton,
             iconName: "globe"
@@ -356,7 +357,15 @@ struct AlphabeticKeyboardLayout: View {
           .frame(width: self.chrome.sideButtonWidth, height: KeyboardChromeMetrics.keyHeight)
         }
       }
-      if self.keyboardState.recoverableDictationPreview != nil
+      if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+        Text("Switch to the Apple keyboard for AutoFill")
+          .font(.system(size: 13.kbScaled))
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .minimumScaleFactor(0.8)
+          .frame(maxWidth: .infinity)
+          .onAppear { FeatureDiagnostics.record(.keyboardGlobe, .fallback) }
+      } else if self.keyboardState.recoverableDictationPreview != nil
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording
           && !self.keyboardState.isStartingRecording {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)

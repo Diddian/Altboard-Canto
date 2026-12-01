@@ -10,6 +10,8 @@ struct EmojiKeyboardView: View {
 
   @State private var search = ""
   @State private var searchActive = false
+  @State private var searchResults = [EmojiCatalogEntry]()
+  @State private var searchShift = false
   @State private var selectedGroup = "Recent"
   @State private var recent = EmojiCatalog.common
   @State private var pageIndex: Int? = 0
@@ -26,7 +28,7 @@ struct EmojiKeyboardView: View {
 
   private var pages: [(group: String, entries: [EmojiCatalogEntry])] {
     if !self.search.isEmpty {
-      let values = EmojiCatalog.search(self.search, group: nil, limit: 700)
+      let values = self.searchResults
       return stride(from: 0, to: values.count, by: 24).map { start in
         ("Search", Array(values[start..<min(start + 24, values.count)]))
       }
@@ -67,8 +69,13 @@ struct EmojiKeyboardView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .onAppear { self.recent = EmojiCatalog.recent() }
     .onDisappear { self.tonePickerCells.removeAll() }
-    .onChange(of: self.search) { _, _ in
+    .onChange(of: self.search) { previous, query in
       self.pageIndex = 0
+      self.searchResults = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        ? [] : EmojiCatalog.search(query, group: nil)
+      if previous.isEmpty && !query.isEmpty {
+        FeatureDiagnostics.record(.keyboardEmoji, .firstUpdate)
+      }
     }
     .onChange(of: self.pageIndex) { _, index in
       guard let index, self.pages.indices.contains(index) else { return }
@@ -104,11 +111,7 @@ struct EmojiKeyboardView: View {
                       else { self.tonePickerCells.remove(id) }
                     },
                     onChoose: { choice, tone in
-                      KeyboardHaptics.key()
-                      if let tone { EmojiCatalog.preferredTone = tone }
-                      self.onInsertEmoji(choice)
-                      FeatureDiagnostics.record(.keyboardEmoji, .selected)
-                      _ = EmojiCatalog.remember(choice)
+                      self.selectEmoji(choice, tone: tone)
                     }
                   )
                 }
@@ -130,6 +133,14 @@ struct EmojiKeyboardView: View {
     }
   }
 
+  private func selectEmoji(_ choice: String, tone: Int? = nil) {
+    KeyboardHaptics.key()
+    if let tone { EmojiCatalog.preferredTone = tone }
+    self.onInsertEmoji(choice)
+    FeatureDiagnostics.record(.keyboardEmoji, .selected)
+    _ = EmojiCatalog.remember(choice)
+  }
+
   private var searchToolbar: some View {
     HStack(spacing: 7.kbScaled) {
       if self.keyboardState.needsInputModeSwitchKey || self.keyboardState.showGlobeKey {
@@ -143,6 +154,9 @@ struct EmojiKeyboardView: View {
         Image(systemName: "magnifyingglass")
           .foregroundStyle(.secondary)
         Button {
+          if !self.searchActive {
+            FeatureDiagnostics.record(.keyboardEmoji, .queued)
+          }
           self.searchActive = true
         } label: {
           Text(verbatim: self.search.isEmpty ? "Search Emoji" : self.search)
@@ -166,9 +180,14 @@ struct EmojiKeyboardView: View {
         }
       }
       .padding(.horizontal, 12.kbScaled)
+      .frame(maxWidth: self.searchActive && !self.search.isEmpty ? 132.kbScaled : .infinity)
       .frame(height: KeyboardChromeMetrics.keyHeight)
       .background(Color(uiColor: KeyboardPalette.keyFill),
                   in: RoundedRectangle(cornerRadius: 12.kbScaled))
+
+      if self.searchActive && !self.search.isEmpty {
+        self.searchSuggestions
+      }
 
       Button {
         if self.search.isEmpty {
@@ -191,31 +210,84 @@ struct EmojiKeyboardView: View {
     .frame(height: KeyboardChromeMetrics.keyHeight)
   }
 
-  private var searchKeypad: some View {
-    let arrangement = SharedSettings().keyboardLetterArrangement
-    return VStack(spacing: KeyboardLayoutGeometry.alphabetRowSpacing.kbScaled) {
-      self.searchRow(arrangement.rows[0])
-      self.searchRow(arrangement.rows[1])
-        .padding(.horizontal, 18.kbScaled)
-      HStack(spacing: 6.kbScaled) {
-        self.searchRow(arrangement.rows[2])
-        KeyButton(content: .systemImage("delete.left"), fixedWidth: 48.kbScaled) {
-          if !self.search.isEmpty { self.search.removeLast() }
+  private var searchSuggestions: some View {
+    Group {
+      if self.searchResults.isEmpty {
+        Text("No Emoji found")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity)
+      } else {
+        let tone = EmojiCatalog.preferredTone
+        ScrollView(.horizontal) {
+          HStack(spacing: 0) {
+            ForEach(Array(self.searchResults.prefix(12)), id: \.emoji) { entry in
+              let emoji = EmojiCatalog.emoji(entry.emoji, withTone: tone)
+              Button {
+                self.selectEmoji(emoji)
+              } label: {
+                Text(verbatim: emoji)
+                  .font(.system(size: 23.kbScaled))
+                  .frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)
+                  .contentShape(Rectangle())
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel(Text(verbatim: entry.name))
+            }
+          }
         }
+        .scrollIndicators(.hidden)
       }
     }
-    .padding(.horizontal, KeyboardLayoutGeometry.alphabetEdgeInset.kbScaled)
   }
 
-  private func searchRow(_ letters: [String]) -> some View {
-    HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-      ForEach(letters, id: \.self) { letter in
-        KeyButton(content: .symbol(letter.lowercased(), fontSize: 17)) {
-          self.search += letter.lowercased()
-        }
+  private var searchKeypad: some View {
+    let arrangement = SharedSettings().keyboardLetterArrangement
+    let geometry = KeyboardLayoutGeometry.self
+    let halfGap = geometry.alphabetRowSpacing / 2
+    return VStack(spacing: 0) {
+      self.searchRow(arrangement, row: 0, inset: geometry.alphabetEdgeInset, top: 0, bottom: halfGap)
+      self.searchRow(arrangement, row: 1, inset: geometry.alphabetSecondInset, top: halfGap, bottom: halfGap)
+      HStack(alignment: .bottom, spacing: geometry.alphabetSpecialGap.kbScaled) {
+        KeyButton(
+          content: .systemImage(self.searchShift ? "shift.fill" : "shift"),
+          fixedWidth: 50.kbScaled, fillOnPress: self.searchShift
+        ) { self.searchShift.toggle() }
+        .accessibilityLabel("Shift")
+        self.searchRow(arrangement, row: 2, inset: 0, top: halfGap, bottom: 0)
+        RepeatDeleteButton(
+          proxy: self.proxy, fixedWidth: 50.kbScaled,
+          onDeleteIntercept: self.deleteSearchCharacter,
+          onTapDeleteIntercept: self.deleteSearchCharacter
+        )
+        .accessibilityLabel("Delete search text")
+        .accessibilityAction { _ = self.deleteSearchCharacter() }
       }
+      .padding(.horizontal, geometry.alphabetSpecialRowInset.kbScaled)
     }
-    .frame(height: KeyboardChromeMetrics.keyHeight)
+  }
+
+  private func searchRow(
+    _ arrangement: LetterKeyArrangement, row: Int, inset: CGFloat, top: CGFloat, bottom: CGFloat
+  ) -> some View {
+    AlphabeticTouchRow(
+      letters: arrangement.rows[row],
+      appearanceRevision: self.keyboardState.keyboardAppearanceRevision,
+      uppercase: self.searchShift, horizontalInset: inset.kbScaled,
+      topHitInset: top.kbScaled, bottomHitInset: bottom.kbScaled,
+      typedContext: nil, completionWords: [], showTouchDebug: false,
+      adaptiveTouchEnabled: false, swipeEnabled: false, swipeArrangement: arrangement,
+      swipeRowIndex: row, chineseInputMode: .phonetic, onSwipe: { _ in }, onSwipePath: { _ in }
+    ) { text in
+      self.search += text
+      self.searchShift = false
+    }
+    .frame(height: KeyboardChromeMetrics.keyHeight + top.kbScaled + bottom.kbScaled)
+  }
+
+  private func deleteSearchCharacter() -> Bool {
+    if !self.search.isEmpty { self.search.removeLast() }
+    return true
   }
 
   private var bottomRow: some View {
@@ -257,14 +329,12 @@ struct EmojiKeyboardView: View {
         .scrollIndicators(.hidden)
       }
 
-      KeyButton(content: .systemImage("delete.left"), fixedWidth: 46.kbScaled) {
-        if self.searchActive && !self.search.isEmpty {
-          self.search.removeLast()
-        } else if !self.searchActive {
+      if !self.searchActive {
+        KeyButton(content: .systemImage("delete.left"), fixedWidth: 46.kbScaled) {
           self.proxy.deleteBackward()
         }
+        .accessibilityLabel("Delete backward")
       }
-      .accessibilityLabel(self.searchActive ? "Delete search text" : "Delete backward")
       KeyButton(content: .systemImage("return.left"), fixedWidth: 48.kbScaled) {
         if self.searchActive {
           self.searchActive = false

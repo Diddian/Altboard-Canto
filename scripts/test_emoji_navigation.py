@@ -87,10 +87,28 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn('self.search += " "', space)
         self.assertNotIn("self.proxy", space)
         bottom = self.emoji.split("private var bottomRow:", 1)[1].split("private struct EmojiTouchCell", 1)[0]
-        self.assertIn("if self.searchActive && !self.search.isEmpty", bottom)
-        self.assertIn("} else if !self.searchActive {\n          self.proxy.deleteBackward()", bottom)
+        self.assertIn("if !self.searchActive {\n        KeyButton", bottom)
+        keypad = self.emoji.split("private var searchKeypad:", 1)[1].split(
+            "private var bottomRow:", 1
+        )[0]
+        self.assertIn("onDeleteIntercept: self.deleteSearchCharacter", keypad)
+        self.assertIn("onTapDeleteIntercept: self.deleteSearchCharacter", keypad)
+        self.assertIn("return true", function(self.emoji, "deleteSearchCharacter"))
         self.assertIn('Text("No Emoji found")', self.emoji)
         self.assertIn('self.searchActive ? "Show Emoji results" : "Return"', bottom)
+
+    def test_search_shares_typing_rows_and_shows_inline_results(self):
+        self.assertIn("AlphabeticTouchRow(", function(self.emoji, "searchRow"))
+        toolbar = self.emoji.split("private var searchToolbar:", 1)[1].split(
+            "private var searchSuggestions:", 1
+        )[0]
+        self.assertIn("self.searchSuggestions", toolbar)
+        self.assertIn("? 132.kbScaled : .infinity", toolbar)
+        suggestions = self.emoji.split("private var searchSuggestions:", 1)[1].split(
+            "private var searchKeypad:", 1
+        )[0]
+        self.assertIn("self.searchResults.prefix(12)", suggestions)
+        self.assertIn("self.selectEmoji(emoji)", suggestions)
 
     def test_touch_accessibility_and_diagnostics_use_existing_owners(self):
         cell = self.emoji.split("private struct EmojiTouchCell:", 1)[1]

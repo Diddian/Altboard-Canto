@@ -242,7 +242,9 @@ final class ConversationCoordinator: ObservableObject {
     let identifier = NLLanguageRecognizer()
     identifier.processString(source)
     self.turns[index].sourceText = source
-    self.turns[index].detectedLanguageCode = identifier.dominantLanguage?.rawValue
+    self.turns[index].detectedLanguageCode = ConversationTurnPolicy.sourceLanguage(
+      for: source, detected: identifier.dominantLanguage?.rawValue
+    )
     self.turns[index].status = .transcribed
     _ = self.persistDraft()
     let coordinator = service.llmCoordinator

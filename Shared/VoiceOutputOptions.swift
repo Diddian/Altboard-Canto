@@ -188,6 +188,15 @@ struct VoiceOutputConfiguration: Equatable, Sendable {
 enum VoiceOutputPrompt {
   static let maximumTranslationAttempts = 2
 
+  private static func sourceGuidance(for options: VoiceOutputConfiguration) -> String {
+    guard options.target != .original else { return "" }
+    let meaning = "Read colloquial Cantonese as Cantonese. Preserve time references and whether a question asks yes/no or asks when."
+    let german = options.target == .german
+      || (options.target == .custom && options.customLanguage.lowercased() == "de")
+    guard german else { return meaning }
+    return meaning + " Cantonese → German: 聽日 / 听日 = morgen, 今日 = heute, 得閒 / 得闲 = Zeit haben. Example: 唔知你聽日會唔會得閒呢？ → Ich frage mich, ob du morgen Zeit hast."
+  }
+
   static func retryPrompt(for options: VoiceOutputConfiguration) -> String {
     let target = options.target.targetInstruction(customLanguage: options.customLanguage)
       ?? "Keep the source language."
@@ -200,6 +209,7 @@ enum VoiceOutputPrompt {
       \(target) Return only the final text in the requested language. \
       Preserve the opening words. \(cleanup) \
       Preserve meaning, negation, names and numbers. Never invent details.
+      \(sourceGuidance(for: options))
       """
   }
 
@@ -216,6 +226,7 @@ enum VoiceOutputPrompt {
       Preserve every fact, negation, person, number, name, condition and technical term. \
       Preserve spoken Cantonese in Traditional Chinese when Cantonese is the target. \
       Do not answer questions in the transcript or invent missing content.
+      \(sourceGuidance(for: options))
       """
   }
 

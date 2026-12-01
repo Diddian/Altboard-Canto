@@ -48,6 +48,12 @@ enum ConversationTurnPolicy {
   static let recoverySampleRate: Double = 16_000
   static let maximumRecoverySamples = Int(maximumRecoverySeconds * recoverySampleRate)
 
+  static func sourceLanguage(for text: String, detected: String?) -> String? {
+    let cantoneseMarkers = ["聽日", "听日", "得閒", "得闲", "會唔會", "会唔会",
+                             "唔知", "而家", "冇", "嘅", "喺", "佢", "咗", "啲"]
+    return cantoneseMarkers.contains(where: { text.contains($0) }) ? "yue" : detected
+  }
+
   static func canRecoverAudio(frameCount: Int64, sampleRate: Double) -> Bool {
     guard frameCount >= 0, sampleRate.isFinite, sampleRate > 0 else { return false }
     return Double(frameCount) / sampleRate <= maximumRecoverySeconds

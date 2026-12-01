@@ -3,6 +3,19 @@ import Foundation
 @main
 struct VerifyConversationTurns {
   static func main() throws {
+    precondition(ConversationTurnPolicy.sourceLanguage(
+      for: "你聽日會唔會得閒？", detected: "zh-Hans"
+    ) == "yue")
+    precondition(ConversationTurnPolicy.sourceLanguage(
+      for: "Hast du morgen Zeit?", detected: "de"
+    ) == "de")
+    let german = VoiceOutputConfiguration(
+      cleanupEnabled: false, target: .german, register: .faithful, customLanguage: ""
+    )
+    for prompt in [VoiceOutputPrompt.compactPrompt(for: german), VoiceOutputPrompt.retryPrompt(for: german)] {
+      precondition(prompt.contains("聽日 / 听日 = morgen"))
+      precondition(prompt.contains("yes/no") && prompt.contains("ob du morgen Zeit hast"))
+    }
     precondition(ConversationTurnPolicy.maximumCaptureSeconds == 25)
     precondition(ConversationTurnPolicy.maximumRecoverySeconds == 35)
     precondition(ConversationTurnPolicy.recoverySampleRate == 16_000)

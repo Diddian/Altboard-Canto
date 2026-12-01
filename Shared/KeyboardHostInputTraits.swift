@@ -9,6 +9,17 @@ struct KeyboardHostInputTraits: Equatable {
   var enablesReturnKeyAutomatically = false
   var hasText = false
 
+  var supportsSystemAutoFill: Bool {
+    guard let contentType = self.contentType else { return false }
+    switch contentType {
+    case UITextContentType.oneTimeCode.rawValue, UITextContentType.username.rawValue,
+         UITextContentType.password.rawValue, UITextContentType.newPassword.rawValue:
+      return true
+    default:
+      return false
+    }
+  }
+
   var bottomShortcuts: [String] {
     switch self.keyboardType {
     case .emailAddress: return ["@", "."]

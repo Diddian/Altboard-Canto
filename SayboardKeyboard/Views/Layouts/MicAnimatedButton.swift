@@ -222,10 +222,6 @@ struct MicAnimatedButton: View {
   }
 
   private func handleButtonAction() {
-    if self.cancelsDictation {
-      self.cancelDictation()
-      return
-    }
     if self.pressPolicy.isActive {
       self.holdActivationTask?.cancel()
       self.holdActivationTask = nil
@@ -241,8 +237,8 @@ struct MicAnimatedButton: View {
   }
 
   private func handleMicPressChange(isDown: Bool) {
-    if self.cancelsDictation { return }
     if isDown {
+      guard !self.cancelsDictation else { return }
       KeyboardHaptics.key()
       self.suppressButtonAction = false
       let initial: MicrophonePressPolicy.InitialState
@@ -273,6 +269,7 @@ struct MicAnimatedButton: View {
       return
     }
 
+    guard self.pressPolicy.isActive else { return }
     self.holdActivationTask?.cancel()
     self.holdActivationTask = nil
     let action = self.pressPolicy.release(at: Date().timeIntervalSinceReferenceDate)
@@ -310,6 +307,7 @@ struct MicAnimatedButton: View {
     if hasToken || self.keyboardState.isRecording {
       self.proxy.stopDictation()
     } else {
+      FeatureDiagnostics.record(.voiceSession, .rejected)
       self.keyboardState.isStartingRecording = false
     }
   }

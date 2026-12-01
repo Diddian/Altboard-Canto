@@ -3,6 +3,13 @@ import UIKit
 
 @Suite("Host input field keyboard traits")
 struct KeyboardHostInputTraitsTests {
+  @Test func recognizesFieldsThatOfferSystemAutoFill() {
+    for type in [UITextContentType.oneTimeCode, .username, .password, .newPassword] {
+      #expect(KeyboardHostInputTraits(contentType: type.rawValue).supportsSystemAutoFill)
+    }
+    #expect(!KeyboardHostInputTraits(keyboardType: .numberPad).supportsSystemAutoFill)
+  }
+
   @Test func emailAndURLAddNativeShortcuts() {
     #expect(KeyboardHostInputTraits(keyboardType: .emailAddress).bottomShortcuts == ["@", "."])
     #expect(KeyboardHostInputTraits(keyboardType: .URL).bottomShortcuts == [".", "/", ".com"])
