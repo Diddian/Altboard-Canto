@@ -567,7 +567,7 @@ jobs:
             --expected-sha "$GITHUB_SHA" \
             --expected-build-number "$GITHUB_RUN_NUMBER" \
             --expected-primary-language mul \
-            --expect-emoji-catalog --expect-merged-shapes
+            --expect-emoji-catalog --expect-key-sounds --expect-merged-shapes
 
       - name: Name the development IPA
         id: package

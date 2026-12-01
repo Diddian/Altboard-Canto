@@ -9,7 +9,7 @@ struct KeyboardReturnKey: View {
   var body: some View {
     Button {
       guard self.enabled else { return }
-      KeyboardHaptics.key()
+      KeyboardHaptics.key(sound: .modifier)
       self.onPress()
     } label: {
       Group {

@@ -9,6 +9,21 @@ SPEC.loader.exec_module(MOD)
 
 
 class EmojiCatalogTests(unittest.TestCase):
+    def test_keyword_index_combines_locale_and_selector_variants(self):
+        english = """<ldml><annotations>
+          <annotation cp="😄">smile | grin</annotation>
+          <annotation cp="☺">friendly</annotation>
+        </annotations></ldml>""".encode()
+        cantonese = """<ldml><annotations>
+          <annotation cp="😄">哈哈 | 笑臉</annotation>
+          <annotation cp="☺️" type="tts">微笑</annotation>
+          <annotation cp="😀">↑↑↑</annotation>
+        </annotations></ldml>""".encode()
+        results = MOD.keyword_index([english, cantonese])
+        self.assertEqual(results["😄"], {"smile", "grin", "哈哈", "笑臉"})
+        self.assertEqual(results["☺"], {"friendly", "微笑"})
+        self.assertNotIn("😀", results)
+
     def test_bundled_unicode_17_data_and_license(self):
         source = (ROOT / "scripts" / "data" / "emoji-test-17.0.txt").read_text(
             encoding="utf-8"

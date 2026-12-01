@@ -20,6 +20,7 @@ struct KeyButton: View {
   var calloutAlignment = KeyCalloutAlignment.center
   var firesHaptic = true
   var systemIconSize: CGFloat = 18
+  var sound: KeyboardClickSound = .typing
   let action: () -> Void
 
   var body: some View {
@@ -40,7 +41,7 @@ struct KeyButton: View {
       self.releaseHighlightTask?.cancel()
       if isDown {
         self.recentlyPressed = false
-        if self.firesHaptic { KeyboardHaptics.key() }
+        if self.firesHaptic { KeyboardHaptics.key(sound: self.sound) }
       } else {
         self.recentlyPressed = self.pressEffect
         self.releaseHighlightTask = Task { @MainActor in

@@ -236,6 +236,9 @@ struct DiagnosticsView: View {
         NavigationLink("Keyboard Selection Probe") {
           KeyboardSelectionProbeView()
         }
+        NavigationLink("Input Field Tester") {
+          KeyboardInputFieldTesterView()
+        }
         NavigationLink("Handoff Monitor") {
           KeyboardHandoffMonitorView()
         }

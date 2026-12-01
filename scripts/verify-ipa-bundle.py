@@ -22,6 +22,10 @@ APP = "Payload/Sayboard.app/"
 KEYBOARD = APP + "PlugIns/SayboardKeyboard.appex/"
 EMOJI = KEYBOARD + "emoji_catalog.tsv"
 UNICODE_LICENSE = KEYBOARD + "UnicodeLicense.txt"
+KEY_SOUNDS = tuple(
+    bundle + f"altboard-key-{kind}.wav"
+    for bundle in (APP, KEYBOARD) for kind in ("typing", "modifier", "delete")
+)
 SHAPES = KEYBOARD + "chinese-shapes.sqlite3"
 MERGED_NOTICES = (
     KEYBOARD + "RimeStrokeLicense.txt",
@@ -44,6 +48,7 @@ def inspect_ipa(
     expected_primary_language: str | None = None,
     expect_native_emoji: bool = False,
     expect_emoji_catalog: bool = False,
+    expect_key_sounds: bool = False,
     min_entries: int = 10_000,
     min_emoji: int = 3_000,
     expect_merged_shapes: bool = False,
@@ -76,6 +81,10 @@ def inspect_ipa(
                     raise BundleValidationError("Emoji resources missing: " + ", ".join(sorted(absent_emoji)))
                 if ipa.getinfo(UNICODE_LICENSE).file_size == 0:
                     raise BundleValidationError("Unicode Emoji license is empty")
+            if expect_key_sounds:
+                for sound in KEY_SOUNDS:
+                    if sound not in names or ipa.getinfo(sound).file_size <= 44:
+                        raise BundleValidationError("Keyboard sound missing or empty: " + sound)
             app = plistlib.loads(ipa.read(APP + "Info.plist"))
             extension = plistlib.loads(ipa.read(KEYBOARD + "Info.plist"))
             sha = app.get("AltboardBuildSHA")
@@ -175,14 +184,16 @@ def inspect_ipa(
             if EMOJI in names:
                 rows = ipa.read(EMOJI).decode("utf-8").splitlines()
                 if not rows or rows[0] not in (
-                    "group\tname\temoji", "group\tname\temoji\tversion"
+                    "group\tname\temoji", "group\tname\temoji\tversion",
+                    "group\tname\temoji\tkeywords"
                 ):
                     raise BundleValidationError("Malformed legacy Emoji catalogue")
                 width = len(rows[0].split("\t"))
                 symbols = set()
                 for line in rows[1:]:
                     cols = line.split("\t")
-                    if len(cols) != width or not all(cols) or cols[2] in symbols:
+                    required = cols[:3] if rows[0].endswith("\tkeywords") else cols
+                    if len(cols) != width or not all(required) or cols[2] in symbols:
                         raise BundleValidationError("Invalid or duplicate Emoji row")
                     symbols.add(cols[2])
                 emoji_count = len(symbols)
@@ -217,6 +228,7 @@ def main() -> None:
     parser.add_argument("--expected-primary-language", help="Keyboard registration language")
     parser.add_argument("--expect-native-emoji", action="store_true")
     parser.add_argument("--expect-emoji-catalog", action="store_true")
+    parser.add_argument("--expect-key-sounds", action="store_true")
     parser.add_argument("--expect-merged-shapes", action="store_true")
     args = parser.parse_args()
     try:
@@ -226,6 +238,7 @@ def main() -> None:
             expected_primary_language=args.expected_primary_language,
             expect_native_emoji=args.expect_native_emoji,
             expect_emoji_catalog=args.expect_emoji_catalog,
+            expect_key_sounds=args.expect_key_sounds,
             expect_merged_shapes=args.expect_merged_shapes
         )
     except BundleValidationError as error:

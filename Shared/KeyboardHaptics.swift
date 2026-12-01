@@ -1,3 +1,4 @@
+import AudioToolbox
 import CoreHaptics
 import SwiftUI
 import UIKit
@@ -152,6 +153,34 @@ private enum KeyboardCoreHaptic {
 }
 
 @MainActor
+enum KeyboardClickSound: String {
+  case typing, modifier, delete
+
+  private static var loaded = [Self: SystemSoundID]()
+  private static var unavailable = Set<Self>()
+
+  func play(distinct: Bool) -> Bool {
+    guard distinct, !Self.unavailable.contains(self) else { return false }
+    if let id = Self.loaded[self] {
+      AudioServicesPlaySystemSound(id)
+      return true
+    }
+
+    var id: SystemSoundID = 0
+    guard let url = Bundle.main.url(forResource: "altboard-key-" + self.rawValue, withExtension: "wav"),
+          AudioServicesCreateSystemSoundID(url as CFURL, &id) == 0 else {
+      Self.unavailable.insert(self)
+      FeatureDiagnostics.record(.keyboardSound, .fallback)
+      return false
+    }
+    Self.loaded[self] = id
+    FeatureDiagnostics.record(.keyboardSound, .ready)
+    AudioServicesPlaySystemSound(id)
+    return true
+  }
+}
+
+@MainActor
 enum KeyboardHaptics {
   enum Technique: String, CaseIterable {
     case automatic, core, sensory, selection, soft, light, medium, heavy
@@ -184,10 +213,13 @@ enum KeyboardHaptics {
     strength override: Double? = nil,
     enabled overrideEnabled: Bool? = nil,
     technique: Technique = .automatic,
-    playsSound: Bool = true
+    playsSound: Bool = true,
+    sound: KeyboardClickSound = .typing
   ) {
-    if playsSound { UIDevice.current.playInputClick() }
     let settings = SharedSettings()
+    if playsSound && !sound.play(distinct: settings.defaults.bool(forKey: SharedKey.keyboardDistinctClickSounds)) {
+      UIDevice.current.playInputClick()
+    }
     let enabled = overrideEnabled ?? settings.keyboardHapticsEnabled
     let strength = min(1.0, max(0.15, override ?? settings.keyboardHapticStrength))
     let forceSample = firstRequestPending

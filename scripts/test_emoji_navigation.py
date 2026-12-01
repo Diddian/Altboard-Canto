@@ -80,8 +80,8 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn("for: .allTouchEvents", controller)
 
     def test_search_space_and_delete_stay_out_of_host_text(self):
-        self.assertIn('KeyButton(content: .text("Space"))', self.emoji)
-        space = self.emoji.split('KeyButton(content: .text("Space"))', 1)[1].split(
+        self.assertIn('KeyButton(content: .text("Space"), sound: .modifier)', self.emoji)
+        space = self.emoji.split('KeyButton(content: .text("Space"), sound: .modifier)', 1)[1].split(
             "} else {", 1
         )[0]
         self.assertIn('self.search += " "', space)
@@ -103,7 +103,10 @@ class EmojiNavigationTests(unittest.TestCase):
             "private var searchSuggestions:", 1
         )[0]
         self.assertIn("self.searchSuggestions", toolbar)
-        self.assertIn("? 132.kbScaled : .infinity", toolbar)
+        self.assertIn("? 116.kbScaled : .infinity", toolbar)
+        self.assertIn("self.refreshSearchShift()", toolbar)
+        self.assertIn("SentenceCapitalization.shouldUseUppercase(after: self.search)", self.emoji)
+        self.assertIn("JyutpingDictionary.shared.candidates(for: query, limit: 6)", self.emoji)
         suggestions = self.emoji.split("private var searchSuggestions:", 1)[1].split(
             "private var searchKeypad:", 1
         )[0]

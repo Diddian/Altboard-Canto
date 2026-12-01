@@ -11,6 +11,29 @@ def read(path):
 
 
 class SettingsContractTests(unittest.TestCase):
+    def test_autofill_owns_tagged_field_toolbars_and_preserves_a_native_switch(self):
+        for layout, old_branch in (
+            ("Alphabetic", "self.keyboardState.recoverableDictationPreview"),
+            ("Extended", "self.keyboardState.recoverableDictationPreview"),
+            ("Standard", "self.keyboardState.showLLMActions"),
+        ):
+            source = read(f"SayboardKeyboard/Views/Layouts/{layout}KeyboardLayout.swift")
+            branch = source.split("KeyboardAutoFillBar(keyboardState: self.keyboardState)", 1)[1]
+            self.assertIn(old_branch, branch)
+        chrome = read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
+        auto_fill = chrome.split("struct KeyboardAutoFillBar:", 1)[1].split(
+            "struct SavedDictationRecoveryButton:", 1
+        )[0]
+        self.assertIn("NativeInputModeSwitchKey(", auto_fill)
+        self.assertNotIn("UIPasteboard", auto_fill)
+
+    def test_diagnostics_input_fields_distinguish_email_and_login(self):
+        probe = read("Sayboard/Views/KeyboardSelectionProbeView.swift")
+        self.assertIn("case .email: .emailAddress", probe)
+        self.assertIn("case .loginEmail: .username", probe)
+        self.assertIn("field.isSecureTextEntry = testCase.usesSecureEntry", probe)
+        self.assertIn("case .oneTimeCode: .oneTimeCode", probe)
+
     def test_language_priority_uses_native_form_row_geometry(self):
         source = read("Sayboard/Views/SpeechLanguagesSettingsView.swift")
         selection = source.split("private var languageSelectionRows", 1)[1].split(

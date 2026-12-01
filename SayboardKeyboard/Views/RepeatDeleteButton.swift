@@ -30,7 +30,7 @@ struct RepeatDeleteButton: View {
           .onChanged { _ in
             guard !self.pressed else { return }
             self.pressed = true
-            KeyboardHaptics.key()
+            KeyboardHaptics.key(sound: .delete)
             self.didRepeat = false
             self.deletionTask = Task { @MainActor in
               try? await Task.sleep(for: .milliseconds(self.fastCompositionRepeat ? 310 : 420))

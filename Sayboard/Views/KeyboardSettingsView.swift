@@ -18,6 +18,8 @@ struct KeyboardSettingsView: View {
   private var spellCheckingEnabled = false
   @AppStorage(SharedKey.keyboardHapticsEnabled, store: AppGroup.sharedDefaults ?? .standard)
   private var hapticsEnabled = true
+  @AppStorage(SharedKey.keyboardDistinctClickSounds, store: AppGroup.sharedDefaults ?? .standard)
+  private var distinctClickSounds = false
   @AppStorage(SharedKey.keyboardHapticStrength, store: AppGroup.sharedDefaults ?? .standard)
   private var hapticStrength = SharedSettings.defaultKeyboardHapticStrength
   @AppStorage(SharedKey.keyboardShowGlobeKey, store: AppGroup.sharedDefaults ?? .standard)
@@ -90,6 +92,7 @@ struct KeyboardSettingsView: View {
         Toggle("Double-Space Period", isOn: self.$periodShortcut)
       }
       Toggle("Haptic Feedback", isOn: self.$hapticsEnabled)
+      Toggle("Distinct Key Sounds", isOn: self.$distinctClickSounds)
       DisclosureGroup {
         Slider(value: self.$hapticStrength, in: 0.15...1.0, step: 0.05) {
           Text("Haptic Strength")
@@ -287,7 +290,7 @@ private struct KeyboardTestPreview: View {
   private var shiftPreview: some View {
     Button {
       self.previewUppercase.toggle()
-      KeyboardHaptics.key()
+      KeyboardHaptics.key(sound: .modifier)
     } label: {
       Image(systemName: self.previewUppercase ? "shift.fill" : "shift")
         .font(.system(size: 18))
@@ -362,7 +365,14 @@ private struct KeyboardTestPreview: View {
   private func key(
     _ image: String, width: CGFloat, height: CGFloat = 45, capsule: Bool = false
   ) -> some View {
-    Button { KeyboardHaptics.key() } label: {
+    Button {
+      let sound: KeyboardClickSound = switch image {
+      case "delete.left", "trash": .delete
+      case "return.left": .modifier
+      default: .typing
+      }
+      KeyboardHaptics.key(sound: sound)
+    } label: {
       Image(systemName: image)
         .font(.system(size: 18))
         .foregroundStyle(.primary)
@@ -376,7 +386,7 @@ private struct KeyboardTestPreview: View {
   }
 
   private func labelKey(_ title: String, width: CGFloat? = nil, height: CGFloat = 45) -> some View {
-    Button { KeyboardHaptics.key() } label: {
+    Button { KeyboardHaptics.key(sound: title.isEmpty ? .modifier : .typing) } label: {
       Text(verbatim: title)
         .font(.system(size: 16))
         .foregroundStyle(.primary)

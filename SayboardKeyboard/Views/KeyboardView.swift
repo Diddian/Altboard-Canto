@@ -141,6 +141,7 @@ struct KeyboardView: View {
   var body: some View {
     Group {
       if !self.keyboardState.requiresBasicTypingFallback,
+         !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
          let error = self.keyboardState.llmError {
         LLMErrorPrompt(
           error: error, keyboardState: self.keyboardState,

@@ -73,7 +73,7 @@ struct SpaceBarKey: View {
   private func beginPress(at time: Date) {
     self.pressStartTime = time
     self.isPressed = true
-    KeyboardHaptics.key()
+    KeyboardHaptics.key(sound: .modifier)
     self.activationTask?.cancel()
     self.activationTask = Task { @MainActor in
       try? await Task.sleep(for: .milliseconds(220))

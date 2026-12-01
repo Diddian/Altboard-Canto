@@ -68,7 +68,9 @@ struct ExtendedKeyboardLayout: View {
 extension ExtendedKeyboardLayout {
   private var chromeRow: some View {
     HStack(alignment: .center, spacing: KeyboardChromeMetrics.buttonSpacing) {
-      if self.keyboardState.recoverableDictationPreview != nil
+      if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+        KeyboardAutoFillBar(keyboardState: self.keyboardState)
+      } else if self.keyboardState.recoverableDictationPreview != nil
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording
           && !self.keyboardState.isStartingRecording {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)

@@ -149,6 +149,7 @@ enum SharedKey {
   static let keyboardChineseInputMode = "canto.keyboard.chineseInputMode.v1"
   static let microphoneKeyboardLayout = "microphoneKeyboardLayout"
   static let keyboardHapticsEnabled = "keyboardHapticsEnabled"
+  static let keyboardDistinctClickSounds = "keyboardDistinctClickSounds"
   static let keyboardShowSettingsKey = "keyboardShowSettingsKey"
   static let keyboardShowGlobeKey = "canto.keyboard.showExtraGlobe.v1"
   static let keyboardShowOutputLanguageButton = "canto.keyboard.showOutputLanguageButton.v1"

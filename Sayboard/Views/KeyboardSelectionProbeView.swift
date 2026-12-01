@@ -50,6 +50,66 @@ struct KeyboardSelectionProbeView: View {
   }
 }
 
+struct KeyboardInputFieldTesterView: View {
+  @State private var testCase = InputFieldTestCase.plain
+  @State private var status = "Not activated"
+
+  var body: some View {
+    Form {
+      Section {
+        Picker("Field type", selection: self.$testCase) {
+          ForEach(InputFieldTestCase.allCases, id: \.self) { testCase in
+            Text(testCase.rawValue).tag(testCase)
+          }
+        }
+        KeyboardSelectionProbeField(
+          remembersSelection: false, status: self.$status, testCase: self.testCase
+        )
+        .id(self.testCase)
+        .frame(height: 44)
+        LabeledContent("Content type", value: self.testCase.contentType?.rawValue ?? "None")
+        Text(self.status)
+          .font(.system(.caption2, design: .monospaced))
+      } footer: {
+        Text("Use test text only. iOS controls whether a test field can show codes or credentials. The input language alone may be shared by multiple keyboards.")
+      }
+    }
+    .onChange(of: self.testCase) { _, _ in self.status = "Not activated" }
+    .navigationTitle("Input Field Tester")
+    .navigationBarTitleDisplayMode(.inline)
+  }
+}
+
+private enum InputFieldTestCase: String, CaseIterable {
+  case plain = "Plain text"
+  case email = "Email address"
+  case loginEmail = "Login email"
+  case password = "Password"
+  case newPassword = "New password"
+  case oneTimeCode = "One-time code"
+
+  var contentType: UITextContentType? {
+    switch self {
+    case .plain: nil
+    case .email: .emailAddress
+    case .loginEmail: .username
+    case .password: .password
+    case .newPassword: .newPassword
+    case .oneTimeCode: .oneTimeCode
+    }
+  }
+
+  var keyboardType: UIKeyboardType {
+    switch self {
+    case .email, .loginEmail: .emailAddress
+    case .oneTimeCode: .numberPad
+    default: .default
+    }
+  }
+
+  var usesSecureEntry: Bool { self == .password || self == .newPassword }
+}
+
 private enum KeyboardProbeContext {
   static let identifier = "app.sayboard.keyboardSelectionProbe.remembered.v1"
 }
@@ -61,6 +121,7 @@ private final class RememberedKeyboardProbeField: UITextField {
 private struct KeyboardSelectionProbeField: UIViewRepresentable {
   let remembersSelection: Bool
   @Binding var status: String
+  var testCase: InputFieldTestCase? = nil
 
   func makeCoordinator() -> Coordinator {
     Coordinator(remembersSelection: self.remembersSelection, status: self.$status)
@@ -72,6 +133,12 @@ private struct KeyboardSelectionProbeField: UIViewRepresentable {
     field.borderStyle = .roundedRect
     field.placeholder = self.remembersSelection ? "Remembered mode" : "Normal field"
     field.keyboardType = .default
+    if let testCase = self.testCase {
+      field.placeholder = testCase.rawValue
+      field.textContentType = testCase.contentType
+      field.keyboardType = testCase.keyboardType
+      field.isSecureTextEntry = testCase.usesSecureEntry
+    }
     field.delegate = context.coordinator
     context.coordinator.attach(to: field)
     return field

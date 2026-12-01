@@ -88,6 +88,20 @@ def fixture(directory, *, legacy=False, extension_sha=SHA, missing=None,
 
 
 class IPABundleTests(unittest.TestCase):
+    def test_keyword_catalog_can_include_unannotated_glyphs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipa = fixture(tmp, unicode_license=True)
+            with zipfile.ZipFile(ipa, "a") as out:
+                out.writestr(MOD.EMOJI, "group\tname\temoji\tkeywords\nSmileys\tgrin\t😀\tsmile | 哈哈\nSmileys\tnew\t🙂\t\n")
+            result = MOD.inspect_ipa(ipa, expect_emoji_catalog=True, min_entries=1, min_emoji=2)
+            self.assertEqual(result["emoji_entries"], 2)
+
+    def test_key_sounds_required_in_host_and_extension_for_new_builds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipa = fixture(tmp)
+            with self.assertRaisesRegex(MOD.BundleValidationError, "Keyboard sound missing"):
+                MOD.inspect_ipa(ipa, expect_key_sounds=True, min_entries=1)
+
     def test_custom_emoji_requires_catalog_and_license(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = fixture(tmp)

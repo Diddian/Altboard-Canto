@@ -59,6 +59,8 @@ targets:
     sources:
       - path: Sayboard
       - path: Shared
+      - path: KeyboardSoundResources
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.sayboard
@@ -106,6 +108,8 @@ targets:
     sources:
       - path: SayboardKeyboard
       - path: Shared
+      - path: KeyboardSoundResources
+        buildPhase: resources
       - path: JyutpingResources
         buildPhase: resources
         excludes:

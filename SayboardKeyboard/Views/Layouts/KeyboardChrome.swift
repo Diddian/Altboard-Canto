@@ -127,6 +127,29 @@ private struct AnimatedDictationNoticeLine: View {
   }
 }
 
+struct KeyboardAutoFillBar: View {
+  @ObservedObject var keyboardState: KeyboardState
+
+  var body: some View {
+    HStack(spacing: 4.kbScaled) {
+      NativeInputModeSwitchKey(
+        configure: self.keyboardState.configureInputModeListButton,
+        iconName: "globe"
+      )
+      .frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)
+      .accessibilityLabel("Switch keyboard for AutoFill")
+      Text("Use the Apple keyboard for AutoFill")
+        .font(.system(size: 13.kbScaled))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .frame(height: KeyboardChromeMetrics.keyHeight)
+    .onAppear { FeatureDiagnostics.record(.keyboardGlobe, .fallback) }
+  }
+}
+
 struct SavedDictationRecoveryButton: View {
   @ObservedObject var keyboardState: KeyboardState
 
@@ -301,7 +324,7 @@ struct KeyboardBottomRow: View {
         }
         .accessibilityLabel("Emoji")
         .accessibilityHint("Open the Emoji keyboard")
-      } else if self.keyboardState.showsGlobeButton {
+      } else if self.keyboardState.showsGlobeButton && !traits.supportsSystemAutoFill {
         NativeInputModeSwitchKey(
           configure: self.keyboardState.configureInputModeListButton,
           iconName: "globe"

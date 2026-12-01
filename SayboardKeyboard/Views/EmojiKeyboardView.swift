@@ -71,8 +71,8 @@ struct EmojiKeyboardView: View {
     .onDisappear { self.tonePickerCells.removeAll() }
     .onChange(of: self.search) { previous, query in
       self.pageIndex = 0
-      self.searchResults = query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        ? [] : EmojiCatalog.search(query, group: nil)
+      self.refreshSearchShift()
+      self.searchResults = self.results(for: query)
       if previous.isEmpty && !query.isEmpty {
         FeatureDiagnostics.record(.keyboardEmoji, .firstUpdate)
       }
@@ -81,6 +81,24 @@ struct EmojiKeyboardView: View {
       guard let index, self.pages.indices.contains(index) else { return }
       self.selectedGroup = self.pages[index].group
     }
+  }
+
+  private func refreshSearchShift() {
+    self.searchShift = SharedSettings().keyboardAutoCapitalizationEnabled
+      && SentenceCapitalization.shouldUseUppercase(after: self.search)
+  }
+
+  private func results(for text: String) -> [EmojiCatalogEntry] {
+    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return [] }
+    let direct = EmojiCatalog.search(query, group: nil)
+    guard direct.isEmpty, (3...24).contains(query.count),
+          query.allSatisfy({ $0.isASCII && $0.isLetter }),
+          SharedSettings().preferredTypingLanguages.contains("yue") else { return direct }
+    var seen = Set<String>()
+    return JyutpingDictionary.shared.candidates(for: query, limit: 6).flatMap {
+      EmojiCatalog.search($0.text, group: nil)
+    }.filter { seen.insert($0.emoji).inserted }
   }
 
   private var emojiPager: some View {
@@ -142,7 +160,7 @@ struct EmojiKeyboardView: View {
   }
 
   private var searchToolbar: some View {
-    HStack(spacing: 7.kbScaled) {
+    HStack(spacing: 4.kbScaled) {
       if self.keyboardState.needsInputModeSwitchKey || self.keyboardState.showGlobeKey {
         NativeInputModeSwitchKey(
           configure: self.keyboardState.configureInputModeListButton,
@@ -150,11 +168,12 @@ struct EmojiKeyboardView: View {
         )
         .frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)
       }
-      HStack(spacing: 6.kbScaled) {
+      HStack(spacing: 4.kbScaled) {
         Image(systemName: "magnifyingglass")
           .foregroundStyle(.secondary)
         Button {
           if !self.searchActive {
+            self.refreshSearchShift()
             FeatureDiagnostics.record(.keyboardEmoji, .queued)
           }
           self.searchActive = true
@@ -179,8 +198,8 @@ struct EmojiKeyboardView: View {
           .accessibilityLabel("Clear search text")
         }
       }
-      .padding(.horizontal, 12.kbScaled)
-      .frame(maxWidth: self.searchActive && !self.search.isEmpty ? 132.kbScaled : .infinity)
+      .padding(.horizontal, 8.kbScaled)
+      .frame(maxWidth: self.searchActive && !self.search.isEmpty ? 116.kbScaled : .infinity)
       .frame(height: KeyboardChromeMetrics.keyHeight)
       .background(Color(uiColor: KeyboardPalette.keyFill),
                   in: RoundedRectangle(cornerRadius: 12.kbScaled))
@@ -251,7 +270,7 @@ struct EmojiKeyboardView: View {
       HStack(alignment: .bottom, spacing: geometry.alphabetSpecialGap.kbScaled) {
         KeyButton(
           content: .systemImage(self.searchShift ? "shift.fill" : "shift"),
-          fixedWidth: 50.kbScaled, fillOnPress: self.searchShift
+          fixedWidth: 50.kbScaled, fillOnPress: self.searchShift, sound: .modifier
         ) { self.searchShift.toggle() }
         .accessibilityLabel("Shift")
         self.searchRow(arrangement, row: 2, inset: 0, top: halfGap, bottom: 0)
@@ -280,7 +299,6 @@ struct EmojiKeyboardView: View {
       swipeRowIndex: row, chineseInputMode: .phonetic, onSwipe: { _ in }, onSwipePath: { _ in }
     ) { text in
       self.search += text
-      self.searchShift = false
     }
     .frame(height: KeyboardChromeMetrics.keyHeight + top.kbScaled + bottom.kbScaled)
   }
@@ -299,7 +317,7 @@ struct EmojiKeyboardView: View {
         self.onNumbers()
       }
       if self.searchActive {
-        KeyButton(content: .text("Space")) {
+        KeyButton(content: .text("Space"), sound: .modifier) {
           self.search += " "
         }
         .accessibilityLabel("Space in Emoji search")
@@ -330,12 +348,12 @@ struct EmojiKeyboardView: View {
       }
 
       if !self.searchActive {
-        KeyButton(content: .systemImage("delete.left"), fixedWidth: 46.kbScaled) {
+        KeyButton(content: .systemImage("delete.left"), fixedWidth: 46.kbScaled, sound: .delete) {
           self.proxy.deleteBackward()
         }
         .accessibilityLabel("Delete backward")
       }
-      KeyButton(content: .systemImage("return.left"), fixedWidth: 48.kbScaled) {
+      KeyButton(content: .systemImage("return.left"), fixedWidth: 48.kbScaled, sound: .modifier) {
         if self.searchActive {
           self.searchActive = false
         } else {

@@ -71,7 +71,9 @@ struct StandardKeyboardLayout: View {
         : max(75.kbScaled, geometry.size.width - reserved)
 
       ZStack(alignment: .center) {
-        if self.keyboardState.showLLMActions {
+        if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+          KeyboardAutoFillBar(keyboardState: self.keyboardState)
+        } else if self.keyboardState.showLLMActions {
           KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
         } else {
         self.sideButtons

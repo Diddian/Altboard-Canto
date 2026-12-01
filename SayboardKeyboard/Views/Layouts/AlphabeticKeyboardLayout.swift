@@ -348,8 +348,9 @@ struct AlphabeticKeyboardLayout: View {
 
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-      if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
-        if !self.keyboardState.showLLMActions || self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+      if !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
+         self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
+        if !self.keyboardState.showLLMActions {
           NativeInputModeSwitchKey(
             configure: self.keyboardState.configureInputModeListButton,
             iconName: "globe"
@@ -358,13 +359,7 @@ struct AlphabeticKeyboardLayout: View {
         }
       }
       if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
-        Text("Switch to the Apple keyboard for AutoFill")
-          .font(.system(size: 13.kbScaled))
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.8)
-          .frame(maxWidth: .infinity)
-          .onAppear { FeatureDiagnostics.record(.keyboardGlobe, .fallback) }
+        KeyboardAutoFillBar(keyboardState: self.keyboardState)
       } else if self.keyboardState.recoverableDictationPreview != nil
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording
           && !self.keyboardState.isStartingRecording {
@@ -980,7 +975,7 @@ struct AlphabeticKeyboardLayout: View {
           content: .systemImage(self.capsLock ? "capslock.fill"
             : self.shiftActive ? "shift.fill" : "shift"),
           fixedWidth: 50.kbScaled,
-          fillOnPress: self.shiftActive || self.capsLock
+          fillOnPress: self.shiftActive || self.capsLock, sound: .modifier
         ) { self.tapShift() }
         .accessibilityLabel(self.capsLock ? "Caps Lock" : "Shift")
 
