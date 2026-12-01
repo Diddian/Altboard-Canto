@@ -1817,18 +1817,26 @@ private final class SwipeTrailDrawingView: UIView {
     guard self.points.count > 1, let context = UIGraphicsGetCurrentContext() else { return }
     context.setLineCap(.round)
     context.setLineJoin(.round)
-    let last = Double(self.points.count - 1)
-    for i in 1..<self.points.count {
-      let progress = Double(i) / last
-      let a = self.points[i - 1]
-      let b = self.points[i]
-      context.setLineWidth(CGFloat(8 * (1 - progress) + 1.6))
-      context.setStrokeColor(UIColor.label.withAlphaComponent(CGFloat(0.26 * (1 - 0.25 * progress))).cgColor)
-      context.beginPath()
-      context.move(to: CGPoint(x: a.x, y: a.y))
-      context.addLine(to: CGPoint(x: b.x, y: b.y))
-      context.strokePath()
+    context.setLineWidth(5.5.kbScaled)
+    context.setStrokeColor(UIColor.label.withAlphaComponent(0.26).cgColor)
+    let first = self.points[0]
+    let last = self.points[self.points.count - 1]
+    context.beginPath()
+    context.move(to: CGPoint(x: first.x, y: first.y))
+    // Smooth the joined centerline and stroke it once, so alpha does not
+    // accumulate at individual sample boundaries.
+    if self.points.count > 2 {
+      for i in 1..<(self.points.count - 1) {
+        let a = self.points[i]
+        let b = self.points[i + 1]
+        context.addQuadCurve(
+          to: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2),
+          control: CGPoint(x: a.x, y: a.y)
+        )
+      }
     }
+    context.addLine(to: CGPoint(x: last.x, y: last.y))
+    context.strokePath()
   }
 }
 

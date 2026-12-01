@@ -185,6 +185,13 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         touch = (ROOT / "SayboardKeyboard/Views/AlphabeticTouchRow.swift").read_text()
         finish = touch.split("private func finishTouch(", 1)[1]
         self.assertIn("self.onSwipePath([])", finish)
+        self.assertIn("forceEndpoint: true", finish)
+        self.assertIn("self.swipeSession.isLikelyGlide", finish)
+        drawing = source.split("private final class SwipeTrailDrawingView:", 1)[1]
+        self.assertEqual(drawing.count("context.beginPath()"), 1)
+        self.assertEqual(drawing.count("context.strokePath()"), 1)
+        self.assertIn("context.addQuadCurve(", drawing)
+        self.assertIn("context.addLine(to: CGPoint(x: last.x, y: last.y))", drawing)
 
     def test_one_effective_keyboard_route_and_one_expanded_lookup(self):
         root = ROOT_VIEW.read_text(encoding="utf-8")

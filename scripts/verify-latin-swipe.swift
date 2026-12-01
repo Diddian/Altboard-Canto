@@ -105,6 +105,44 @@ precondition(session.isLikelyGlide)
 session.reset()
 precondition(session.points.isEmpty)
 precondition(session.travelDistance == 0)
+// A nearby key can be crossed accidentally without becoming a required letter.
+for order in [LetterKeyArrangement.qwerty, .qwertz, .german] {
+  for width in [375.0, 440.0] {
+    let centers = LatinSwipeDecoder.centers(arrangement: order, fullWidth: width)
+    let words = ["again", "aggression", "against", "attain", "asian", "adhesion",
+                 "accession", "assign", "afghan", "grain", "chain"]
+    for gesture in ["again", "aghain", "ahain", "agahain"] {
+      let trace = gesture.compactMap { centers[String($0)] }
+      let matches = LatinSwipeDecoder.rank(path: trace, arrangement: order,
+                                           fullWidth: width, words: words)
+      precondition(matches.first == "again", "neighbor detour \(gesture): \(matches)")
+    }
+    let other = "aggression".compactMap { centers[String($0)] }
+    precondition(LatinSwipeDecoder.rank(path: other, arrangement: order,
+      fullWidth: width, words: words).first == "aggression")
+  }
+}
+// Synthetic noisy corners that previously preferred aggression over again.
+let noisyAgain: [[(Double, Double)]] = [
+  [(42.33, 82.10), (213.51, 62.86), (46.23, 64.26), (359.06, 10.65), (307.59, 149.48)],
+  [(37.40, 73.53), (224.96, 75.14), (67.54, 98.08), (392.47, 27.60), (301.67, 134.73)]
+]
+for coordinates in noisyAgain {
+  let path = coordinates.map { LatinSwipePoint(x: $0.0, y: $0.1) }
+  let choices = LatinSwipeDecoder.rank(path: path, arrangement: .qwerty,
+    fullWidth: 440, words: ["again", "against", "attain", "aggression", "adhesion", "accession"])
+  precondition(choices.first == "again", "noisy again: \(choices)")
+}
+// The bounded trail must continue after reaching its capacity and include lift-off.
+let latest = LatinSwipePoint(x: 410, y: 113)
+bounded.append(latest, arrangement: .qwerty, width: 440, forceEndpoint: true)
+precondition(bounded.points.first == longTrace.first && bounded.points.last == latest)
+precondition(bounded.points.count <= 384)
+let lift = LatinSwipePoint(x: 411, y: 114)
+bounded.append(lift, arrangement: .qwerty, width: 440, forceEndpoint: true)
+precondition(bounded.points.last == lift)
+precondition(abs(bounded.travelDistance - LatinSwipeDecoder.gestureLength(bounded.points)) < 0.000_001)
+print("Neighbor-key tolerance, confusable words and continuous bounded trace: PASS")
 print("Latin swipe geometry, normalization and EN/DE ranking: PASS")
   }
 }

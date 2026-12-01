@@ -203,11 +203,15 @@ struct AlphabeticTouchRow: View {
 
   private func finishTouch(at point: CGPoint, width: CGFloat, weights: [Double]) {
     self.onSwipePath([])
-    if self.isGliding {
+    if self.swipeEnabled && !self.showingAlternates {
       self.swipeSession.append(
         self.swipePoint(point), arrangement: self.swipeArrangement,
-        width: self.swipeWidth(for: width)
+        width: self.swipeWidth(for: width), forceEndpoint: true
       )
+    }
+    if !self.showingAlternates && (self.isGliding
+        || (self.swipeEnabled && self.swipeSession.isLikelyGlide)) {
+      let startedAt = ProcessInfo.processInfo.systemUptime
       let preferred = LatinWordSuggestionPolicy.preferredCodes(
         SharedSettings().preferredTypingLanguages
       )
@@ -225,6 +229,8 @@ struct AlphabeticTouchRow: View {
         path: self.swipeSession.points, arrangement: self.swipeArrangement,
         fullWidth: self.swipeWidth(for: width), words: dictionary
       )
+      FeatureDiagnostics.record(.swipe, matches.isEmpty ? .fallback : .completed,
+                                durationMs: Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000))
       KeyboardExperimentMetrics.recordGesture(
         points: self.swipeSession.points.count,
         trailUpdates: self.trailUpdateCount, matches: matches.count,

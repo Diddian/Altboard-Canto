@@ -92,6 +92,20 @@ struct KeyTouchRollover {
     case moved(CGPoint, from: CGPoint)
     case ended(CGPoint)
     case cancelled
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+      func samePoint(_ a: CGPoint, _ b: CGPoint) -> Bool {
+        a.x == b.x && a.y == b.y
+      }
+      switch (lhs, rhs) {
+      case (.began(let a), .began(let b)), (.ended(let a), .ended(let b)):
+        return samePoint(a, b)
+      case (.moved(let a, let aStart), .moved(let b, let bStart)):
+        return samePoint(a, b) && samePoint(aStart, bStart)
+      case (.cancelled, .cancelled): return true
+      default: return false
+      }
+    }
   }
 
   private struct Contact {

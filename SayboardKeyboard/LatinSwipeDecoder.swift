@@ -96,7 +96,7 @@ enum LatinSwipeDecoder {
                                      _ b: [LatinSwipePoint]) -> Double {
     guard a.count == b.count, !a.isEmpty else { return .infinity }
     let size = a.count
-    let band = max(6, size / 5)
+    let band = max(8, size * 3 / 10)
     var previous = [Double](repeating: .infinity, count: size + 1)
     previous[0] = 0
     for i in 1...size {
@@ -110,6 +110,34 @@ enum LatinSwipeDecoder {
     return previous[size] / Double(size)
   }
 
+  // Align letters in order, while allowing intervening samples to be skipped.
+  // Interior letters need only be approached; endpoints remain anchored.
+  private static func orderedKeyDistance(
+    _ samples: [LatinSwipePoint], _ keys: [LatinSwipePoint], pitch: Double
+  ) -> Double {
+    guard keys.count >= 2, samples.count >= keys.count else { return .infinity }
+    let last = samples.count - 1
+    let tolerance = pitch * 0.65
+    func cost(_ distance: Double) -> Double {
+      distance + 0.6 * max(0, distance - tolerance)
+    }
+    var previous = [Double](repeating: .infinity, count: samples.count)
+    previous[0] = cost(samples[0].distance(to: keys[0]))
+    for keyIndex in 1..<keys.count {
+      var current = [Double](repeating: .infinity, count: samples.count)
+      var best = Double.infinity
+      let finalKey = keyIndex == keys.count - 1
+      for pointIndex in 1...last {
+        best = min(best, previous[pointIndex - 1])
+        if finalKey && pointIndex != last { continue }
+        if !finalKey && pointIndex > last - (keys.count - 1 - keyIndex) { break }
+        current[pointIndex] = best + cost(samples[pointIndex].distance(to: keys[keyIndex]))
+      }
+      previous = current
+    }
+    return previous[last] / Double(keys.count)
+  }
+
   static func rank(
     path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
     fullWidth: Double, words: [String], limit: Int = 3
@@ -119,7 +147,9 @@ enum LatinSwipeDecoder {
     guard let first = path.first, let last = path.last else { return [] }
     let sampled = resample(path)
     let measuredLength = gestureLength(path)
-    var shortlist = [(word: String, rough: Double, template: [LatinSwipePoint], short: Bool)]()
+    let pitch = (fullWidth - 7.34) / Double(arrangement.rows[0].count)
+    var shortlist = [(word: String, rough: Double, template: [LatinSwipePoint],
+                      keys: [LatinSwipePoint], short: Bool)]()
     var seen = Set<String>()
     for (frequencyOrder, raw) in words.enumerated() {
       let normalized = normalizedSpelling(raw)
@@ -142,17 +172,22 @@ enum LatinSwipeDecoder {
       } / Double(sampled.count)
       let endpoints = 0.2 * (first.distance(to: a) + last.distance(to: z))
       let prior = log1p(Double(frequencyOrder)) * 0.18
-      let rough = location + normalizedLengthCost + endpoints + prior
+      // Do not discard a word solely because an extra corner lengthened the trace.
+      let rough = location + normalizedLengthCost * 0.72 + endpoints + prior
       if rough < 150 {
         shortlist.append((word: raw, rough: rough, template: reference,
-                          short: normalized.count == 2))
+                          keys: template, short: normalized.count == 2))
       }
     }
-    let shortlisted = shortlist.sorted { $0.rough < $1.rough }.prefix(75)
+    let shortlisted = shortlist.sorted { $0.rough < $1.rough }.prefix(96)
     return Array(shortlisted.compactMap { candidate -> (String, Double)? in
       let elastic = warpedDistance(sampled, candidate.template)
-      let score = candidate.rough * 0.42 + elastic * 0.58
-      guard candidate.short ? score < 38 : score < 105 else { return nil }
+      let shape = candidate.rough * 0.42 + elastic * 0.58
+      let ordered = orderedKeyDistance(sampled, candidate.keys, pitch: pitch)
+      // Preserve whole-shape discrimination: passing through extra keys does
+      // not mean they are part of the word.
+      let score = candidate.short ? shape : shape * 0.72 + ordered * 0.28
+      guard candidate.short ? score < 38 : shape < 105 && score < 105 else { return nil }
       return (candidate.word, score)
     }.sorted { $0.1 < $1.1 }.prefix(limit).map(\.0))
   }
@@ -164,6 +199,7 @@ final class LatinSwipeSession {
   private(set) var travelDistance = 0.0
   private(set) var visited = Set<String>()
   private var cachedCenters = [String: LatinSwipePoint]()
+  private static let pointLimit = 384
 
   func begin(_ point: LatinSwipePoint, arrangement: LetterKeyArrangement, width: Double) {
     points = []
@@ -175,14 +211,22 @@ final class LatinSwipeSession {
     append(point, arrangement: arrangement, width: width)
   }
 
-  func append(_ point: LatinSwipePoint, arrangement: LetterKeyArrangement, width: Double) {
-    guard points.count < 384 else { return }
+  func append(_ point: LatinSwipePoint, arrangement: LetterKeyArrangement, width: Double,
+              forceEndpoint: Bool = false) {
+    guard point.x.isFinite, point.y.isFinite else { return }
     let previous = points.last
-    if let previous, previous.distance(to: point) < 4 { return }
     let distance = previous?.distance(to: point) ?? 0
-    let segments = max(1, Int(ceil(distance / 18)))
+    guard distance.isFinite else { return }
+    if previous != nil && (distance == 0 || (!forceEndpoint && distance < 4)) { return }
+    let segments = max(1, Int(min(384, ceil(distance / 18))))
     for index in 1...segments {
-      guard points.count < 384 else { break }
+      // Retain the full trajectory and its newest endpoint when the buffer fills.
+      if points.count >= Self.pointLimit {
+        let last = points.last!
+        points = stride(from: 0, to: points.count, by: 2).map { points[$0] }
+        if points.last != last { points.append(last) }
+        travelDistance = LatinSwipeDecoder.gestureLength(points)
+      }
       let step = Double(index) / Double(segments)
       let next = previous.map {
         LatinSwipePoint(
