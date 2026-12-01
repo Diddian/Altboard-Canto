@@ -1070,6 +1070,7 @@ struct AlphabeticKeyboardLayout: View {
       appearanceRevision: self.keyboardState.keyboardAppearanceRevision,
       uppercase: self.shiftActive || self.capsLock,
       currentUppercase: { self.shiftActive || self.capsLock },
+      swipeContext: { self.proxy.documentContextBeforeInput() },
       horizontalInset: inset.kbScaled,
       topHitInset: top.kbScaled,
       bottomHitInset: bottom.kbScaled,

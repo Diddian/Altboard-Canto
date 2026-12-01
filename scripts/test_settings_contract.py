@@ -14,6 +14,24 @@ def read(path):
 
 
 class SettingsContractTests(unittest.TestCase):
+    def test_swipe_ranking_uses_frequency_and_live_context(self):
+        row = read("SayboardKeyboard/Views/AlphabeticTouchRow.swift")
+        layout = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        suggestions = read("SayboardKeyboard/LatinWordSuggestions.swift")
+        lexicon = read("SayboardKeyboard/SwipeWordLexicon.swift")
+        decoder = read("SayboardKeyboard/LatinSwipeDecoder.swift")
+        self.assertIn("swipeContext: { self.proxy.documentContextBeforeInput() }", layout)
+        self.assertIn("context: self.swipeContext?()", row)
+        self.assertIn("lexicalBonuses: vocabulary.bonuses", row)
+        self.assertIn("InformalNgramStore.shared.contextWeights(context: context, current: nil", suggestions)
+        self.assertIn("frequency: entry.frequency", suggestions)
+        self.assertIn("for word in D.englishContractions", suggestions)
+        self.assertIn("D.englishFunctionWords.sorted()", suggestions)
+        self.assertIn("-> [(word: String, frequency: Int64)]", lexicon)
+        self.assertIn("seen.insert(surface).inserted", decoder)
+        self.assertNotIn("seen.insert(normalized).inserted", decoder)
+        self.assertEqual(row.count("LatinSwipeDecoder.rank("), 1)
+
     def test_letter_rows_accept_overlapping_contacts_without_replacing_gestures(self):
         surface = read("SayboardKeyboard/Views/ImmediateKeyTouchSurface.swift")
         row = read("SayboardKeyboard/Views/AlphabeticTouchRow.swift")
@@ -78,6 +96,7 @@ class SettingsContractTests(unittest.TestCase):
             self.assertLess(max(map(abs, samples)), 32767)
             energies[kind] = sum(sample * sample for sample in samples)
             self.assertGreater(energies[kind], 0)
+        self.assertEqual(energies["typing"], 22398482)
         for kind, expected_db in (("modifier", 1.83), ("delete", 3.32)):
             actual_db = 10 * math.log10(energies[kind] / energies["typing"])
             self.assertAlmostEqual(actual_db, expected_db, delta=0.25)

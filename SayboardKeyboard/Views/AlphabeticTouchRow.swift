@@ -6,6 +6,7 @@ struct AlphabeticTouchRow: View {
   let appearanceRevision: Int
   let uppercase: Bool
   var currentUppercase: (() -> Bool)? = nil
+  var swipeContext: (() -> String?)? = nil
   let horizontalInset: CGFloat
   let topHitInset: CGFloat
   let bottomHitInset: CGFloat
@@ -212,22 +213,15 @@ struct AlphabeticTouchRow: View {
     if !self.showingAlternates && (self.isGliding
         || (self.swipeEnabled && self.swipeSession.isLikelyGlide)) {
       let startedAt = ProcessInfo.processInfo.systemUptime
-      let preferred = LatinWordSuggestionPolicy.preferredCodes(
-        SharedSettings().preferredTypingLanguages
+      let vocabulary = LatinWordSuggestions.shared.swipeVocabulary(
+        path: self.swipeSession.points, arrangement: self.swipeArrangement,
+        width: self.swipeWidth(for: width), preferred: SharedSettings().preferredTypingLanguages,
+        context: self.swipeContext?()
       )
-      let codes = preferred.filter { $0 == "en" || $0 == "de" }
-      let languages = codes.isEmpty ? ["en", "de"] : codes
-      let learned = LatinWordSuggestions.shared.learnedSwipeWords(preferred: languages)
-      let corpus = languages.contains("en")
-        ? SwipeWordLexicon.shared.nearbyWords(
-            path: self.swipeSession.points, arrangement: self.swipeArrangement,
-            fullWidth: self.swipeWidth(for: width)
-          ) : []
-      let dictionary = learned + corpus
-        + languages.flatMap { LatinWordSuggestions.commonWords[$0] ?? [] }
       let matches = LatinSwipeDecoder.rank(
         path: self.swipeSession.points, arrangement: self.swipeArrangement,
-        fullWidth: self.swipeWidth(for: width), words: dictionary
+        fullWidth: self.swipeWidth(for: width), words: vocabulary.words,
+        lexicalBonuses: vocabulary.bonuses
       )
       FeatureDiagnostics.record(.swipe, matches.isEmpty ? .fallback : .completed,
                                 durationMs: Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000))

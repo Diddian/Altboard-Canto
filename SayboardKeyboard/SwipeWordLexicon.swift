@@ -146,7 +146,7 @@ final class SwipeWordLexicon {
   }
 
   func nearbyWords(path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
-                   fullWidth: Double, limit: Int = 2500) -> [String] {
+                   fullWidth: Double, limit: Int = 2500) -> [(word: String, frequency: Int64)] {
     guard let first = path.first, let last = path.last else { return [] }
     let centers = LatinSwipeDecoder.centers(arrangement: arrangement, fullWidth: fullWidth)
     func nearest(_ point: LatinSwipePoint) -> [String] {
@@ -163,6 +163,6 @@ final class SwipeWordLexicon {
       for b in ends { hits.append(contentsOf: self.endpoints[a + b] ?? []) }
     }
     return hits.sorted { $0.frequency > $1.frequency }
-      .prefix(max(1, limit)).map(\.word)
+      .prefix(max(1, limit)).map { (word: $0.word, frequency: $0.frequency) }
   }
 }

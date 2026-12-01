@@ -376,6 +376,51 @@ final class LatinWordSuggestions {
     return true
   }
 
+  func swipeVocabulary(path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
+                       width: Double, preferred: [String], context: String?)
+    -> (words: [String], bonuses: [String: Double]) {
+    typealias D = LatinSwipeDecoder
+    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred).filter { $0 == "en" || $0 == "de" }
+    let languages = codes.isEmpty ? ["en", "de"] : codes
+    let preceding = InformalNgramPolicy.preceding(in: context)
+    let weights = InformalNgramStore.shared.contextWeights(context: context, current: nil, preferred: languages)
+    let learned = self.learnedSwipeWords(preferred: languages)
+    let learnedKeys = Set(learned.map(D.surfaceKey))
+    var words = [String]()
+    var bonuses = [String: Double]()
+    func offer(_ word: String, code: String, frequency: Int64? = nil, common: Bool = false) {
+      let key = D.surfaceKey(word)
+      let rank = languages.firstIndex(of: code) ?? 0
+      let languageBonus = Double(max(0, languages.count - 1 - rank)) * 0.9
+      let evidence = D.lexicalBonus(word: word, language: code, frequency: frequency,
+                                   preceding: preceding, contextWeight: weights[code + "|" + key] ?? 0,
+                                   learned: learnedKeys.contains(key))
+      let bonus = min(16, max(common ? 3.5 : 0, evidence) + languageBonus)
+      if bonuses[key] == nil { words.append(word) }
+      bonuses[key] = max(bonuses[key] ?? 0, bonus)
+    }
+    for code in languages {
+      if code == "en" {
+        for word in D.englishContractions { offer(word, code: code, common: true) }
+        for word in D.englishFunctionWords.sorted() {
+          offer(word, code: code, frequency: SwipeWordLexicon.shared.frequency(of: word), common: true)
+        }
+      }
+      for word in Self.commonWords[code] ?? [] {
+        offer(word, code: code,
+              frequency: code == "en" ? SwipeWordLexicon.shared.frequency(of: word) : nil, common: true)
+      }
+      if code == "en" {
+        let corpus = SwipeWordLexicon.shared.nearbyWords(path: path, arrangement: arrangement, fullWidth: width)
+        for entry in corpus { offer(entry.word, code: code, frequency: entry.frequency) }
+      }
+    }
+    for word in learned where bonuses[D.surfaceKey(word)] == nil {
+      offer(word, code: languages[0])
+    }
+    return (words, bonuses)
+  }
+
   func learnedSwipeWords(preferred: [String]) -> [String] {
     var permitted = Set(LatinWordSuggestionPolicy.preferredCodes(preferred))
     if !permitted.isDisjoint(with: ["en", "de"]) { permitted.insert("und") }

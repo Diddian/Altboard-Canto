@@ -92,6 +92,93 @@ enum LatinSwipeDecoder {
       .filter { $0.isASCII && $0.isLetter }
   }
 
+  static func surfaceKey(_ word: String) -> String {
+    word.lowercased().replacingOccurrences(of: "’", with: "'")
+  }
+
+  static let englishFunctionWords = Set("a an the i you he she it we they me him her us them my your his its our their mine yours hers ours theirs this that these those who whom whose what which when where why how all some any each every both either neither other another to of in on at by for from with without about into onto over under after before through between during around as is am are was were be been being have has had do does did can could will would shall should may might must not no nor so if or and but than then there here yes too very just up down out off go get let more most much many few now only again".split(separator: " ").map(String.init))
+  static let englishContractions = [
+    "I'm", "I've", "I'll", "I'd", "you're", "you've", "you'll", "you'd",
+    "he's", "he'll", "he'd", "she's", "she'll", "she'd", "it's", "it'll", "it'd",
+    "we're", "we've", "we'll", "we'd", "they're", "they've", "they'll", "they'd",
+    "isn't", "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't",
+    "don't", "doesn't", "didn't", "can't", "couldn't", "won't", "wouldn't",
+    "shouldn't", "mustn't", "mightn't", "needn't", "could've", "would've",
+    "should've", "might've", "must've", "that's", "that'll", "that'd", "there's",
+    "there'll", "there'd", "here's", "what's", "what'll", "what're", "who's",
+    "who'll", "who'd", "where's", "when's", "why's", "how's", "how'd",
+    "let's", "ain't", "y'all", "ma'am", "shan't"
+  ]
+  private static let contractionKeys = Set(englishContractions.map(surfaceKey))
+  private static let germanFunctionWords = Set("ich du er sie es wir ihr mir dir ihm ihr uns euch mich dich sich mein dein sein unser euer der die das den dem des ein eine einer einem einen eines und oder aber denn dass weil wenn als am an ab auf aus bei bis durch für gegen im in mit nach neben ob ohne seit so um unter von vor zu zum zur über nicht kein keine ja nein ist sind war waren haben hat kann können wird werden".split(separator: " ").map(String.init))
+  private static let shortGlideWords = Set(englishFunctionWords.union(germanFunctionWords)
+    .union(["hi", "oh", "ok", "ah"]).filter { $0.count == 2 })
+
+  private static let possessiveContext: Set<String> = ["of", "at", "in", "on", "by", "for", "from", "with", "to", "about", "under", "over", "into", "without", "lost", "changed"]
+  private static let subjectContext: Set<String> = ["you", "we", "they", "there", "who", "these", "those"]
+  private static let degreeContext: Set<String> = ["very", "quite", "pretty", "really", "too", "as", "doing", "done", "so"]
+  private static let illnessContext: Set<String> = ["feel", "felt", "fell", "is", "was", "am", "get", "got", "very", "seriously"]
+  private static let determinerContext: Set<String> = ["a", "an", "the", "my", "your", "his", "her", "their", "our", "its"]
+  private static let clauseContext: Set<String> = ["think", "know", "guess", "hope", "believe", "say", "said", "that", "because", "if", "when", "maybe", "sure"]
+
+  // Frequency is a bounded preference, not permission to ignore the gesture.
+  // The corpus omits apostrophes, so standard contractions need their own floor.
+  static func lexicalBonus(word: String, language: String, frequency: Int64? = nil,
+                           preceding: [String] = [], contextWeight: Int = 0,
+                           learned: Bool = false) -> Double {
+    let key = surfaceKey(word)
+    var bonus = frequency.map { min(8, max(0, (log10(Double(max(1, $0))) - 4) * 1.5)) } ?? 0
+    if language == "en" {
+      if englishFunctionWords.contains(key) { bonus = max(bonus, 7.5) }
+      if contractionKeys.contains(key) { bonus = max(bonus, 8.5) }
+      let previous = preceding.last.map(surfaceKey) ?? ""
+      func prefer(_ plain: String, _ contracted: String, plainLikely: Bool, contractedLikely: Bool) -> Double {
+        if plainLikely { return key == plain ? 5 : (key == contracted ? -4 : 0) }
+        if contractedLikely { return key == contracted ? 4 : (key == plain ? -3 : 0) }
+        return 0
+      }
+      switch key {
+      case "its", "it's":
+        bonus += prefer("its", "it's", plainLikely: possessiveContext.contains(previous), contractedLikely: previous.isEmpty || clauseContext.contains(previous))
+      case "were", "we're":
+        bonus += prefer("were", "we're", plainLikely: subjectContext.contains(previous), contractedLikely: previous.isEmpty || clauseContext.contains(previous))
+      case "well", "we'll":
+        bonus += prefer("well", "we'll", plainLikely: degreeContext.contains(previous), contractedLikely: clauseContext.contains(previous))
+      case "ill", "i'll":
+        bonus += prefer("ill", "i'll", plainLikely: illnessContext.contains(previous), contractedLikely: previous.isEmpty || clauseContext.contains(previous))
+      case "id", "i'd":
+        bonus += prefer("id", "i'd", plainLikely: determinerContext.contains(previous), contractedLikely: previous.isEmpty || clauseContext.contains(previous))
+      case "hell", "he'll":
+        bonus += prefer("hell", "he'll", plainLikely: determinerContext.contains(previous) || possessiveContext.contains(previous), contractedLikely: clauseContext.contains(previous))
+      case "shell", "she'll":
+        bonus += prefer("shell", "she'll", plainLikely: determinerContext.contains(previous), contractedLikely: clauseContext.contains(previous))
+      case "wed", "we'd":
+        bonus += prefer("wed", "we'd", plainLikely: previous == "to", contractedLikely: previous.isEmpty || clauseContext.contains(previous))
+      default: break
+      }
+    } else if language == "de" && germanFunctionWords.contains(key) {
+      bonus = max(bonus, 7.5)
+    }
+    bonus += Double(min(18, max(0, contextWeight))) / 3
+    if learned { bonus += 2.5 }
+    return min(16, max(0, bonus))
+  }
+
+  // A deliberate centre-to-centre stroke can be shorter than the ordinary
+  // glide threshold (for example WE or AS). Do not promote small tap drift.
+  static func isPreciseShortGlide(_ path: [LatinSwipePoint], centers: [String: LatinSwipePoint]) -> Bool {
+    guard path.count >= 2, let first = path.first, let last = path.last else { return false }
+    let direct = first.distance(to: last)
+    guard (28...65).contains(direct), gestureLength(path) <= direct * 1.3,
+          let start = centers.min(by: { $0.value.distance(to: first) < $1.value.distance(to: first) }),
+          let end = centers.min(by: { $0.value.distance(to: last) < $1.value.distance(to: last) }),
+          start.key != end.key else { return false }
+    let tolerance = min(11, direct * 0.28)
+    return start.value.distance(to: first) <= tolerance
+      && end.value.distance(to: last) <= tolerance
+      && shortGlideWords.contains(start.key + end.key)
+  }
+
   private static func warpedDistance(_ a: [LatinSwipePoint],
                                      _ b: [LatinSwipePoint]) -> Double {
     guard a.count == b.count, !a.isEmpty else { return .infinity }
@@ -140,20 +227,24 @@ enum LatinSwipeDecoder {
 
   static func rank(
     path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
-    fullWidth: Double, words: [String], limit: Int = 3
+    fullWidth: Double, words: [String], limit: Int = 3,
+    lexicalBonuses: [String: Double] = [:]
   ) -> [String] {
-    guard path.count >= 2, gestureLength(path) >= 45, limit > 0 else { return [] }
+    guard path.count >= 2, limit > 0 else { return [] }
     let centers = centers(arrangement: arrangement, fullWidth: fullWidth)
     guard let first = path.first, let last = path.last else { return [] }
-    let sampled = resample(path)
     let measuredLength = gestureLength(path)
+    guard measuredLength >= 45 || isPreciseShortGlide(path, centers: centers) else { return [] }
+    let sampled = resample(path)
     let pitch = (fullWidth - 7.34) / Double(arrangement.rows[0].count)
     var shortlist = [(word: String, rough: Double, template: [LatinSwipePoint],
-                      keys: [LatinSwipePoint], short: Bool)]()
+                      keys: [LatinSwipePoint], short: Bool, bonus: Double, order: Int)]()
     var seen = Set<String>()
     for (frequencyOrder, raw) in words.enumerated() {
       let normalized = normalizedSpelling(raw)
-      guard (2...32).contains(normalized.count), seen.insert(normalized).inserted,
+      let surface = surfaceKey(raw)
+      guard (2...32).contains(normalized.count), seen.insert(surface).inserted,
+            measuredLength >= 45 || normalized.count == 2,
             let firstChar = normalized.first, let lastChar = normalized.last,
             let a = centers[String(firstChar)], let z = centers[String(lastChar)],
             first.distance(to: a) <= 88, last.distance(to: z) <= 88
@@ -171,16 +262,20 @@ enum LatinSwipeDecoder {
         $0 + $1.0.distance(to: $1.1)
       } / Double(sampled.count)
       let endpoints = 0.2 * (first.distance(to: a) + last.distance(to: z))
-      let prior = log1p(Double(frequencyOrder)) * 0.18
+      let prior = lexicalBonuses.isEmpty ? log1p(Double(frequencyOrder)) * 0.18 : 0
+      let bonus = min(16, max(0, lexicalBonuses[surface] ?? 0))
       // Do not discard a word solely because an extra corner lengthened the trace.
       let rough = location + normalizedLengthCost * 0.72 + endpoints + prior
       if rough < 150 {
         shortlist.append((word: raw, rough: rough, template: reference,
-                          keys: template, short: normalized.count == 2))
+                          keys: template, short: normalized.count == 2, bonus: bonus, order: frequencyOrder))
       }
     }
-    let shortlisted = shortlist.sorted { $0.rough < $1.rough }.prefix(96)
-    return Array(shortlisted.compactMap { candidate -> (String, Double)? in
+    let shortlisted = shortlist.sorted {
+      let a = $0.rough - $0.bonus * 0.65, b = $1.rough - $1.bonus * 0.65
+      return a == b ? $0.order < $1.order : a < b
+    }.prefix(96)
+    return Array(shortlisted.compactMap { candidate -> (String, Double, Int)? in
       let elastic = warpedDistance(sampled, candidate.template)
       let shape = candidate.rough * 0.42 + elastic * 0.58
       let ordered = orderedKeyDistance(sampled, candidate.keys, pitch: pitch)
@@ -188,8 +283,12 @@ enum LatinSwipeDecoder {
       // not mean they are part of the word.
       let score = candidate.short ? shape : shape * 0.72 + ordered * 0.28
       guard candidate.short ? score < 38 : shape < 105 && score < 105 else { return nil }
-      return (candidate.word, score)
-    }.sorted { $0.1 < $1.1 }.prefix(limit).map(\.0))
+      // Reject poor geometry before applying language and frequency evidence.
+      let surface = surfaceKey(candidate.word)
+      let output = ["i'm", "i've", "i'll", "i'd"].contains(surface)
+        ? "I" + candidate.word.dropFirst() : candidate.word
+      return (output, score - candidate.bonus, candidate.order)
+    }.sorted { $0.1 == $1.1 ? $0.2 < $1.2 : $0.1 < $1.1 }.prefix(limit).map(\.0))
   }
 
 }
@@ -249,6 +348,7 @@ final class LatinSwipeSession {
   var isLikelyGlide: Bool {
     (visited.count >= 3 && travelDistance >= 62)
       || (visited.count >= 2 && travelDistance >= 65)
+      || (visited.count >= 2 && LatinSwipeDecoder.isPreciseShortGlide(points, centers: cachedCenters))
   }
 
   func reset() {
