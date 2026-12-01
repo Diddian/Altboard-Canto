@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Source-level contracts for user-facing settings and keyboard flows."""
 from pathlib import Path
+import math
+import struct
 import unittest
+import wave
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -11,6 +14,50 @@ def read(path):
 
 
 class SettingsContractTests(unittest.TestCase):
+    def test_key_sounds_are_always_distinct_and_system_managed(self):
+        feedback = read("Shared/KeyboardHaptics.swift")
+        click = feedback.split("enum KeyboardClickSound:", 1)[1].split(
+            "enum KeyboardHaptics", 1
+        )[0]
+        settings = read("Sayboard/Views/KeyboardSettingsView.swift")
+        constants = read("Shared/Constants.swift")
+        self.assertNotIn("keyboardDistinctClickSounds", feedback + settings + constants)
+        self.assertNotIn("Distinct Key Sounds", settings)
+        self.assertIn("case typing, modifier, delete", click)
+        self.assertIn("func play() -> Bool", click)
+        self.assertIn("var isUISound: UInt32 = 1", click)
+        self.assertIn("kAudioServicesPropertyIsUISound", click)
+        self.assertIn("AudioServicesDisposeSystemSoundID(id)", click)
+        self.assertIn("FeatureDiagnostics.record(.keyboardSound, .fallback)", click)
+        self.assertIn("if playsSound && !sound.play() {", feedback)
+        self.assertEqual(feedback.count("UIDevice.current.playInputClick()"), 1)
+        self.assertNotIn("AVAudioSession", click)
+        for file in ("SpaceBarKey", "KeyboardReturnKey"):
+            self.assertIn("KeyboardHaptics.key(sound: .modifier)",
+                          read(f"SayboardKeyboard/Views/{file}.swift"))
+        self.assertIn("KeyboardHaptics.key(sound: .delete)",
+                      read("SayboardKeyboard/Views/RepeatDeleteButton.swift"))
+        self.assertIn("KeyboardHaptics.key()",
+                      read("SayboardKeyboard/Views/AlphabeticTouchRow.swift"))
+
+    def test_key_sound_assets_preserve_recorded_relative_levels(self):
+        energies = {}
+        for kind in ("typing", "modifier", "delete"):
+            path = ROOT / "KeyboardSoundResources" / f"altboard-key-{kind}.wav"
+            with wave.open(str(path), "rb") as sound:
+                self.assertEqual((sound.getnchannels(), sound.getsampwidth(),
+                                  sound.getframerate()), (1, 2, 44100))
+                frames = sound.getnframes()
+                self.assertTrue(0 < frames <= 2205)
+                samples = struct.unpack(f"<{frames}h", sound.readframes(frames))
+            self.assertEqual((samples[0], samples[-1]), (0, 0))
+            self.assertLess(max(map(abs, samples)), 32767)
+            energies[kind] = sum(sample * sample for sample in samples)
+            self.assertGreater(energies[kind], 0)
+        for kind, expected_db in (("modifier", 1.83), ("delete", 3.32)):
+            actual_db = 10 * math.log10(energies[kind] / energies["typing"])
+            self.assertAlmostEqual(actual_db, expected_db, delta=0.25)
+
     def test_autofill_owns_tagged_field_toolbars_and_preserves_a_native_switch(self):
         for layout, old_branch in (
             ("Alphabetic", "self.keyboardState.recoverableDictationPreview"),

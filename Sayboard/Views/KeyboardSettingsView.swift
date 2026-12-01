@@ -18,8 +18,6 @@ struct KeyboardSettingsView: View {
   private var spellCheckingEnabled = false
   @AppStorage(SharedKey.keyboardHapticsEnabled, store: AppGroup.sharedDefaults ?? .standard)
   private var hapticsEnabled = true
-  @AppStorage(SharedKey.keyboardDistinctClickSounds, store: AppGroup.sharedDefaults ?? .standard)
-  private var distinctClickSounds = false
   @AppStorage(SharedKey.keyboardHapticStrength, store: AppGroup.sharedDefaults ?? .standard)
   private var hapticStrength = SharedSettings.defaultKeyboardHapticStrength
   @AppStorage(SharedKey.keyboardShowGlobeKey, store: AppGroup.sharedDefaults ?? .standard)
@@ -92,7 +90,6 @@ struct KeyboardSettingsView: View {
         Toggle("Double-Space Period", isOn: self.$periodShortcut)
       }
       Toggle("Haptic Feedback", isOn: self.$hapticsEnabled)
-      Toggle("Distinct Key Sounds", isOn: self.$distinctClickSounds)
       DisclosureGroup {
         Slider(value: self.$hapticStrength, in: 0.15...1.0, step: 0.05) {
           Text("Haptic Strength")

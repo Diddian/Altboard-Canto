@@ -159,8 +159,8 @@ enum KeyboardClickSound: String {
   private static var loaded = [Self: SystemSoundID]()
   private static var unavailable = Set<Self>()
 
-  func play(distinct: Bool) -> Bool {
-    guard distinct, !Self.unavailable.contains(self) else { return false }
+  func play() -> Bool {
+    guard !Self.unavailable.contains(self) else { return false }
     if let id = Self.loaded[self] {
       AudioServicesPlaySystemSound(id)
       return true
@@ -169,6 +169,18 @@ enum KeyboardClickSound: String {
     var id: SystemSoundID = 0
     guard let url = Bundle.main.url(forResource: "altboard-key-" + self.rawValue, withExtension: "wav"),
           AudioServicesCreateSystemSoundID(url as CFURL, &id) == 0 else {
+      Self.unavailable.insert(self)
+      FeatureDiagnostics.record(.keyboardSound, .fallback)
+      return false
+    }
+    // Keep audible feedback under the system sound-effects policy.
+    var isUISound: UInt32 = 1
+    guard AudioServicesSetProperty(
+      kAudioServicesPropertyIsUISound,
+      UInt32(MemoryLayout<SystemSoundID>.size), &id,
+      UInt32(MemoryLayout<UInt32>.size), &isUISound
+    ) == 0 else {
+      AudioServicesDisposeSystemSoundID(id)
       Self.unavailable.insert(self)
       FeatureDiagnostics.record(.keyboardSound, .fallback)
       return false
@@ -217,7 +229,7 @@ enum KeyboardHaptics {
     sound: KeyboardClickSound = .typing
   ) {
     let settings = SharedSettings()
-    if playsSound && !sound.play(distinct: settings.defaults.bool(forKey: SharedKey.keyboardDistinctClickSounds)) {
+    if playsSound && !sound.play() {
       UIDevice.current.playInputClick()
     }
     let enabled = overrideEnabled ?? settings.keyboardHapticsEnabled
