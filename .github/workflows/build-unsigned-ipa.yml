@@ -68,10 +68,42 @@ jobs:
             scripts/verify-keyboard-setup.swift
           "$RUNNER_TEMP/keyboard-setup-smoke"
 
-      - name: Install XcodeGen
+      - name: Restore pinned XcodeGen archive
+        id: xcodegen_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/xcodegen-2.46.0.zip
+          key: xcodegen-v1-${{ runner.os }}-${{ runner.arch }}-2.46.0-4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+
+      - name: Install pinned XcodeGen
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null; then brew install xcodegen; fi
+          archive="$RUNNER_TEMP/xcodegen-2.46.0.zip"
+          expected=4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
+          verify_archive() {
+            test -s "$archive" && printf '%s  %s\n' "$expected" "$archive" | shasum -a 256 -c -
+          }
+          if ! verify_archive; then
+            rm -f "$archive"
+            curl -fsSL --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o "$archive"
+          fi
+          verify_archive
+          tools_dir="$RUNNER_TEMP/altboard-tools"
+          mkdir -p "$tools_dir"
+          unzip -q -o "$archive" -d "$tools_dir"
+          test -x "$tools_dir/xcodegen/bin/xcodegen"
+          test -d "$tools_dir/xcodegen/share/xcodegen/SettingPresets"
+          "$tools_dir/xcodegen/bin/xcodegen" --version
+          printf '%s\n' "$tools_dir/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Save pinned XcodeGen archive
+        if: ${{ steps.xcodegen_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/xcodegen-2.46.0.zip
+          key: xcodegen-v1-${{ runner.os }}-${{ runner.arch }}-2.46.0-4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806
 
       - name: Verify localized tutorial resource fallback
         run: |
@@ -168,19 +200,65 @@ jobs:
             Sayboard/Services/ASRDownloadSources.swift scripts/verify-asr-download-sources.swift
           "$RUNNER_TEMP/asr-download-source-smoke"
 
+      - name: Restore pinned llama.cpp framework
+        id: llama_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: Packages/LlamaCpp/llama.xcframework
+          key: llama-xcframework-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Shared/LlamaRuntime.swift', 'scripts/bootstrap-llama.sh') }}
+
       - name: Bootstrap llama.cpp framework
         run: |
           set -euo pipefail
+          if [ -d "Packages/LlamaCpp/llama.xcframework" ] && ! plutil -lint "Packages/LlamaCpp/llama.xcframework/Info.plist"; then
+            rm -rf "Packages/LlamaCpp/llama.xcframework"
+          fi
           bash scripts/bootstrap-llama.sh
+          plutil -lint "Packages/LlamaCpp/llama.xcframework/Info.plist"
+
+      - name: Save pinned llama.cpp framework
+        if: ${{ steps.llama_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: Packages/LlamaCpp/llama.xcframework
+          key: llama-xcframework-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Shared/LlamaRuntime.swift', 'scripts/bootstrap-llama.sh') }}
+
+      - name: Restore generated language resources
+        id: language_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: |
+            JyutpingResources/jyutping.sqlite3
+            JyutpingResources/chinese-shapes.sqlite3
+            EmojiResources/emoji_catalog.tsv
+            EmojiResources/UnicodeLicense.txt
+          key: language-resources-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-*.py', 'scripts/*.tsv', 'scripts/data/**', 'JyutpingResources/*.txt') }}
 
       - name: Generate offline Cantonese IME (Jyutping source + Yale/Sidney Lau indexes)
+        env:
+          LANGUAGE_CACHE_HIT: ${{ steps.language_cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
-          python3 scripts/build-jyutping-lexicon.py
-          python3 scripts/build-cantonese-ngrams.py
-          python3 scripts/build-informal-ngrams.py
-          python3 scripts/build-chinese-shapes.py
-          python3 scripts/build-emoji-catalog.py
+          resources_ready() {
+            test -s EmojiResources/emoji_catalog.tsv &&
+            test -s EmojiResources/UnicodeLicense.txt &&
+            test -s JyutpingResources/jyutping.sqlite3 &&
+            test -s JyutpingResources/chinese-shapes.sqlite3 &&
+            python3 -c 'import sqlite3, sys; sys.exit(0 if all(sqlite3.connect(p).execute("PRAGMA quick_check").fetchall() == [("ok",)] for p in sys.argv[1:]) else 1)' JyutpingResources/jyutping.sqlite3 JyutpingResources/chinese-shapes.sqlite3
+          }
+          if [ "$LANGUAGE_CACHE_HIT" != "true" ] || ! resources_ready; then
+            python3 scripts/build-jyutping-lexicon.py
+            python3 scripts/build-cantonese-ngrams.py
+            python3 scripts/build-informal-ngrams.py
+            python3 scripts/build-chinese-shapes.py
+            python3 scripts/build-emoji-catalog.py
+          else
+            echo "Reusing verified cached language resources"
+          fi
+          resources_ready
           test -s EmojiResources/emoji_catalog.tsv
           test -s EmojiResources/UnicodeLicense.txt
           test -s JyutpingResources/jyutping.sqlite3
@@ -311,6 +389,18 @@ jobs:
             exit 1
           fi
 
+      - name: Save generated language resources
+        if: ${{ steps.language_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: |
+            JyutpingResources/jyutping.sqlite3
+            JyutpingResources/chinese-shapes.sqlite3
+            EmojiResources/emoji_catalog.tsv
+            EmojiResources/UnicodeLicense.txt
+          key: language-resources-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/build-*.py', 'scripts/*.tsv', 'scripts/data/**', 'JyutpingResources/*.txt') }}
+
       # JBoard's MIT Swift implementation informed our decoder. The pinned
       # 82,834-entry frequency corpus has separate Google Books / SCOWL
       # attribution, preserved verbatim in the shipped third-party notices.
@@ -342,6 +432,15 @@ jobs:
         run: |
           set -euo pipefail
           xcodegen generate
+
+      - name: Cache Swift package repository mirrors
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        continue-on-error: true
+        with:
+          path: |
+            ~/Library/Caches/org.swift.swiftpm/repositories
+            ${{ runner.temp }}/AltboardDerived/SourcePackages/repositories
+          key: swiftpm-repositories-v1-macos-15-intel-xcode-26.2-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
 
       - name: Compile for physical iPhone without code signing
         shell: bash
