@@ -1401,6 +1401,13 @@ extension KeyboardViewController {
         #endif
         return true
       },
+      canDeleteBackward: { [weak self] in
+        guard let self else { return false }
+        let document = self.textDocumentProxy
+        if document.selectedText?.isEmpty == false { return true }
+        if let before = document.documentContextBeforeInput { return !before.isEmpty }
+        return document.hasText
+      },
     )
   }
 }

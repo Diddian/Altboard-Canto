@@ -553,15 +553,18 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func acceptSwipeAlternative(_ value: String) {
-    guard let current = self.swipeAlternatives.first,
+    guard self.swipeAlternatives.contains(value),
+          let current = self.swipeAlternatives.first,
           let host = self.proxy.documentContextBeforeInput(),
           host.hasSuffix(current + " ") else {
       self.swipeAlternatives.removeAll()
       return
     }
     KeyboardTouchLearning.shared.invalidate()
-    for _ in 0..<(current.count + 1) { self.proxy.deleteBackward() }
-    self.proxy.insertText(value + " ")
+    if current != value {
+      for _ in 0..<(current.count + 1) { self.proxy.deleteBackward() }
+      self.proxy.insertText(value + " ")
+    }
     LatinWordSuggestions.shared.rememberSwipeAlternative(
       value, preferred: SharedSettings().preferredTypingLanguages
     )

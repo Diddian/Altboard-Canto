@@ -211,6 +211,63 @@ func verifyLexicalPriors() {
   let rare = D.lexicalBonus(word: "book", language: "en", frequency: 100_000)
   precondition(frequent > rare + 4)
   precondition(D.lexicalBonus(word: "book", language: "en", contextWeight: 18) == 6)
-  precondition(D.lexicalBonus(word: "book", language: "en", learned: true) == 2.5)
+  precondition(D.selectionBonus(0) == 0)
+  precondition(D.selectionBonus(1) == 4)
+  precondition(D.selectionBonus(2) == 6)
+  precondition(D.selectionBonus(4) == 8)
+  precondition(D.selectionBonus(20) == 10)
+  precondition(D.selectionBonus(Int.max) == 10)
+  precondition(D.lexicalBonus(word: "book", language: "en", selectionCount: 4) == 8)
+  precondition(D.grammarBonus(word: "do", preceding: ["want", "to"]) > D.grammarBonus(word: "duo", preceding: ["want", "to"]))
+  precondition(D.grammarBonus(word: "wouldn't", preceding: ["i"]) > D.grammarBonus(word: "surfing", preceding: ["i"]))
+  precondition(D.grammarBonus(word: "at", preceding: ["look"]) > D.grammarBonus(word: "sgt", preceding: ["look"]))
+  precondition(D.grammarBonus(word: "here", preceding: ["we're"]) > D.grammarBonus(word: "jer", preceding: ["we're"]))
+  for order in [LetterKeyArrangement.qwerty, .qwertz, .german] {
+    for width in [375.0, 440.0] {
+      for (word, history, distractors) in [
+        ("do", ["want", "to"], ["duo", "so", "go", "did"]),
+        ("wouldn't", ["i"], ["surfing", "would", "wouldnt", "would've"]),
+        ("at", ["look"], ["sgt", "as", "sat", "it"]),
+        ("here", ["we're"], ["jer", "her", "there", "hear"])
+      ] {
+        let matches = ranked(word, previous: history, order: order, width: width,
+                             words: [word] + distractors)
+        precondition(matches.first == word, "Contextual gesture \(word): \(matches)")
+      }
+      let centers = D.centers(arrangement: order, fullWidth: width)
+      let path = D.normalizedSpelling("its").compactMap { centers[String($0)] }
+      let alternatives = ["its", "it's"]
+      let untrained = Dictionary(uniqueKeysWithValues: alternatives.map {
+        ($0, D.lexicalBonus(word: $0, language: "en"))
+      })
+      precondition(D.rank(path: path, arrangement: order, fullWidth: width,
+        words: alternatives, lexicalBonuses: untrained).first == "it's")
+      let trained = Dictionary(uniqueKeysWithValues: alternatives.map {
+        ($0, D.lexicalBonus(word: $0, language: "en", selectionCount: $0 == "its" ? 4 : 0))
+      })
+      precondition(D.rank(path: path, arrangement: order, fullWidth: width,
+        words: alternatives, lexicalBonuses: trained).first == "its")
+      let clear = D.normalizedSpelling("keyboard").compactMap { centers[String($0)] }
+      precondition(D.rank(path: clear, arrangement: order, fullWidth: width,
+        words: ["keyboard", "its"], lexicalBonuses: ["keyboard": 0, "its": 24]).first == "keyboard")
+    }
+  }
+  // A noisy two-letter gesture must use context without globally penalizing
+  // the legitimate longer word with the similar trajectory.
+  let doVocabulary = Array(Set(["do", "duo", "so", "go", "did", "dog", "due"]
+    + D.englishFunctionWords + D.englishContractions)).sorted()
+  let doBonuses = Dictionary(uniqueKeysWithValues: doVocabulary.map {
+    (D.surfaceKey($0), D.lexicalBonus(word: $0, language: "en", preceding: ["want", "to"]))
+  })
+  let noisyDo = [LatinSwipePoint(x: 137.09643735409543, y: 52.879139479294764),
+                 LatinSwipePoint(x: 361.14065707433565, y: 14.041098541852616)]
+  precondition(D.rank(path: noisyDo, arrangement: .qwerty, fullWidth: 440,
+    words: doVocabulary, lexicalBonuses: doBonuses).first == "do")
+  for order in [LetterKeyArrangement.qwerty, .qwertz, .german] {
+    for width in [375.0, 440.0] {
+      precondition(ranked("duo", previous: ["the"], order: order, width: width,
+        words: doVocabulary).first == "duo")
+    }
+  }
   print("Common-word, contraction-context, short-glide and language regression PASS")
 }

@@ -336,9 +336,17 @@ final class LatinWordSuggestions {
   func rememberSwipeAlternative(_ word: String, preferred: [String]) {
     let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
       .filter { $0 == "en" || $0 == "de" }
-    guard (2...32).contains(word.count), !codes.isEmpty else { return }
+    guard (2...32).contains(word.count), !codes.isEmpty,
+          word.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return }
+    guard self.defaults != nil else {
+      FeatureDiagnostics.record(.swipe, .unavailable)
+      return
+    }
     let matching = codes.filter { code in
-      if code == "en" && SwipeWordLexicon.shared.contains(word.lowercased()) {
+      if code == "en" && (SwipeWordLexicon.shared.contains(word.lowercased())
+          || LatinSwipeDecoder.englishContractions.contains(where: {
+            LatinSwipeDecoder.surfaceKey($0) == LatinSwipeDecoder.surfaceKey(word)
+          })) {
         return true
       }
       return Self.commonWords[code]?.contains(where: {
@@ -350,7 +358,8 @@ final class LatinWordSuggestions {
     else if codes.count == 1 { selectedLanguage = codes[0] }
     else { selectedLanguage = "und" }
     guard let selectedLanguage else { return }
-    remember(LatinWordSuggestion(text: word, language: selectedLanguage))
+    remember(LatinWordSuggestion(text: LatinSwipeDecoder.surfaceKey(word), language: selectedLanguage))
+    FeatureDiagnostics.record(.swipe, .selected)
   }
 
   @discardableResult
@@ -384,8 +393,7 @@ final class LatinWordSuggestions {
     let languages = codes.isEmpty ? ["en", "de"] : codes
     let preceding = InformalNgramPolicy.preceding(in: context)
     let weights = InformalNgramStore.shared.contextWeights(context: context, current: nil, preferred: languages)
-    let learned = self.learnedSwipeWords(preferred: languages)
-    let learnedKeys = Set(learned.map(D.surfaceKey))
+    let learned = self.learnedSwipeCounts(preferred: languages)
     var words = [String]()
     var bonuses = [String: Double]()
     func offer(_ word: String, code: String, frequency: Int64? = nil, common: Bool = false) {
@@ -394,8 +402,8 @@ final class LatinWordSuggestions {
       let languageBonus = Double(max(0, languages.count - 1 - rank)) * 0.9
       let evidence = D.lexicalBonus(word: word, language: code, frequency: frequency,
                                    preceding: preceding, contextWeight: weights[code + "|" + key] ?? 0,
-                                   learned: learnedKeys.contains(key))
-      let bonus = min(16, max(common ? 3.5 : 0, evidence) + languageBonus)
+                                   selectionCount: learned[key] ?? 0)
+      let bonus = min(24, max(common ? 3.5 : 0, evidence) + languageBonus)
       if bonuses[key] == nil { words.append(word) }
       bonuses[key] = max(bonuses[key] ?? 0, bonus)
     }
@@ -415,23 +423,37 @@ final class LatinWordSuggestions {
         for entry in corpus { offer(entry.word, code: code, frequency: entry.frequency) }
       }
     }
-    for word in learned where bonuses[D.surfaceKey(word)] == nil {
+    // Context suggestions already belong to the same offline word engine.
+    // Include them even if the endpoint-filtered corpus omitted the word.
+    for entry in weights.sorted(by: { $0.key < $1.key }) {
+      let pieces = entry.key.split(separator: "|", maxSplits: 1).map(String.init)
+      guard pieces.count == 2, languages.contains(pieces[0]),
+            (2...32).contains(pieces[1].count),
+            pieces[1].allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { continue }
+      offer(pieces[1], code: pieces[0])
+    }
+    for word in learned.sorted(by: {
+      $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value
+    }).prefix(120).map(\.key) where bonuses[word] == nil {
       offer(word, code: languages[0])
     }
     return (words, bonuses)
   }
 
-  func learnedSwipeWords(preferred: [String]) -> [String] {
+  func learnedSwipeCounts(preferred: [String]) -> [String: Int] {
     var permitted = Set(LatinWordSuggestionPolicy.preferredCodes(preferred))
     if !permitted.isDisjoint(with: ["en", "de"]) { permitted.insert("und") }
     let counts = self.defaults?.dictionary(forKey: self.storageKey) as? [String: Int] ?? [:]
-    return counts.filter { entry in
-      let pieces = entry.key.split(separator: "|", maxSplits: 1).map(String.init)
-      return pieces.count == 2 && permitted.contains(pieces[0])
-        && entry.value > 0 && (2...32).contains(pieces[1].count)
-    }.sorted { $0.value > $1.value }.prefix(120).compactMap { entry in
-      entry.key.split(separator: "|", maxSplits: 1).last.map(String.init)
+    var words = [String: Int]()
+    for (entry, count) in counts where count > 0 {
+      let pieces = entry.split(separator: "|", maxSplits: 1).map(String.init)
+      guard pieces.count == 2, permitted.contains(pieces[0]),
+            (2...32).contains(pieces[1].count),
+            pieces[1].allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { continue }
+      let key = LatinSwipeDecoder.surfaceKey(pieces[1])
+      words[key] = max(words[key] ?? 0, count)
     }
+    return words
   }
 
   static let commonWords: [String: [String]] = [

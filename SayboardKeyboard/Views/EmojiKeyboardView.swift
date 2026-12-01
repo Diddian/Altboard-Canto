@@ -277,10 +277,10 @@ struct EmojiKeyboardView: View {
         RepeatDeleteButton(
           proxy: self.proxy, fixedWidth: 50.kbScaled,
           onDeleteIntercept: self.deleteSearchCharacter,
-          onTapDeleteIntercept: self.deleteSearchCharacter
+          onTapDeleteIntercept: self.deleteSearchCharacter,
+          hasLocalDeletion: { !self.search.isEmpty }
         )
         .accessibilityLabel("Delete search text")
-        .accessibilityAction { _ = self.deleteSearchCharacter() }
       }
       .padding(.horizontal, geometry.alphabetSpecialRowInset.kbScaled)
     }

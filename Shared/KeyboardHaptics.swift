@@ -221,6 +221,14 @@ enum KeyboardHaptics {
     isExtension && activeOwner != nil && activeOwner == sensoryViewOwner
   }
 
+  // Native input clicks use the system keyboard's sound path. Other key
+  // categories retain the recorded samples and the existing silent-mode policy.
+  static func playKeySound(_ sound: KeyboardClickSound) {
+    if (sound == .typing && isExtension) || !sound.play() {
+      UIDevice.current.playInputClick()
+    }
+  }
+
   static func key(
     strength override: Double? = nil,
     enabled overrideEnabled: Bool? = nil,
@@ -229,9 +237,7 @@ enum KeyboardHaptics {
     sound: KeyboardClickSound = .typing
   ) {
     let settings = SharedSettings()
-    if playsSound && !sound.play() {
-      UIDevice.current.playInputClick()
-    }
+    if playsSound { self.playKeySound(sound) }
     let enabled = overrideEnabled ?? settings.keyboardHapticsEnabled
     let strength = min(1.0, max(0.15, override ?? settings.keyboardHapticStrength))
     let forceSample = firstRequestPending

@@ -14,6 +14,38 @@ def read(path):
 
 
 class SettingsContractTests(unittest.TestCase):
+    def test_swipe_choice_counts_affect_actual_ranking(self):
+        suggestions = read("SayboardKeyboard/LatinWordSuggestions.swift")
+        decoder = read("SayboardKeyboard/LatinSwipeDecoder.swift")
+        layout = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        self.assertIn("selectionCount: learned[key] ?? 0", suggestions)
+        self.assertIn("let learned = self.learnedSwipeCounts(preferred: languages)", suggestions)
+        self.assertNotIn("learnedKeys.contains", suggestions)
+        self.assertIn("words[key] = max(words[key] ?? 0, count)", suggestions)
+        self.assertIn("selectionBonus(selectionCount)", decoder)
+        self.assertIn("FeatureDiagnostics.record(.swipe, .selected)", suggestions)
+        self.assertIn("guard self.swipeAlternatives.contains(value)", layout)
+        self.assertIn("if current != value {", layout)
+        self.assertIn("rememberSwipeAlternative(", layout)
+        self.assertIn("for entry in weights.sorted", suggestions)
+        self.assertIn("grammarBonus(word: key, preceding: preceding)", decoder)
+
+    def test_delete_click_tracks_deletion_not_initial_press(self):
+        source = read("SayboardKeyboard/Views/RepeatDeleteButton.swift")
+        proxy = read("SayboardKeyboard/KeyboardViewController.swift")
+        emoji = read("SayboardKeyboard/Views/EmojiKeyboardView.swift")
+        self.assertIn("KeyboardHaptics.key(playsSound: false, sound: .delete)", source)
+        self.assertIn("self.performDelete(repeating: true, repeats: repeats)", source)
+        self.assertIn("self.performDelete(repeating: false)", source)
+        self.assertEqual(source.count("KeyboardHaptics.playKeySound(.delete)"), 1)
+        self.assertIn("if hadText { KeyboardHaptics.playKeySound(.delete) }", source)
+        self.assertIn("intercepted ? hadLocalText : self.proxy.canDeleteBackward()", source)
+        self.assertIn("if document.selectedText?.isEmpty == false { return true }", proxy)
+        self.assertIn("if let before = document.documentContextBeforeInput { return !before.isEmpty }", proxy)
+        self.assertIn("return document.hasText", proxy)
+        self.assertIn("hasLocalDeletion: { !self.search.isEmpty }", emoji)
+        self.assertIn("self.deletionTask?.cancel()", source)
+
     def test_swipe_ranking_uses_frequency_and_live_context(self):
         row = read("SayboardKeyboard/Views/AlphabeticTouchRow.swift")
         layout = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
@@ -71,13 +103,14 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("kAudioServicesPropertyIsUISound", click)
         self.assertIn("AudioServicesDisposeSystemSoundID(id)", click)
         self.assertIn("FeatureDiagnostics.record(.keyboardSound, .fallback)", click)
-        self.assertIn("if playsSound && !sound.play() {", feedback)
+        self.assertIn("if playsSound { self.playKeySound(sound) }", feedback)
+        self.assertIn("if (sound == .typing && isExtension) || !sound.play() {", feedback)
         self.assertEqual(feedback.count("UIDevice.current.playInputClick()"), 1)
         self.assertNotIn("AVAudioSession", click)
         for file in ("SpaceBarKey", "KeyboardReturnKey"):
             self.assertIn("KeyboardHaptics.key(sound: .modifier)",
                           read(f"SayboardKeyboard/Views/{file}.swift"))
-        self.assertIn("KeyboardHaptics.key(sound: .delete)",
+        self.assertIn("KeyboardHaptics.playKeySound(.delete)",
                       read("SayboardKeyboard/Views/RepeatDeleteButton.swift"))
         self.assertIn("KeyboardHaptics.key()",
                       read("SayboardKeyboard/Views/AlphabeticTouchRow.swift"))

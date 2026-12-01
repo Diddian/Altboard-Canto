@@ -121,11 +121,36 @@ enum LatinSwipeDecoder {
   private static let determinerContext: Set<String> = ["a", "an", "the", "my", "your", "his", "her", "their", "our", "its"]
   private static let clauseContext: Set<String> = ["think", "know", "guess", "hope", "believe", "say", "said", "that", "because", "if", "when", "maybe", "sure"]
 
+  // Modest grammatical priors help resolve similar trajectories. They never
+  // exclude a valid word, and all preferences are bounded by the shape score.
+  private static let infinitiveVerbs = Set("be do go get have make see take give use try find need want know think feel work talk look help come leave keep put let say tell ask call show start stop move change read write run walk play wait meet pay open close check learn understand remember enjoy like love buy sell send receive hear watch eat drink live sleep choose decide become".split(separator: " ").map(String.init))
+  private static let subjectPronouns: Set<String> = ["i", "you", "he", "she", "it", "we", "they"]
+  private static let auxiliaries = Set("am is are was were have has had do does did can could will would should shall may might must don't doesn't didn't can't couldn't won't wouldn't shouldn't haven't hasn't hadn't mustn't mightn't could've would've should've might've must've".split(separator: " ").map(String.init))
+  private static let prepositionVerbs: Set<String> = ["look", "stare", "glance", "point", "listen", "speak", "talk", "wait", "think", "laugh", "smile", "shout", "search", "reach", "ask"]
+  private static let prepositions: Set<String> = ["at", "to", "for", "on", "in", "by", "of", "with", "from", "about", "after", "into", "over", "through", "around", "toward", "under", "upon"]
+  private static let copulas: Set<String> = ["am", "is", "are", "was", "were", "i'm", "you're", "he's", "she's", "it's", "we're", "they're"]
+  private static let predicates: Set<String> = ["here", "there", "ready", "right", "wrong", "sure", "fine", "good", "okay", "late", "early", "home", "back", "done", "still", "going", "coming", "working", "waiting", "looking", "trying", "not"]
+
+  static func grammarBonus(word: String, preceding: [String]) -> Double {
+    let key = surfaceKey(word)
+    guard let previous = preceding.last.map(surfaceKey) else { return 0 }
+    if previous == "to" && infinitiveVerbs.contains(key) { return 6 }
+    if subjectPronouns.contains(previous) && auxiliaries.contains(key) { return 6 }
+    if prepositionVerbs.contains(previous) && prepositions.contains(key) { return 6 }
+    if copulas.contains(previous) && predicates.contains(key) { return 5 }
+    return 0
+  }
+
+  static func selectionBonus(_ count: Int) -> Double {
+    guard count > 0 else { return 0 }
+    return min(10, 4 + 2 * log2(Double(count)))
+  }
+
   // Frequency is a bounded preference, not permission to ignore the gesture.
   // The corpus omits apostrophes, so standard contractions need their own floor.
   static func lexicalBonus(word: String, language: String, frequency: Int64? = nil,
                            preceding: [String] = [], contextWeight: Int = 0,
-                           learned: Bool = false) -> Double {
+                           selectionCount: Int = 0) -> Double {
     let key = surfaceKey(word)
     var bonus = frequency.map { min(8, max(0, (log10(Double(max(1, $0))) - 4) * 1.5)) } ?? 0
     if language == "en" {
@@ -160,8 +185,8 @@ enum LatinSwipeDecoder {
       bonus = max(bonus, 7.5)
     }
     bonus += Double(min(18, max(0, contextWeight))) / 3
-    if learned { bonus += 2.5 }
-    return min(16, max(0, bonus))
+    if language == "en" { bonus += grammarBonus(word: key, preceding: preceding) }
+    return min(24, max(0, bonus) + selectionBonus(selectionCount))
   }
 
   // A deliberate centre-to-centre stroke can be shorter than the ordinary
@@ -263,7 +288,7 @@ enum LatinSwipeDecoder {
       } / Double(sampled.count)
       let endpoints = 0.2 * (first.distance(to: a) + last.distance(to: z))
       let prior = lexicalBonuses.isEmpty ? log1p(Double(frequencyOrder)) * 0.18 : 0
-      let bonus = min(16, max(0, lexicalBonuses[surface] ?? 0))
+      let bonus = min(24, max(0, lexicalBonuses[surface] ?? 0))
       // Do not discard a word solely because an extra corner lengthened the trace.
       let rough = location + normalizedLengthCost * 0.72 + endpoints + prior
       if rough < 150 {

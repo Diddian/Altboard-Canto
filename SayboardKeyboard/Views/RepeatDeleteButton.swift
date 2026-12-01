@@ -6,6 +6,7 @@ struct RepeatDeleteButton: View {
   var onDeleteIntercept: (() -> Bool)? = nil
   var onTapDeleteIntercept: (() -> Bool)? = nil
   var onHostDeletion: (() -> Void)? = nil
+  var hasLocalDeletion: (() -> Bool)? = nil
   var fastCompositionRepeat = false
   var nativeEmojiStyle = false
 
@@ -30,25 +31,17 @@ struct RepeatDeleteButton: View {
           .onChanged { _ in
             guard !self.pressed else { return }
             self.pressed = true
-            KeyboardHaptics.key(sound: .delete)
+            KeyboardHaptics.key(playsSound: false, sound: .delete)
             self.didRepeat = false
             self.deletionTask = Task { @MainActor in
               try? await Task.sleep(for: .milliseconds(self.fastCompositionRepeat ? 310 : 420))
               guard !Task.isCancelled else { return }
               self.didRepeat = true
               KeyboardTouchLearning.shared.invalidate()
+              FeatureDiagnostics.record(.keyboardSound, .started)
               var repeats = 0
               while !Task.isCancelled {
-                let intercepted = self.onDeleteIntercept?() ?? false
-                if !intercepted {
-                  if repeats < 24 {
-                    self.proxy.deleteBackward()
-                  } else {
-                    if repeats == 24 { KeyboardHaptics.key(playsSound: false) }
-                    self.proxy.deleteWordBackward()
-                  }
-                  self.onHostDeletion?()
-                }
+                self.performDelete(repeating: true, repeats: repeats)
                 repeats += 1
                 try? await Task.sleep(for: .milliseconds(repeats < 24 ? 85 : 155))
               }
@@ -57,15 +50,12 @@ struct RepeatDeleteButton: View {
           .onEnded { _ in
             self.deletionTask?.cancel()
             self.deletionTask = nil
-            if !self.didRepeat {
-              let intercepted = self.onTapDeleteIntercept?() ?? false
-              if !intercepted {
-                KeyboardTouchLearning.shared.recordDelete()
-                self.proxy.deleteBackward()
+            if self.pressed {
+              if !self.didRepeat {
+                self.performDelete(repeating: false)
               } else {
-                KeyboardTouchLearning.shared.invalidate()
+                FeatureDiagnostics.record(.keyboardSound, .completed)
               }
-              self.onHostDeletion?()
             }
             self.pressed = false
           }
@@ -73,10 +63,39 @@ struct RepeatDeleteButton: View {
       .onDisappear {
         self.deletionTask?.cancel()
         self.deletionTask = nil
+        if self.pressed && self.didRepeat { FeatureDiagnostics.record(.keyboardSound, .cancelled) }
         self.didRepeat = false
         self.pressed = false
         KeyboardTouchLearning.shared.invalidate()
       }
       .accessibilityLabel("Delete; hold to delete characters, then words")
+      .accessibilityAddTraits(.isButton)
+      .accessibilityAction {
+        KeyboardHaptics.key(playsSound: false, sound: .delete)
+        self.performDelete(repeating: false)
+      }
+  }
+
+  private func performDelete(repeating: Bool, repeats: Int = 0) {
+    // Interceptors own local composition/search text; host availability is
+    // checked separately so a hold at the start of a field stays quiet.
+    let hadLocalText = self.hasLocalDeletion?() ?? true
+    let intercepted = (repeating ? self.onDeleteIntercept : self.onTapDeleteIntercept)?() ?? false
+    let hadText = intercepted ? hadLocalText : self.proxy.canDeleteBackward()
+    if !intercepted {
+      if !repeating {
+        KeyboardTouchLearning.shared.recordDelete()
+        self.proxy.deleteBackward()
+      } else if repeats < 24 {
+        self.proxy.deleteBackward()
+      } else {
+        if repeats == 24 { KeyboardHaptics.key(playsSound: false) }
+        self.proxy.deleteWordBackward()
+      }
+    } else if !repeating {
+      KeyboardTouchLearning.shared.invalidate()
+    }
+    if hadText { KeyboardHaptics.playKeySound(.delete) }
+    if !repeating || !intercepted { self.onHostDeletion?() }
   }
 }
