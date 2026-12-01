@@ -51,7 +51,9 @@ class SettingsContractTests(unittest.TestCase):
         )[0]
         self.assertIn('if options.target != .original', body)
         self.assertIn('onCleaned(source)', body)
-        self.assertIn('let translation = await self.processVoiceChunks(source, options: options)', body)
+        self.assertIn('let translation = await self.processVoiceChunks(', body)
+        self.assertIn('conversation: ConversationTranslationContext(', body)
+        self.assertIn('sourceLanguage: sourceLanguage, isRetranslation: isRetranslation', body)
         self.assertNotIn('cleanupOptions', body)
         self.assertIn('guard !Task.isCancelled', body)
         self.assertIn('Correct clear ASR and source grammar mistakes',

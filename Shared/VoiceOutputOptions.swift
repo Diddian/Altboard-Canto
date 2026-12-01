@@ -190,11 +190,7 @@ enum VoiceOutputPrompt {
 
   private static func sourceGuidance(for options: VoiceOutputConfiguration) -> String {
     guard options.target != .original else { return "" }
-    let meaning = "Read colloquial Cantonese as Cantonese. Preserve time references and whether a question asks yes/no or asks when."
-    let german = options.target == .german
-      || (options.target == .custom && options.customLanguage.lowercased() == "de")
-    guard german else { return meaning }
-    return meaning + " Cantonese → German: 聽日 / 听日 = morgen, 今日 = heute, 得閒 / 得闲 = Zeit haben. Example: 唔知你聽日會唔會得閒呢？ → Ich frage mich, ob du morgen Zeit hast."
+    return "Recognize colloquial Cantonese and code-switching. Preserve who said what, time references, uncertainty and the type of question."
   }
 
   static func retryPrompt(for options: VoiceOutputConfiguration) -> String {
@@ -273,7 +269,8 @@ enum VoiceOutputPrompt {
 
 enum VoiceLanguageValidator {
   static func matches(
-    _ output: String, target: VoiceOutputTarget, customLanguage: String = ""
+    _ output: String, target: VoiceOutputTarget, customLanguage: String = "",
+    checksShortUtterances: Bool = false
   ) -> Bool {
     guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
     if target == .original { return true }
@@ -289,30 +286,16 @@ enum VoiceLanguageValidator {
           "yue", "yue-hk"].contains(code) {
         return Self.matches(output, target: code.hasPrefix("yue") ? .cantonese : .traditionalChinese)
       }
-      guard output.count >= 60 else { return true }
       let expected = NLLanguage(rawValue: String(code.split(separator: "-")[0]))
-      let recognizer = NLLanguageRecognizer()
-      recognizer.processString(output)
-      let hypotheses = recognizer.languageHypotheses(withMaximum: 3)
-      if let strongest = hypotheses.max(by: { $0.value < $1.value }),
-         strongest.key != expected, strongest.value > 0.90,
-         (hypotheses[expected] ?? 0) < 0.05 { return false }
-      return true
+      return self.matchesDetectedLanguage(output, expected: expected,
+        checksShortUtterances: checksShortUtterances)
     }
     switch target {
     case .german, .english:
       if han >= 3 && han * 2 > latin { return false }
-      guard output.count >= 60 else { return true }
-      let recognizer = NLLanguageRecognizer()
-      recognizer.processString(output)
-      let hypotheses = recognizer.languageHypotheses(withMaximum: 3)
       let expected: NLLanguage = target == .german ? .german : .english
-      if let strongest = hypotheses.max(by: { $0.value < $1.value }),
-         strongest.key != expected, strongest.value > 0.90,
-         (hypotheses[expected] ?? 0) < 0.05 {
-        return false
-      }
-      return true
+      return self.matchesDetectedLanguage(output, expected: expected,
+        checksShortUtterances: checksShortUtterances)
     case .cantonese, .traditionalChinese:
       let foreignScript = output.unicodeScalars.contains {
         (0x3040...0x30FF).contains($0.value) || (0x31F0...0x31FF).contains($0.value)
@@ -333,6 +316,23 @@ enum VoiceLanguageValidator {
     case .original, .custom:
       return true
     }
+  }
+
+  private static func matchesDetectedLanguage(
+    _ output: String, expected: NLLanguage, checksShortUtterances: Bool
+  ) -> Bool {
+    let short = output.count < 60
+    if short {
+      guard checksShortUtterances,
+            output.split(whereSeparator: \.isWhitespace).count >= 4
+      else { return true }
+    }
+    let recognizer = NLLanguageRecognizer()
+    recognizer.processString(output)
+    let hypotheses = recognizer.languageHypotheses(withMaximum: 3)
+    guard let strongest = hypotheses.max(by: { $0.value < $1.value }) else { return true }
+    return strongest.key == expected || strongest.value <= (short ? 0.97 : 0.90)
+      || (hypotheses[expected] ?? 0) >= 0.05
   }
 }
 

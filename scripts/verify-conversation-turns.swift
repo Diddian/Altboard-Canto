@@ -12,10 +12,37 @@ struct VerifyConversationTurns {
     let german = VoiceOutputConfiguration(
       cleanupEnabled: false, target: .german, register: .faithful, customLanguage: ""
     )
-    for prompt in [VoiceOutputPrompt.compactPrompt(for: german), VoiceOutputPrompt.retryPrompt(for: german)] {
-      precondition(prompt.contains("聽日 / 听日 = morgen"))
-      precondition(prompt.contains("yes/no") && prompt.contains("ob du morgen Zeit hast"))
+    let cantonese = ConversationTranslationContext(sourceLanguage: "yue")
+    let english = ConversationTranslationContext(sourceLanguage: "en")
+    for retry in [false, true] {
+      let prompt = cantonese.prompt(for: german, retry: retry)
+      precondition(prompt.contains("German") && prompt.contains("likely source language"))
+      precondition(prompt.contains("yes/no") && prompt.contains("uncertainty"))
+      precondition(prompt.contains("Check the meaning against the source") == retry)
     }
+    let retranslation = ConversationTranslationContext(sourceLanguage: "yue", isRetranslation: true)
+    precondition(retranslation.prompt(for: german, retry: false).contains("Check the meaning against the source"))
+    precondition(!cantonese.preservesRelativeDay(
+      source: "唔知你聽日會唔會得閒呢？", output: "Wann ist dir heute Zeit?", options: german
+    ))
+    precondition(cantonese.preservesRelativeDay(
+      source: "我後日先交份合約。", output: "Ich reiche den Vertrag erst übermorgen ein.", options: german
+    ))
+    precondition(!cantonese.preservesRelativeDay(
+      source: "我聽日先返嚟。", output: "Ich komme heute Morgen zurück.", options: german
+    ))
+    precondition(cantonese.preservesRelativeDay(
+      source: "今日唔得，聽日得。", output: "Morgen geht es, heute nicht.", options: german
+    ))
+    precondition(!english.preservesRelativeDay(
+      source: "Can we talk the day after tomorrow?", output: "Können wir morgen reden?", options: german
+    ))
+    precondition(english.preservesRelativeDay(
+      source: "Can we talk tomorrow?", output: "Können wir am folgenden Tag reden?", options: german
+    ))
+    precondition(VoiceLanguageValidator.matches(
+      "Ich weiß nicht, ob du morgen Zeit hast.", target: .german, checksShortUtterances: true
+    ))
     precondition(ConversationTurnPolicy.maximumCaptureSeconds == 25)
     precondition(ConversationTurnPolicy.maximumRecoverySeconds == 35)
     precondition(ConversationTurnPolicy.recoverySampleRate == 16_000)

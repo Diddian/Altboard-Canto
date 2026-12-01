@@ -56,6 +56,7 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   func processConversationTurn(
     _ source: String, options: VoiceOutputConfiguration,
+    sourceLanguage: String? = nil, isRetranslation: Bool = false,
     onCleaned: @escaping @MainActor (String) -> Void
   ) async -> String? {
     guard !source.isEmpty, !Task.isCancelled else { return nil }
@@ -93,7 +94,12 @@ final class LLMProcessingCoordinator: ObservableObject {
 
     guard !Task.isCancelled else { return nil }
     let translateStarted = CFAbsoluteTimeGetCurrent()
-    let translation = await self.processVoiceChunks(source, options: options)
+    let translation = await self.processVoiceChunks(
+      source, options: options,
+      conversation: ConversationTranslationContext(
+        sourceLanguage: sourceLanguage, isRetranslation: isRetranslation
+      )
+    )
     if translation != nil {
       FeatureDiagnostics.record(
         .voiceOutput, .completed,
@@ -110,7 +116,8 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func processVoiceChunks(
-    _ input: String, options: VoiceOutputConfiguration
+    _ input: String, options: VoiceOutputConfiguration,
+    conversation: ConversationTranslationContext? = nil
   ) async -> String? {
     var output = ""
     for chunk in MeetingTranslationPolicy.chunks(input) {
@@ -118,7 +125,9 @@ final class LLMProcessingCoordinator: ObservableObject {
         FeatureDiagnostics.record(.voiceOutput, .cancelled)
         return nil
       }
-      guard let processed = await self.processVoiceChunk(chunk, options: options) else { return nil }
+      guard let processed = await self.processVoiceChunk(
+        chunk, options: options, conversation: conversation
+      ) else { return nil }
       output = MeetingTranslationPolicy.combined(output, next: processed)
     }
     guard !Task.isCancelled else {
@@ -215,14 +224,17 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func processVoiceChunk(
-    _ input: String, options: VoiceOutputConfiguration
+    _ input: String, options: VoiceOutputConfiguration,
+    conversation: ConversationTranslationContext? = nil
   ) async -> String? {
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
       guard !Task.isCancelled else { return nil }
+      let prompt = conversation?.prompt(for: options, retry: attempt > 1)
+        ?? (attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options)
+          : VoiceOutputPrompt.retryPrompt(for: options))
       result = await self.runInferenceWithTimeout(
-        systemPrompt: attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options)
-          : VoiceOutputPrompt.retryPrompt(for: options),
+        systemPrompt: prompt,
         userText: input, assistantPrefill: "",
         maxOutputTokens: min(512, max(192, input.utf8.count * 2))
       )
@@ -230,8 +242,10 @@ final class LLMProcessingCoordinator: ObservableObject {
       if let candidate = result?.trimmingCharacters(in: .whitespacesAndNewlines),
          !candidate.isEmpty,
          VoiceLanguageValidator.matches(
-           candidate, target: options.target, customLanguage: options.customLanguage
+           candidate, target: options.target, customLanguage: options.customLanguage,
+           checksShortUtterances: conversation != nil
          ),
+         conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
         self.lastVoiceOutputIssue = nil
         return CantoneseOutput.normalizeForOutput(candidate, options: options)
@@ -251,10 +265,16 @@ final class LLMProcessingCoordinator: ObservableObject {
       return nil
     }
     guard VoiceLanguageValidator.matches(
-      output, target: options.target, customLanguage: options.customLanguage
+      output, target: options.target, customLanguage: options.customLanguage,
+      checksShortUtterances: conversation != nil
     ) else {
       self.lastVoiceOutputIssue = "The result was not in the requested language. Try another Text Model."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidTargetLanguage)
+      return nil
+    }
+    if conversation?.preservesRelativeDay(source: input, output: output, options: options) == false {
+      self.lastVoiceOutputIssue = "The translation changed the day mentioned. Original transcript saved."
+      FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .changedRelativeDay)
       return nil
     }
     if input.count >= 30, output.count > max(input.count * 4, input.count + 200) {

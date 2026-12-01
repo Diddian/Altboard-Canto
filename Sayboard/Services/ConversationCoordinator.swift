@@ -265,7 +265,9 @@ final class ConversationCoordinator: ObservableObject {
     }
 
     self.status = "Preparing transcript and translation…"
-    let translation = await coordinator.processConversationTurn(source, options: options) {
+    let translation = await coordinator.processConversationTurn(
+      source, options: options, sourceLanguage: self.turns[index].detectedLanguageCode
+    ) {
       [weak self] cleaned in
       guard let self, self.turns.indices.contains(index),
             self.turns[index].id == turnID else { return }
@@ -291,7 +293,7 @@ final class ConversationCoordinator: ObservableObject {
       FeatureDiagnostics.record(.conversation, .completed)
     } else {
       self.turns[index].status = .translationFailed
-      self.status = "Translation failed. Original saved; retry this turn."
+      self.status = coordinator.lastVoiceOutputIssue ?? "Translation failed. Original saved; retry this turn."
       FeatureDiagnostics.record(.conversation, .failed)
     }
     _ = self.persistDraft()
@@ -318,17 +320,25 @@ final class ConversationCoordinator: ObservableObject {
         return
       }
       self.status = "Retrying translation…"
-      let output = await coordinator.processVoiceDictation(
-        turn.cleanedSourceText ?? turn.sourceText, options: options
-      )
+      FeatureDiagnostics.record(.conversation, .resumed, operationID: turnID.uuidString)
+      let language = ConversationTurnPolicy.sourceLanguage(for: turn.sourceText, detected: turn.detectedLanguageCode)
+      let output = await coordinator.processConversationTurn(
+        turn.sourceText, options: options, sourceLanguage: language, isRetranslation: true
+      ) { [weak self] cleaned in
+        guard let self, self.turns.indices.contains(index), self.turns[index].id == turnID else { return }
+        self.turns[index].cleanedSourceText = cleaned == turn.sourceText ? nil : cleaned
+      }
       guard self.processing, self.turns.indices.contains(index),
             self.turns[index].id == turnID else { return }
-      if let output, !output.isEmpty {
+      if options.target == .original {
+        self.turns[index].status = .original
+        self.status = "Transcript ready"
+      } else if let output, !output.isEmpty {
         self.turns[index].translatedText = output
         self.turns[index].status = .translated
         self.status = "Translation ready"
       } else {
-        self.status = "Translation still unavailable. Original saved."
+        self.status = coordinator.lastVoiceOutputIssue ?? "Translation still unavailable. Original saved."
       }
       _ = self.persistDraft()
       return

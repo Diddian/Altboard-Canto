@@ -59,8 +59,9 @@ struct ConversationView: View {
     Menu {
       Toggle("Clean Up Speech After Recording", isOn: self.$cleanupEnabled)
         .disabled(self.conversation.recordingSide != nil || self.conversation.processing)
-      if let last = self.conversation.turns.last, last.needsRetry {
-        Button("Retry Last Turn", systemImage: "arrow.clockwise") {
+      if let last = self.conversation.turns.last, last.needsRetry || last.status == .translated {
+        Button(last.status == .translated ? "Retranslate Last Turn" : "Retry Last Turn",
+               systemImage: "arrow.clockwise") {
           Task { await self.conversation.retry(last.id, using: self.speechService) }
         }.disabled(self.conversation.processing || self.conversation.recordingSide != nil)
       }
