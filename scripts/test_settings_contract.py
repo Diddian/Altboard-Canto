@@ -40,10 +40,10 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("keyboardModifierGain", playback)
         self.assertNotIn("keyboardDeleteGain", playback)
         self.assertIn("GAIN_DB = -11.5", generator)
-        self.assertIn('KINDS = ("modifier", "delete")', generator)
-        self.assertIn('self == .typing ? "" : "-calibrated"', playback)
+        self.assertIn('KINDS = ("typing", "modifier", "delete")', generator)
+        self.assertIn('let resource = "altboard-key-" + self.rawValue + "-calibrated"', playback)
         self.assertIn("Self.loaded[resource]", playback)
-        self.assertIn("if (sound == .typing && isExtension) || !sound.play() {", playback)
+        self.assertIn("if !sound.play() {", playback)
         self.assertLess(workflow.index("python3 scripts/generate-key-sound-gains.py"), workflow.index("xcodegen generate"))
         self.assertIn("--expect-key-sound-gains", workflow)
 
@@ -148,7 +148,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("AudioServicesDisposeSystemSoundID(id)", click)
         self.assertIn("FeatureDiagnostics.record(.keyboardSound, .fallback)", click)
         self.assertIn("if playsSound { self.playKeySound(sound) }", feedback)
-        self.assertIn("if (sound == .typing && isExtension) || !sound.play() {", feedback)
+        self.assertIn("if !sound.play() {", feedback)
         self.assertEqual(feedback.count("UIDevice.current.playInputClick()"), 1)
         self.assertNotIn("AVAudioSession", click)
         for file in ("SpaceBarKey", "KeyboardReturnKey"):
@@ -212,7 +212,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn(".frame(height: 31)", selection)
         self.assertNotIn('.frame(width: 24)', selection)
 
-    def test_opt_in_spelling_and_native_key_clicks(self):
+    def test_opt_in_spelling_and_native_click_fallback(self):
         settings = read("Sayboard/Views/KeyboardCustomizationView.swift")
         shared = read("Shared/SharedSettings.swift")
         controller = read("SayboardKeyboard/KeyboardViewController.swift")

@@ -160,8 +160,7 @@ enum KeyboardClickSound: String {
   private static var unavailable = Set<String>()
 
   func play() -> Bool {
-    let suffix = self == .typing ? "" : "-calibrated"
-    let resource = "altboard-key-" + self.rawValue + suffix
+    let resource = "altboard-key-" + self.rawValue + "-calibrated"
     guard !Self.unavailable.contains(resource) else { return false }
     if let id = Self.loaded[resource] {
       AudioServicesPlaySystemSound(id)
@@ -223,10 +222,8 @@ enum KeyboardHaptics {
     isExtension && activeOwner != nil && activeOwner == sensoryViewOwner
   }
 
-  // Native input clicks use the system keyboard's sound path. Other key
-  // categories retain the recorded samples and the existing silent-mode policy.
   static func playKeySound(_ sound: KeyboardClickSound) {
-    if (sound == .typing && isExtension) || !sound.play() {
+    if !sound.play() {
       UIDevice.current.playInputClick()
     }
   }

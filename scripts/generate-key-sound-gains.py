@@ -6,7 +6,7 @@ from pathlib import Path
 import struct
 import wave
 
-KINDS = ("modifier", "delete")
+KINDS = ("typing", "modifier", "delete")
 GAIN_DB = -11.5
 
 
@@ -45,4 +45,4 @@ if __name__ == "__main__":
     parser.add_argument("root", type=Path, nargs="?", default=Path("KeyboardSoundResources"))
     args = parser.parse_args()
     generate(args.root)
-    print(f"Verified modifier and Backspace sounds at {GAIN_DB} dB")
+    print(f"Verified typing, modifier and Backspace sounds at {GAIN_DB} dB")
