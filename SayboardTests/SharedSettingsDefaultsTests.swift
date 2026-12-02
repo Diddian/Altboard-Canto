@@ -46,26 +46,17 @@ struct SharedSettingsDefaultsTests {
   }
 
   @Test
-  func keyboardInteractionSettingsPersistIndependently() throws {
+  func keyboardHoldDelayPersistsAndClamps() throws {
     let suiteName = Self.uniqueSuiteName()
     let defaults = try #require(UserDefaults(suiteName: suiteName))
     defer { Self.cleanup(suiteName: suiteName) }
     let settings = SharedSettings(defaults: defaults)
     #expect(settings.keyboardHoldMilliseconds == 350)
-    #expect(settings.keyboardModifierGain == -12)
-    #expect(settings.keyboardDeleteGain == -14)
     settings.keyboardHoldMilliseconds = 525
-    settings.keyboardModifierGain = -20
-    settings.keyboardDeleteGain = -8
     let restored = SharedSettings(defaults: defaults)
     #expect(restored.keyboardHoldMilliseconds == 525)
-    #expect(restored.keyboardModifierGain == -20)
-    #expect(restored.keyboardDeleteGain == -8)
     settings.keyboardHoldMilliseconds = Int.max
-    settings.keyboardModifierGain = Int.min
     #expect(restored.keyboardHoldMilliseconds == 800)
-    #expect(restored.keyboardModifierGain == -30)
-    #expect(restored.keyboardDeleteGain == -8)
   }
 
   @Test

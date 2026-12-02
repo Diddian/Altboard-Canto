@@ -533,10 +533,6 @@ enum KeyboardLifecycleTrace {
     ]
   }
 
-  static func handoffReview() -> [String: Any] {
-    handoffReview(for: entries())
-  }
-
   static func exportJSON() -> String {
     let events = entries()
     let document: [String: Any] = [

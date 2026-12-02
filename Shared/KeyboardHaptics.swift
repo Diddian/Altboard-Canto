@@ -156,15 +156,12 @@ private enum KeyboardCoreHaptic {
 enum KeyboardClickSound: String {
   case typing, modifier, delete
 
-  // The resource set is finite (33 sounds); IDs live for the process lifetime.
   private static var loaded = [String: SystemSoundID]()
   private static var unavailable = Set<String>()
 
   func play() -> Bool {
-    let settings = SharedSettings()
-    let gain = self == .modifier ? settings.keyboardModifierGain
-      : self == .delete ? settings.keyboardDeleteGain : 0
-    let resource = KeyboardInteractionPolicy.soundResource(kind: self.rawValue, gain: gain)
+    let suffix = self == .typing ? "" : "-calibrated"
+    let resource = "altboard-key-" + self.rawValue + suffix
     guard !Self.unavailable.contains(resource) else { return false }
     if let id = Self.loaded[resource] {
       AudioServicesPlaySystemSound(id)

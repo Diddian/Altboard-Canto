@@ -42,7 +42,7 @@ struct LearningDataSettingsView: View {
       } header: {
         Text("Your Data")
       } footer: {
-        Text("Export includes explicit speech correction pairs and aggregate keyboard preferences, but not recordings or transcripts. Reset only affects learned keyboard selections; it does not delete recordings, speech correction rules or downloaded models.")
+        Text("Export includes explicit speech correction pairs and aggregate keyboard preferences, but not recordings or transcripts. Reset clears learned keyboard selections and touch boundaries; it does not delete recordings, speech correction rules or downloaded models.")
       }
     }
     .navigationTitle("Learned Suggestions")

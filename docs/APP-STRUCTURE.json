@@ -39,7 +39,6 @@
     "Sayboard/Views/SettingsView.swift": "tracked",
     "Sayboard/Views/SetupView.swift": "tracked",
     "Sayboard/Views/SpeechLanguagesSettingsView.swift": "tracked",
-    "Sayboard/Views/SwipeTouchDiagnosticsView.swift": "tracked",
     "Sayboard/Views/TextOutputSection.swift": "tracked",
     "Sayboard/Views/VoiceOutputSettingsView.swift": "tracked",
     "SayboardKeyboard/Info.plist": "tracked",
@@ -430,57 +429,63 @@
               "id": "settings.keyboard.key-order"
             },
             {
-              "label": "Auto-capitalization",
+              "label": "Long-press delay / Reset long-press delay",
               "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "setting": "SharedKey.keyboardAutoCapitalizationEnabled",
-              "source_anchor": "Toggle(\"Auto-capitalization\"",
-              "id": "settings.keyboard.customization.auto-capitalization"
-            },
-            {
-              "label": "Double-Space Period",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "setting": "SharedKey.periodShortcutEnabled",
-              "source_anchor": "Toggle(\"Double-Space Period\"",
-              "id": "settings.keyboard.customization.double-space-period"
-            },
-            {
-              "label": "Haptic Feedback",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "setting": "SharedKey.keyboardHapticsEnabled",
-              "source_anchor": "Toggle(\"Haptic Feedback\"",
-              "id": "settings.keyboard.customization.haptic-feedback"
-            },
-            {
-              "id": "settings.keyboard.haptic-settings",
-              "label": "Haptic Settings",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "initially_expanded": false,
-              "children": [
-                {
-                  "id": "settings.keyboard.haptic-settings.haptic-strength",
-                  "label": "Haptic Strength",
-                  "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-                  "source_anchor": "Text(\"Haptic Strength\")"
-                },
-                {
-                  "id": "settings.keyboard.haptic-settings.reset",
-                  "label": "Reset Haptic Feedback",
-                  "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-                  "source_anchor": "Reset Haptic Feedback"
-                }
-              ]
+              "setting": "SharedKey.keyboardHoldMilliseconds",
+              "source_anchor": "LabeledContent(\"Long-press delay\"",
+              "id": "settings.keyboard.hold-delay"
             },
             {
               "label": "Keyboard Customization",
               "owner": "Sayboard/Views/KeyboardSettingsView.swift",
               "children": [
                 {
+                  "label": "Auto-capitalization",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardAutoCapitalizationEnabled",
+                  "source_anchor": "Toggle(\"Auto-capitalization\"",
+                  "id": "settings.keyboard.customization.auto-capitalization",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Auto-Correction",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardAutoCorrectionEnabled",
+                  "source_anchor": "Toggle(\"Auto-Correction\"",
+                  "id": "settings.keyboard.customization.auto-correction",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Spell Check",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardSpellCheckingEnabled",
+                  "source_anchor": "Toggle(\"Spell Check\"",
+                  "id": "settings.keyboard.customization.spell-check",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Double-Space Period",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.periodShortcutEnabled",
+                  "source_anchor": "Toggle(\"Double-Space Period\"",
+                  "id": "settings.keyboard.customization.double-space-period",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Learn Touch Boundaries",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardAdaptiveTouchEnabled",
+                  "source_anchor": "Toggle(\"Learn Touch Boundaries\"",
+                  "id": "settings.keyboard.customization.learn-touch-boundaries",
+                  "condition": "Alphabet keyboard"
+                },
+                {
                   "label": "Extra Globe Key",
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.keyboardShowGlobeKey",
                   "source_anchor": "\"Extra Globe Key\"",
                   "id": "settings.keyboard.customization.extra-globe-key",
-                  "condition": "temporarily disabled; saved preference retained"
+                  "condition": "off by default"
                 },
                 {
                   "label": "Settings Key",
@@ -501,7 +506,7 @@
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.keyboardShowAIButton",
                   "source_anchor": "\"AI Key\"",
-                  "condition": "disabled when AI Actions is off; runtime toolbar additionally needs a usable text model",
+                  "condition": "runtime toolbar also needs a usable text model",
                   "id": "settings.keyboard.customization.ai-key"
                 }
               ],
@@ -649,30 +654,6 @@
                   "id": "settings.app.diagnostics.audio-and-device"
                 },
                 {
-                  "label": "Keyboard Touch Diagnostics",
-                  "owner": "Sayboard/Views/DiagnosticsView.swift",
-                  "children": [
-                    {
-                      "label": "Show Key Touch Areas",
-                      "owner": "Sayboard/Views/DiagnosticsView.swift",
-                      "id": "settings.app.diagnostics.keyboard-touch-diagnostics.show-key-touch-areas"
-                    },
-                    {
-                      "label": "Swipe & Touch Counters, Learning and Reset",
-                      "owner": "Sayboard/Views/DiagnosticsView.swift",
-                      "children": [
-                        {
-                          "label": "Aggregate touch/swipe counters and learning/reset controls",
-                          "owner": "Sayboard/Views/SwipeTouchDiagnosticsView.swift",
-                          "id": "settings.app.diagnostics.keyboard-touch-diagnostics.swipe-touch-counters-learning-and-reset.aggregate-touch-swipe-counters-and-learning-reset-controls"
-                        }
-                      ],
-                      "id": "settings.app.diagnostics.keyboard-touch-diagnostics.swipe-touch-counters-learning-and-reset"
-                    }
-                  ],
-                  "id": "settings.app.diagnostics.keyboard-touch-diagnostics"
-                },
-                {
                   "label": "Live Dictation",
                   "owner": "Sayboard/Views/DiagnosticsView.swift",
                   "id": "settings.app.diagnostics.live-dictation"
@@ -742,6 +723,12 @@
                   "condition": "non-APPSTORE builds",
                   "initially_expanded": false,
                   "children": [
+                    {
+                      "label": "Input Field Tester",
+                      "owner": "Sayboard/Views/DiagnosticsView.swift",
+                      "source_anchor": "NavigationLink(\"Input Field Tester\")",
+                      "id": "settings.app.diagnostics.development-traces.input-field-tester"
+                    },
                     {
                       "id": "settings.app.diagnostics.development-traces.0",
                       "label": "Keyboard lifecycle / Feature milestones counts",
@@ -925,7 +912,6 @@
     "Source owners and anchor checks are structural contracts; existing reference SHAs are historical, never a reason to rewrite current working code.",
     "Meetings require a supported speech model but no separate enable switch. Rewrite & Translate is controlled by the Keyboard AI Key and available downloaded model, not by a separate Enabled toggle.",
     "Automatic clipboard copy is no longer offered; explicit clipboard recovery after changed host inputs remains permitted.",
-    "Keyboard has a separate, collapsed Haptic Settings disclosure for strength and reset; the existing keyboard haptic engine remains the sole owner.",
     "Custom voice output language uses Apply/Cancel without replacing the saved target on invalid input; clearing the compiled model cache requires confirmation.",
     "Runtime state architecture: the 44-family model, ownership contracts and seven Globe/haptic/output review areas are in `docs/state-audit/state-machines.json`; diagrams are in `docs/state-audit/STATE-WORKFLOW.md`. Build 199 CI passed; physical acceptance is pending."
   ],

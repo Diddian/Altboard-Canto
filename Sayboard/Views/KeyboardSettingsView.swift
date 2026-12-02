@@ -8,20 +8,8 @@ struct KeyboardSettingsView: View {
   private var microphoneLayoutRaw = MicrophoneKeyboardLayout.defaultLayout.rawValue
   @AppStorage(SharedKey.keyboardLetterArrangement, store: UserDefaults(suiteName: AppGroup.identifier))
   private var letterArrangementRaw = LetterKeyArrangement.qwertz.rawValue
-  @AppStorage(SharedKey.keyboardAutoCapitalizationEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var autoCapitalize = true
-  @AppStorage(SharedKey.periodShortcutEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var periodShortcut = true
-  @AppStorage(SharedKey.keyboardAutoCorrectionEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var autoCorrectionEnabled = false
-  @AppStorage(SharedKey.keyboardSpellCheckingEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var spellCheckingEnabled = false
   @AppStorage(SharedKey.keyboardHoldMilliseconds, store: AppGroup.sharedDefaults ?? .standard)
   private var holdMilliseconds = KeyboardInteractionPolicy.defaultHoldMilliseconds
-  @AppStorage(SharedKey.keyboardHapticsEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var hapticsEnabled = true
-  @AppStorage(SharedKey.keyboardHapticStrength, store: AppGroup.sharedDefaults ?? .standard)
-  private var hapticStrength = SharedSettings.defaultKeyboardHapticStrength
   @AppStorage(SharedKey.keyboardShowGlobeKey, store: AppGroup.sharedDefaults ?? .standard)
   private var showExtraGlobeKey = false
   @AppStorage(SharedKey.keyboardShowSettingsKey, store: AppGroup.sharedDefaults ?? .standard)
@@ -85,37 +73,16 @@ struct KeyboardSettingsView: View {
         }
         .pickerStyle(.menu)
       }
-      if self.selectedKind == .alphabetic {
-        Toggle("Auto-capitalization", isOn: self.$autoCapitalize)
-        Toggle("Auto-Correction", isOn: self.$autoCorrectionEnabled)
-        Toggle("Spell Check", isOn: self.$spellCheckingEnabled)
-        Toggle("Double-Space Period", isOn: self.$periodShortcut)
-      }
       Stepper(value: self.$holdMilliseconds, in: KeyboardInteractionPolicy.holdRange,
               step: KeyboardInteractionPolicy.holdStep) {
         LabeledContent("Long-press delay", value: "\(self.holdMilliseconds) ms")
       }
-      Text("Applies to custom key holds, including alternate characters, cursor trackpad, Backspace, microphone, AI and Translate. Reopen the keyboard to apply. System Globe gestures are unchanged.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
       Button("Reset long-press delay") {
         self.holdMilliseconds = KeyboardInteractionPolicy.defaultHoldMilliseconds
       }
-      Toggle("Haptic Feedback", isOn: self.$hapticsEnabled)
-      DisclosureGroup {
-        Slider(value: self.$hapticStrength, in: 0.15...1.0, step: 0.05) {
-          Text("Haptic Strength")
-        }
-        .disabled(!self.hapticsEnabled)
-        Button("Reset Haptic Feedback", systemImage: "arrow.counterclockwise") {
-          SharedSettings().resetKeyboardHaptics()
-        }
-      } label: {
-        Label("Haptic Settings", systemImage: "hand.tap")
-      }
       DisclosureGroup {
         KeyboardCustomizationView(
-          inline: true,
+          showsTypingOptions: self.selectedKind == .alphabetic,
           showGlobe: self.$showExtraGlobeKey,
           showSettingsKey: self.$showSettingsKey,
           showOutputButton: self.$showOutputLanguageButton,

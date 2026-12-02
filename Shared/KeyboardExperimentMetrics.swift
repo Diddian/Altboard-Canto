@@ -33,22 +33,6 @@ enum KeyboardExperimentMetrics {
     }
   }
 
-  static func recordGesture(points: Int, trailUpdates: Int, matches: Int, reason: String,
-                            defaults: UserDefaults? = AppGroup.sharedDefaults) {
-    guard defaults?.bool(forKey: SharedKey.keyboardSwipeDiagnosticsEnabled) == true else { return }
-    let allowed = ["matched", "no-candidate", "tap-or-short", "cancelled"]
-    update({ metrics in
-      metrics.gestures += 1
-      metrics.matchedGestures += matches > 0 ? 1 : 0
-      metrics.unmatchedGestures += matches == 0 && reason != "cancelled" ? 1 : 0
-      metrics.cancelledGestures += reason == "cancelled" ? 1 : 0
-      metrics.emittedTrailFrames += max(0, trailUpdates)
-      metrics.lastPointCount = max(0, min(384, points))
-      metrics.lastMatchCount = max(0, min(3, matches))
-      metrics.lastReason = allowed.contains(reason) ? reason : "unknown"
-    }, defaults: defaults)
-  }
-
   static func calibration(row: Int, keyCount: Int,
                           defaults: UserDefaults? = AppGroup.sharedDefaults) -> [Double] {
     guard keyCount >= 2, (0...2).contains(row) else { return [] }

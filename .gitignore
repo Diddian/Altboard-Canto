@@ -2,6 +2,7 @@
 *.xcworkspace/
 
 DerivedData/
+KeyboardSoundResources/*-calibrated.wav
 build/
 *.ipa
 *.dSYM.zip

@@ -30,17 +30,20 @@ class SettingsContractTests(unittest.TestCase):
         mic = read("SayboardKeyboard/Views/Layouts/MicAnimatedButton.swift")
         self.assertIn("holdThreshold: Double(delay) / 1_000", mic)
 
-    def test_sound_calibration_stays_in_diagnostics_and_uses_system_sound(self):
+    def test_custom_key_sounds_use_fixed_calibration_and_system_playback(self):
         diagnostics = read("Sayboard/Views/DiagnosticsView.swift")
+        settings = read("Sayboard/Views/KeyboardSettingsView.swift")
         playback = read("Shared/KeyboardHaptics.swift")
-        ordinary = read("Sayboard/Views/KeyboardSettingsView.swift")
-        self.assertIn("SharedKey.keyboardModifierGain", diagnostics)
-        self.assertIn("SharedKey.keyboardDeleteGain", diagnostics)
-        self.assertNotIn("SharedKey.keyboardModifierGain", ordinary)
-        self.assertIn("KeyboardInteractionPolicy.soundResource(kind:", playback)
+        generator = read("scripts/generate-key-sound-gains.py")
+        workflow = read(".github/workflows/build-unsigned-ipa.yml")
+        self.assertNotIn("Keyboard Sound Calibration", diagnostics + settings)
+        self.assertNotIn("keyboardModifierGain", playback)
+        self.assertNotIn("keyboardDeleteGain", playback)
+        self.assertIn("GAIN_DB = -11.5", generator)
+        self.assertIn('KINDS = ("modifier", "delete")', generator)
+        self.assertIn('self == .typing ? "" : "-calibrated"', playback)
         self.assertIn("Self.loaded[resource]", playback)
         self.assertIn("if (sound == .typing && isExtension) || !sound.play() {", playback)
-        workflow = read(".github/workflows/build-unsigned-ipa.yml")
         self.assertLess(workflow.index("python3 scripts/generate-key-sound-gains.py"), workflow.index("xcodegen generate"))
         self.assertIn("--expect-key-sound-gains", workflow)
 
@@ -210,7 +213,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('.frame(width: 24)', selection)
 
     def test_opt_in_spelling_and_native_key_clicks(self):
-        settings = read("Sayboard/Views/KeyboardSettingsView.swift")
+        settings = read("Sayboard/Views/KeyboardCustomizationView.swift")
         shared = read("Shared/SharedSettings.swift")
         controller = read("SayboardKeyboard/KeyboardViewController.swift")
         haptics = read("Shared/KeyboardHaptics.swift")
@@ -778,13 +781,11 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("guard !numbers.isEmpty else { return nil }", timing)
         self.assertIn("Checkpoints do not prove pixels", trace)
 
-    def test_haptic_reset_and_strength_are_reachable(self):
+    def test_haptic_defaults_remain_without_settings_controls(self):
         settings = read("Sayboard/Views/KeyboardSettingsView.swift")
         shared = read("Shared/SharedSettings.swift")
-        self.assertIn("Slider(value: self.$hapticStrength", settings)
-        self.assertIn('Text("Haptic Strength")', settings)
-        self.assertIn('Button("Reset Haptic Feedback"', settings)
-        self.assertIn("SharedSettings().resetKeyboardHaptics()", settings)
+        for label in ("Haptic Feedback", "Haptic Strength", "Haptic Settings"):
+            self.assertNotIn(f'"{label}"', settings)
         self.assertIn("func resetKeyboardHaptics()", shared)
         reset = shared.split("func resetKeyboardHaptics()", 1)[1].split("  }", 1)[0]
         self.assertIn("self.keyboardHapticsEnabled = true", reset)
@@ -899,8 +900,7 @@ class SettingsContractTests(unittest.TestCase):
 
     def test_keyboard_preview_controls_and_feedback_match_state(self):
         source = read("Sayboard/Views/KeyboardSettingsView.swift")
-        self.assertIn('if self.selectedKind == .alphabetic {\n        Toggle("Auto-capitalization"', source)
-        self.assertIn('Toggle("Double-Space Period"', source)
+        self.assertIn("showsTypingOptions: self.selectedKind == .alphabetic", source)
         self.assertIn("Tap preview keys to test haptics.", source)
         preview = source.split("private struct KeyboardTestPreview", 1)[1]
         self.assertIn("Button { KeyboardHaptics.key() }", preview)
@@ -1041,7 +1041,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('Is My Microphone Ready?', home)
         self.assertIn('ActiveSessionToggle()', home)
         layout = read("Sayboard/Views/KeyboardSettingsView.swift")
-        self.assertIn('KeyboardCustomizationView(\n          inline: true,', layout)
+        self.assertIn('KeyboardCustomizationView(\n          showsTypingOptions:', layout)
         self.assertNotIn('KeyboardCustomizationView(', home)
         self.assertIn('Label("History & Storage", systemImage: "externaldrive")', home)
         self.assertNotIn('VoiceOutputSettingsView()', home)
@@ -1180,11 +1180,14 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("Section(", custom)
         self.assertNotIn("Slider(", custom)
         self.assertNotIn('Text("Strength")', custom)
-        for control in ('Auto-capitalization', 'Double-Space Period', 'Haptic Feedback'):
-            self.assertIn('Toggle("' + control, layout)
-            self.assertNotIn('Toggle("' + control, custom)
-        for control in ('Extra Globe Key', 'Settings Key', 'Output Key', 'AI Key'):
-            self.assertIn('Toggle("' + control, custom)
+        self.assertIn("if self.showsTypingOptions {", custom)
+        self.assertNotIn("Toggle(", layout)
+        self.assertNotIn("Applies to custom key holds", layout)
+        self.assertIn('Button("Reset long-press delay")', layout)
+        for control in ("Auto-capitalization", "Auto-Correction", "Spell Check",
+                        "Double-Space Period", "Learn Touch Boundaries", "Extra Globe Key",
+                        "Settings Key", "Output Key", "AI Key"):
+            self.assertIn(f'Toggle("{control}"', custom)
         self.assertNotIn('.disabled(!self.aiEnabled)', custom)
         self.assertIn("Tap preview keys to test haptics.", layout)
         self.assertEqual(layout.count('if self.systemSwitchRequired && !self.showExtraGlobeKey'), 1)

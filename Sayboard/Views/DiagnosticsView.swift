@@ -8,12 +8,6 @@ struct DiagnosticsView: View {
   @EnvironmentObject private var models: ModelDownloadService
   @EnvironmentObject private var llmModels: LLMDownloadService
 
-  @AppStorage(SharedKey.keyboardModifierGain, store: AppGroup.sharedDefaults ?? .standard)
-  private var modifierGain = KeyboardInteractionPolicy.modifierDefaultGain
-  @AppStorage(SharedKey.keyboardDeleteGain, store: AppGroup.sharedDefaults ?? .standard)
-  private var deleteGain = KeyboardInteractionPolicy.deleteDefaultGain
-  @State private var soundTestText = ""
-
   @State private var testResult = ""
   @State private var rawASRResult = ""
   @State private var breadcrumbs = [String]()
@@ -23,25 +17,14 @@ struct DiagnosticsView: View {
   @State private var keyboardTraceExportURL: URL?
   @State private var confirmTraceClear = false
   @State private var traceExportFailed = false
-  @AppStorage(SharedKey.keyboardTouchDebugOverlay,
-              store: UserDefaults(suiteName: AppGroup.identifier))
-  private var showTouchTargets = false
   @AppStorage(SharedKey.liveFirstWindowSamples,
               store: AppGroup.sharedDefaults ?? .standard)
   private var liveFirstWindowSamples = LiveDictationChunkPolicy.deviceDefaultFirstWindowSamples
-  #if !APPSTORE
-  @AppStorage(SharedKey.keyboardLiveDebugHUD,
-              store: UserDefaults(suiteName: AppGroup.identifier))
-  private var liveDebugHUDEnabled = true
-  #endif
-
   var body: some View {
     Form {
       self.permissionsSection
       self.modelsSection
       self.audioSection
-      self.keyboardSoundSection
-      self.touchTargetSection
       self.liveDictationSection
       self.testSection
       self.crashSection
@@ -123,52 +106,6 @@ struct DiagnosticsView: View {
       LabeledContent("iOS", value: UIDevice.current.systemVersion)
     } header: {
       Text("Audio and Device")
-    }
-  }
-
-  private var keyboardSoundSection: some View {
-    Section {
-      Stepper(value: self.$modifierGain, in: KeyboardInteractionPolicy.gainRange,
-              step: KeyboardInteractionPolicy.gainStep) {
-        LabeledContent("Modifier keys", value: "\(self.modifierGain) dB")
-      }
-      Stepper(value: self.$deleteGain, in: KeyboardInteractionPolicy.gainRange,
-              step: KeyboardInteractionPolicy.gainStep) {
-        LabeledContent("Backspace", value: "\(self.deleteGain) dB")
-      }
-      HStack {
-        Button("Play modifier") { KeyboardHaptics.playKeySound(.modifier) }
-        Spacer()
-        Button("Play Backspace") { KeyboardHaptics.playKeySound(.delete) }
-      }
-      .buttonStyle(.borderless)
-      TextField("Type here to compare keyboards", text: self.$soundTestText)
-        .autocorrectionDisabled(true)
-        .textInputAutocapitalization(.never)
-      Button("Clear test text") { self.soundTestText = "" }
-      Button("Restore starting levels") {
-        self.modifierGain = KeyboardInteractionPolicy.modifierDefaultGain
-        self.deleteGain = KeyboardInteractionPolicy.deleteDefaultGain
-      }
-    } header: {
-      Text("Keyboard Sound Calibration")
-    } footer: {
-      Text("Letter clicks in Altboard use the native iOS input click. Set the system volume as desired, switch between the native and Altboard keyboards in the test field, and match the custom sounds by ear. 0 dB is the original recording; lower values are quieter. System volume and silent mode remain under iOS control. Test text is not saved or exported.")
-    }
-  }
-
-  private var touchTargetSection: some View {
-    Section {
-      Toggle("Show Key Touch Areas", isOn: self.$showTouchTargets)
-      Text("In the Alphabet keyboard: orange outlines show the actual contiguous touch cells, teal dashed outlines show the visible keys. Switch off after testing. No typed words or raw touch coordinates are saved.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
-      LabeledContent("Boundary adjustment limit", value: "12% predictive, 18% combined")
-      NavigationLink("Swipe & Touch Counters, Learning and Reset") {
-        SwipeTouchDiagnosticsView()
-      }
-    } header: {
-      Text("Keyboard Touch Diagnostics")
     }
   }
 
@@ -270,19 +207,9 @@ struct DiagnosticsView: View {
   private var developmentTraceSection: some View {
     Section {
       DisclosureGroup("Development Traces", isExpanded: self.$showsDevelopmentTraces) {
-        Toggle("Live Keyboard Debug HUD", isOn: self.$liveDebugHUDEnabled)
-        NavigationLink("Keyboard Selection Probe") {
-          KeyboardSelectionProbeView()
-        }
         NavigationLink("Input Field Tester") {
           KeyboardInputFieldTesterView()
         }
-        NavigationLink("Handoff Monitor") {
-          KeyboardHandoffMonitorView()
-        }
-        Text("Neon-green, touch-transparent status over the spacebar. Only event types, never text or touch positions. Reopen the keyboard to apply changes.")
-          .font(.caption)
-          .foregroundStyle(.secondary)
         LabeledContent("Keyboard lifecycle", value: "\(self.keyboardTraceCount)")
         LabeledContent("Feature milestones", value: "\(self.featureTraceCount)")
         Button("Share Development Diagnostics JSON") {

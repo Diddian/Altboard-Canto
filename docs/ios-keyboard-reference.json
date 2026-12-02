@@ -234,7 +234,6 @@
       "https://github.com/jtvargas/SnipKey/blob/main/V2_KEYBOARD_ARCHITECTURE.md",
       "https://github.com/shchnk1103/Universe-Keyboard/blob/main/docs/DEBUGGING.md"
     ],
-    "debug": "Settings > Help > Diagnostics > Keyboard Touch Diagnostics > Show Key Touch Areas. Orange = touch; dashed cyan = visible",
     "model": "language-matched offline completion suggestions; Jyutping only when romanization selected is Jyutping; no unverified Yale mapping",
     "note": "Implementation is inspired by open source, not the native Apple hit-testing algorithm; testing and calibration remain necessary"
   },

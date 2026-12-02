@@ -67,9 +67,6 @@ final class KeyboardState: ObservableObject {
   var openURLAction: ((URL) -> Void)?
 
   var configureInputModeListButton: ((UIButton) -> Void)?
-  #if !APPSTORE
-  var liveDebugAction: ((KeyboardLiveDebugAction) -> Void)?
-  #endif
 
   var appearedAt: CFAbsoluteTime = 0
 

@@ -296,26 +296,6 @@ struct SharedSettings {
     }
   }
 
-  var keyboardModifierGain: Int {
-    get {
-      KeyboardInteractionPolicy.soundGain(defaults.object(forKey: SharedKey.keyboardModifierGain) as? Int
-        ?? KeyboardInteractionPolicy.modifierDefaultGain)
-    }
-    nonmutating set {
-      defaults.set(KeyboardInteractionPolicy.soundGain(newValue), forKey: SharedKey.keyboardModifierGain)
-    }
-  }
-
-  var keyboardDeleteGain: Int {
-    get {
-      KeyboardInteractionPolicy.soundGain(defaults.object(forKey: SharedKey.keyboardDeleteGain) as? Int
-        ?? KeyboardInteractionPolicy.deleteDefaultGain)
-    }
-    nonmutating set {
-      defaults.set(KeyboardInteractionPolicy.soundGain(newValue), forKey: SharedKey.keyboardDeleteGain)
-    }
-  }
-
   var keyboardHapticStrength: Double {
     get {
       let saved = defaults.object(forKey: SharedKey.keyboardHapticStrength) as? Double ?? Self.defaultKeyboardHapticStrength

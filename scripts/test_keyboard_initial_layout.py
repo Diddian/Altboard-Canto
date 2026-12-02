@@ -34,7 +34,6 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         self.assertIn("@ObservedObject var trail: SwipeTrailState", source)
         self.assertIn("onSwipePath: { path in", source)
         self.assertIn("self.swipeTrail.update(path)", source)
-        self.assertIn("self.keyboardState.liveDebugAction?(.swipeMoving)", source)
         self.assertNotIn("@State private var liveSwipePath", source)
 
     def test_system_input_view_and_appearance_time_hosting(self):
@@ -383,71 +382,46 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
                 self.assertIn("FeatureDiagnostics.record(" + area, (ROOT / file).read_text())
 
 
-    def test_live_keyboard_debug_hud_is_independent_bounded_and_private(self):
-        hud = (ROOT / "SayboardKeyboard/KeyboardLiveDebugHUD.swift").read_text()
-        state = (ROOT / "SayboardKeyboard/KeyboardState.swift").read_text()
-        view = HOST.read_text()
-        layout = LAYOUT.read_text()
+    def test_keyboard_debug_overlays_are_absent_and_diagnostics_are_exportable(self):
         diagnostics = (ROOT / "Sayboard/Views/DiagnosticsView.swift").read_text()
-        constants = (ROOT / "Shared/Constants.swift").read_text()
-        self.assertIn("#if !APPSTORE", hud)
-        self.assertIn("self.isUserInteractionEnabled = false", hud)
-        self.assertIn("self.accessibilityElementsHidden = true", hud)
-        self.assertIn("green: 1.0, blue: 0.08", hud)
-        self.assertIn("self.events.count - 2", hud)
-        self.assertIn("now - self.lastPaintAt >= 0.10", hud)
-        self.assertIn("KeyboardLiveDebugHUD(frame: .zero)", view)
-        self.assertIn("self.view.bringSubviewToFront(hud)", view)
-        self.assertIn("hud.bottomAnchor.constraint(equalTo: self.view.bottomAnchor", view)
-        self.assertIn("hud.centerXAnchor.constraint(equalTo: self.view.centerXAnchor)", view)
-        self.assertIn("self.liveDebugHUD?.recordLifecycle(", view)
-        self.assertIn("liveDebugAction: ((KeyboardLiveDebugAction) -> Void)?", state)
-        self.assertIn("self.keyboardState.liveDebugAction?(.swipeMoving)", layout)
-        self.assertIn("self.keyboardState.liveDebugAction?(.letterTap)", layout)
-        self.assertIn("SharedKey.keyboardLiveDebugHUD", diagnostics)
-        self.assertIn('Toggle("Live Keyboard Debug HUD"', diagnostics)
-        self.assertIn("keyboardLiveDebugHUD =", constants)
-        self.assertIn("?? true", view)
-        for forbidden in ("touchPath", "documentContextBeforeInput",
-                          "selectedText", "rawTyping", "onInsertText"):
-            self.assertNotIn(forbidden, hud)
+        row = (ROOT / "SayboardKeyboard/Views/AlphabeticTouchRow.swift").read_text()
+        self.assertNotIn("KeyboardTouchDebugOverlay", row)
+        self.assertNotIn("liveDebugHUD", HOST.read_text())
+        self.assertNotIn("liveDebugAction", LAYOUT.read_text())
+        for control in ("Live Keyboard Debug HUD", "Show Key Touch Areas",
+                        "Keyboard Selection Probe", "Handoff Monitor"):
+            self.assertNotIn(f'"{control}"', diagnostics)
+        self.assertIn('NavigationLink("Input Field Tester")', diagnostics)
+        self.assertIn('Button("Share Development Diagnostics JSON")', diagnostics)
 
-    def test_host_keyboard_selection_probe_records_only_mode_metadata(self):
+    def test_input_field_tester_records_only_mode_metadata(self):
         probe = (ROOT / "Sayboard/Views/KeyboardSelectionProbeView.swift").read_text()
         trace = (ROOT / "Shared/KeyboardLifecycleTrace.swift").read_text()
-        hud = (ROOT / "SayboardKeyboard/KeyboardLiveDebugHUD.swift").read_text()
         host = HOST.read_text()
-        diagnostics = (ROOT / "Sayboard/Views/DiagnosticsView.swift").read_text()
         self.assertIn("#if !APPSTORE", probe)
-        self.assertIn("NavigationLink(\"Keyboard Selection Probe\")", diagnostics)
         self.assertIn("UITextInputMode.currentInputModeDidChangeNotification", probe)
         self.assertIn("UIResponder.keyboardDidShowNotification", probe)
         self.assertIn("field.textInputMode?.primaryLanguage", probe)
-        self.assertIn("override var textInputContextIdentifier: String?", probe)
-        self.assertIn("UIResponder.clearTextInputContextIdentifier", probe)
         self.assertIn("KeyboardLifecycleTrace.recordHostInputMode(", probe)
         self.assertIn("let hostInputMode: HostSelectionSnapshot", trace)
         self.assertIn("private static func hostSelectionReview", trace)
         self.assertIn("queue.async { append(entry) }", trace)
         self.assertIn("startupReady: self.initialStateReady", host)
         self.assertIn("fallback: startupReady && requestedMode != effectiveMode", trace)
-        self.assertIn("runtimeLanguage: self.primaryLanguage", host)
-        self.assertNotIn("AB mis", hud)
+        self.assertIn("extensionLanguage: Self.safeLanguageTag(self.primaryLanguage)", host)
         self.assertIn('"schemaVersion": 9', trace)
         for forbidden in ("documentContextBeforeInput", "selectedText",
                           "touchPath", "textField.text =", "field.text ="):
             self.assertNotIn(forbidden, probe)
 
-    def test_handoff_monitor_is_exported_without_private_input(self):
+    def test_handoff_review_is_exported_without_private_input(self):
         trace = (ROOT / "Shared/KeyboardLifecycleTrace.swift").read_text()
         analyzer = (ROOT / "Shared/KeyboardHandoffAnalyzer.swift").read_text()
         probe = (ROOT / "Sayboard/Views/KeyboardSelectionProbeView.swift").read_text()
-        diagnostics = (ROOT / "Sayboard/Views/DiagnosticsView.swift").read_text()
         workflow = (ROOT / ".github/workflows/build-unsigned-ipa.yml").read_text()
         self.assertIn("private static func handoffReview(for events:", trace)
         self.assertIn('"handoffReview": handoffReview(for: events)', trace)
         self.assertIn("KeyboardHandoffAnalyzer.analyze(", trace)
-        self.assertIn("static func handoffReview() -> [String: Any]", trace)
         self.assertIn("modeChangedAwayBeforeLoad", analyzer)
         self.assertIn("extensionDetectedFieldUnconfirmed", analyzer)
         self.assertIn('language == "mul" || language == "mis"', trace)
@@ -459,7 +433,6 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         self.assertIn("let activationID = snapshot[\"activationID\"] as? String", trace)
         self.assertIn("self.activeActivationID = UUID().uuidString", probe)
         self.assertIn("activationID: self.activeActivationID", probe)
-        self.assertIn("Extension detected; field unconfirmed", probe)
         self.assertNotIn("case mountedObserved", analyzer)
         self.assertIn("launchNotObserved", analyzer)
         self.assertIn("if observed != nil { outcome = .extensionDetectedFieldUnconfirmed }", analyzer)
@@ -467,9 +440,6 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         smoke = (ROOT / "scripts/verify-keyboard-handoff.swift").read_text()
         self.assertIn("pending[0].outcome == .awaitingEvidence", smoke)
         self.assertIn("nowMs: 35_000)[0].outcome == .launchNotObserved", smoke)
-        self.assertIn('NavigationLink("Handoff Monitor")', diagnostics)
-        self.assertIn("KeyboardLifecycleTrace.handoffReview()", probe)
-        self.assertIn("struct KeyboardHandoffMonitorView: View", probe)
         self.assertIn("scripts/verify-keyboard-handoff.swift", workflow)
         self.assertIn('"schemaVersion": 9', trace)
         self.assertIn('schemaVersion\\":9', trace)

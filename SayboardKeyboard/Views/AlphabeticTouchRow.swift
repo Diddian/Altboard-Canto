@@ -12,7 +12,6 @@ struct AlphabeticTouchRow: View {
   let bottomHitInset: CGFloat
   let typedContext: String?
   let completionWords: [String]
-  let showTouchDebug: Bool
   let adaptiveTouchEnabled: Bool
   let swipeEnabled: Bool
   let swipeArrangement: LetterKeyArrangement
@@ -31,7 +30,6 @@ struct AlphabeticTouchRow: View {
   @State private var holdTask: Task<Void, Never>?
   @State private var swipeSession = LatinSwipeSession()
   @State private var isGliding = false
-  @State private var trailUpdateCount = 0
 
   private var insertionUppercase: Bool { self.currentUppercase?() ?? self.uppercase }
 
@@ -70,22 +68,6 @@ struct AlphabeticTouchRow: View {
       .frame(width: geometry.size.width, height: self.bandHeight, alignment: .top)
       .contentShape(Rectangle())
       .overlay {
-        if self.showTouchDebug {
-          KeyboardTouchDebugOverlay(
-            count: self.letters.count,
-            horizontalInset: self.horizontalInset,
-            topInset: self.topHitInset,
-            keyHeight: KeyboardChromeMetrics.keyHeight,
-            weights: weights,
-            calibrations: self.adaptiveTouchEnabled
-              ? KeyboardExperimentMetrics.calibration(
-                  row: self.swipeRowIndex, keyCount: self.letters.count
-                ) : []
-          )
-          .allowsHitTesting(false)
-        }
-      }
-      .overlay {
         ImmediateKeyTouchSurface(
           resetToken: self.appearanceRevision,
           allowsRollover: true,
@@ -100,10 +82,6 @@ struct AlphabeticTouchRow: View {
             self.finishTouch(at: point, width: geometry.size.width, weights: weights)
           },
           onCancelled: {
-            KeyboardExperimentMetrics.recordGesture(
-              points: self.swipeSession.points.count,
-              trailUpdates: self.trailUpdateCount, matches: 0, reason: "cancelled"
-            )
             KeyboardTouchLearning.shared.invalidate()
             self.onSwipePath([])
             self.reset()
@@ -166,7 +144,6 @@ struct AlphabeticTouchRow: View {
   }
 
   private func beginTouch(at point: CGPoint, width: CGFloat, weights: [Double]) {
-    self.trailUpdateCount = 0
     self.onSwipePath([])
     self.reset()
     if self.swipeEnabled {
@@ -189,7 +166,6 @@ struct AlphabeticTouchRow: View {
       )
       if self.swipeSession.travelDistance >= 16 {
         self.onSwipePath(self.swipeSession.points)
-        self.trailUpdateCount += 1
       }
       if self.isGliding || self.swipeSession.isLikelyGlide {
         self.isGliding = true
@@ -225,11 +201,6 @@ struct AlphabeticTouchRow: View {
       )
       FeatureDiagnostics.record(.swipe, matches.isEmpty ? .fallback : .completed,
                                 durationMs: Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000))
-      KeyboardExperimentMetrics.recordGesture(
-        points: self.swipeSession.points.count,
-        trailUpdates: self.trailUpdateCount, matches: matches.count,
-        reason: matches.isEmpty ? "no-candidate" : "matched"
-      )
       self.reset()
       if !matches.isEmpty {
         self.onSwipe(matches)
@@ -335,47 +306,3 @@ struct AlphabeticTouchRow: View {
     self.swipeSession.reset()
   }
 }
-
-private struct KeyboardTouchDebugOverlay: View {
-  let count: Int
-  let horizontalInset: CGFloat
-  let topInset: CGFloat
-  let keyHeight: CGFloat
-  let weights: [Double]
-  let calibrations: [Double]
-
-  var body: some View {
-    Canvas { context, size in
-      let boundaries = KeyTouchMap.boundaries(
-        width: Double(size.width), keyCount: self.count,
-        horizontalInset: Double(self.horizontalInset), weights: self.weights,
-        calibrations: self.calibrations
-      )
-      guard boundaries.count == self.count + 1 else { return }
-      for index in 0..<self.count {
-        let hit = CGRect(
-          x: CGFloat(boundaries[index]), y: 0,
-          width: CGFloat(boundaries[index+1] - boundaries[index]),
-          height: size.height
-        )
-        context.stroke(Path(hit), with: .color(.orange.opacity(0.8)), lineWidth: 1)
-        if let visible = KeyTouchMap.visibleKeyBounds(
-          width: Double(size.width), keyCount: self.count,
-          horizontalInset: Double(self.horizontalInset), index: index
-        ) {
-          let rect = CGRect(
-            x: CGFloat(visible.lowerBound), y: self.topInset,
-            width: CGFloat(visible.upperBound - visible.lowerBound), height: self.keyHeight
-          )
-          context.stroke(
-            Path(rect), with: .color(.cyan.opacity(0.85)),
-            style: StrokeStyle(lineWidth: 1, dash: [3, 3])
-          )
-        }
-      }
-    }
-  }
-}
-
-
-

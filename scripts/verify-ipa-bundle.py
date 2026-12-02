@@ -27,9 +27,8 @@ KEY_SOUNDS = tuple(
     for bundle in (APP, KEYBOARD) for kind in ("typing", "modifier", "delete")
 )
 KEY_SOUND_GAINS = tuple(
-    bundle + f"altboard-key-{kind}-gain-{level}.wav"
+    bundle + f"altboard-key-{kind}-calibrated.wav"
     for bundle in (APP, KEYBOARD) for kind in ("modifier", "delete")
-    for level in range(2, 31, 2)
 )
 SHAPES = KEYBOARD + "chinese-shapes.sqlite3"
 MERGED_NOTICES = (

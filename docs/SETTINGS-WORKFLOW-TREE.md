@@ -68,17 +68,17 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
     - Keyboard Type (Microphone Only / Symbols / Alphabet)
     - Microphone Layout (Microphone Only; Default / Compact)
     - Key Order (Alphabet; QWERTY (English) / QWERTZ / German (Ä Ö Ü ß))
-    - Auto-capitalization
-    - Double-Space Period
-    - Haptic Feedback
-    - Haptic Settings (initially collapsed)
-      - Haptic Strength
-      - Reset Haptic Feedback
+    - Long-press delay / Reset long-press delay
     - Keyboard Customization (initially collapsed)
-      - Extra Globe Key (temporarily disabled; saved preference retained)
+      - Auto-capitalization (Alphabet keyboard)
+      - Auto-Correction (Alphabet keyboard)
+      - Spell Check (Alphabet keyboard)
+      - Double-Space Period (Alphabet keyboard)
+      - Learn Touch Boundaries (Alphabet keyboard)
+      - Extra Globe Key (off by default)
       - Settings Key
       - Output Key
-      - AI Key (disabled when AI Actions is off; runtime toolbar additionally needs a usable text model)
+      - AI Key (runtime toolbar also needs a usable text model)
     - Interactive keyboard preview (tap keys for haptics; extra Globe when enabled) (visible inline; selected layout)
   - App
     - History & Storage (initially collapsed)
@@ -103,10 +103,6 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
       - Permissions and Signing (app/keyboard build stamps and historical probe)
       - Offline Models
       - Audio and Device
-      - Keyboard Touch Diagnostics
-        - Show Key Touch Areas
-        - Swipe & Touch Counters, Learning and Reset
-          - Aggregate touch/swipe counters and learning/reset controls
       - Live Dictation
       - Functional Tests
         - Refresh all diagnostics
@@ -119,6 +115,7 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
           - Aggregate Cantonese learning and vocabulary JSON export
         - Copy complete diagnostics
       - Development Traces (non-APPSTORE builds; initially collapsed)
+        - Input Field Tester
         - Keyboard lifecycle / Feature milestones counts
         - Share Development Diagnostics JSON
         - Copy Development Diagnostics JSON
@@ -146,7 +143,6 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
 - Source owners and anchor checks are structural contracts; existing reference SHAs are historical, never a reason to rewrite current working code.
 - Meetings require a supported speech model but no separate enable switch. Rewrite & Translate is controlled by the Keyboard AI Key and available downloaded model, not by a separate Enabled toggle.
 - Automatic clipboard copy is no longer offered; explicit clipboard recovery after changed host inputs remains permitted.
-- Keyboard has a separate, collapsed Haptic Settings disclosure for strength and reset; the existing keyboard haptic engine remains the sole owner.
 - Custom voice output language uses Apply/Cancel without replacing the saved target on invalid input; clearing the compiled model cache requires confirmation.
 - Runtime state architecture: the 44-family model, ownership contracts and seven Globe/haptic/output review areas are in `docs/state-audit/state-machines.json`; diagrams are in `docs/state-audit/STATE-WORKFLOW.md`. Build 199 CI passed; physical acceptance is pending.
 

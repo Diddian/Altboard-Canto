@@ -295,7 +295,7 @@ struct EmojiKeyboardView: View {
       uppercase: self.searchShift, currentUppercase: { self.searchShift },
       horizontalInset: inset.kbScaled,
       topHitInset: top.kbScaled, bottomHitInset: bottom.kbScaled,
-      typedContext: nil, completionWords: [], showTouchDebug: false,
+      typedContext: nil, completionWords: [],
       adaptiveTouchEnabled: false, swipeEnabled: false, swipeArrangement: arrangement,
       swipeRowIndex: row, chineseInputMode: .phonetic, onSwipe: { _ in }, onSwipePath: { _ in }
     ) { text in

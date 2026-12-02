@@ -76,6 +76,7 @@ enum LocalUserDataStore {
   static func resetLearning() {
     guard let defaults = AppGroup.sharedDefaults else { return }
     for key in self.learnedKeys { defaults.removeObject(forKey: key) }
+    KeyboardExperimentMetrics.reset(defaults: defaults)
     defaults.synchronize()
   }
 
