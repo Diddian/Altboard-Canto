@@ -20,10 +20,10 @@ class SettingsContractTests(unittest.TestCase):
                      "AIButton", "TranslateToggleButton", "Layouts/MicAnimatedButton"):
             source = read(f"SayboardKeyboard/Views/{file}.swift")
             self.assertIn("SharedSettings().keyboardHoldMilliseconds", source, file)
+            self.assertNotIn("fastCompositionRepeat", source, file)
         settings = read("Sayboard/Views/KeyboardSettingsView.swift")
         self.assertIn("Long-press delay", settings)
         self.assertIn("SharedKey.keyboardHoldMilliseconds", settings)
-        self.assertNotIn("fastCompositionRepeat", read("SayboardKeyboard/Views/RepeatDeleteButton.swift"))
         space = read("SayboardKeyboard/Views/SpaceBarKey.swift")
         self.assertIn("elapsed >= Double(self.pressDelay) / 1_000", space)
         self.assertIn(".milliseconds(delay)", space)

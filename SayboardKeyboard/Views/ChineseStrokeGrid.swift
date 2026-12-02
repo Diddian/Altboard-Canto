@@ -56,8 +56,7 @@ struct ChineseStrokeGrid: View {
               fixedWidth: deleteWidth,
               onDeleteIntercept: self.onDelete,
               onTapDeleteIntercept: self.onDelete,
-              onHostDeletion: self.onHostDeletion,
-              fastCompositionRepeat: true
+              onHostDeletion: self.onHostDeletion
             )
             .frame(width: deleteWidth, height: KeyboardChromeMetrics.keyHeight,
                    alignment: .bottom)
