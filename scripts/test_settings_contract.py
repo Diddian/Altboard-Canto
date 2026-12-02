@@ -14,6 +14,47 @@ def read(path):
 
 
 class SettingsContractTests(unittest.TestCase):
+    def test_shared_hold_setting_reaches_custom_gesture_owners(self):
+        for file in ("AlphabeticTouchRow", "ChineseStrokeGrid", "EmojiKeyboardView",
+                     "SymbolHoldKey", "SpaceBarKey", "RepeatDeleteButton",
+                     "AIButton", "TranslateToggleButton", "Layouts/MicAnimatedButton"):
+            source = read(f"SayboardKeyboard/Views/{file}.swift")
+            self.assertIn("SharedSettings().keyboardHoldMilliseconds", source, file)
+        settings = read("Sayboard/Views/KeyboardSettingsView.swift")
+        self.assertIn("Long-press delay", settings)
+        self.assertIn("SharedKey.keyboardHoldMilliseconds", settings)
+        self.assertNotIn("fastCompositionRepeat", read("SayboardKeyboard/Views/RepeatDeleteButton.swift"))
+        space = read("SayboardKeyboard/Views/SpaceBarKey.swift")
+        self.assertIn("elapsed >= Double(self.pressDelay) / 1_000", space)
+        self.assertIn(".milliseconds(delay)", space)
+        mic = read("SayboardKeyboard/Views/Layouts/MicAnimatedButton.swift")
+        self.assertIn("holdThreshold: Double(delay) / 1_000", mic)
+
+    def test_sound_calibration_stays_in_diagnostics_and_uses_system_sound(self):
+        diagnostics = read("Sayboard/Views/DiagnosticsView.swift")
+        playback = read("Shared/KeyboardHaptics.swift")
+        ordinary = read("Sayboard/Views/KeyboardSettingsView.swift")
+        self.assertIn("SharedKey.keyboardModifierGain", diagnostics)
+        self.assertIn("SharedKey.keyboardDeleteGain", diagnostics)
+        self.assertNotIn("SharedKey.keyboardModifierGain", ordinary)
+        self.assertIn("KeyboardInteractionPolicy.soundResource(kind:", playback)
+        self.assertIn("Self.loaded[resource]", playback)
+        self.assertIn("if (sound == .typing && isExtension) || !sound.play() {", playback)
+        workflow = read(".github/workflows/build-unsigned-ipa.yml")
+        self.assertLess(workflow.index("python3 scripts/generate-key-sound-gains.py"), workflow.index("xcodegen generate"))
+        self.assertIn("--expect-key-sound-gains", workflow)
+
+    def test_contextual_recovery_is_a_bounded_fallback(self):
+        suggestions = read("SayboardKeyboard/LatinWordSuggestions.swift")
+        policy = read("Shared/LatinTypoPolicy.swift")
+        self.assertIn("Policy.confidentCorrection(ranked, typed: typed) == nil", suggestions)
+        self.assertIn("!self.recognizesWholeWord(typed, preferred: preferred)", suggestions)
+        self.assertIn("geometry: geometry, allowRecovery: true", suggestions)
+        self.assertIn("frequentRecoveryWords(for: typed)", suggestions)
+        self.assertIn("joinedRecoveryPhrases(for: typed", suggestions)
+        self.assertIn("context >= (first.cost >= 320 ? 120 : 70)", policy)
+        self.assertIn("selection?.isEmpty != false", policy)
+
     def test_swipe_choice_counts_affect_actual_ranking(self):
         suggestions = read("SayboardKeyboard/LatinWordSuggestions.swift")
         decoder = read("SayboardKeyboard/LatinSwipeDecoder.swift")

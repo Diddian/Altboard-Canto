@@ -50,6 +50,36 @@ struct VerifyTypos {
     precondition(P.corpusEvidence(12_997_637_966) - P.corpusEvidence(50_022_454) >= 14)
     precondition(!P.reliableBoundaryWord(frequency: 263_117, topFrequency: 23_135_851_162))
     precondition(P.reliableBoundaryWord(frequency: 28_448_231, topFrequency: 23_135_851_162))
+    // Recovery must distinguish strong contextual evidence from a merely
+    // frequent guess. These are synthetic inputs, not stored user typing.
+    let recoveryCases: [(String, String, Int, Int)] = [
+      ("sowmfjifn", "something", 53, P.recoveryContextEvidence(weight: 4)),
+      ("righrbkow", "right now", 59, P.recoveryContextEvidence(weight: 0, phraseWeight: 3)),
+      ("ibtyoe", "I type", 60, P.recoveryContextEvidence(weight: 3, phraseWeight: 3)),
+      ("xcontexgually", "contextually", 40, 0)
+    ]
+    for (input, expected, evidence, context) in recoveryCases {
+      let options: [P.CorrectionCandidate] = [
+        .init(text: expected, language: "en", evidence: evidence, contextEvidence: context),
+        .init(text: "highbrow", language: "en", evidence: 30),
+        .init(text: "bowfin", language: "en", evidence: 27),
+        .init(text: "subtype", language: "en", evidence: 36)
+      ]
+      let recovered = P.rankCorrections(for: input, candidates: options,
+                                        geometry: geometry, allowRecovery: true)
+      precondition(recovered.first?.candidate.text == expected, "Recovery: \(input)")
+      precondition(P.confidentCorrection(recovered, typed: input) == expected)
+    }
+    let unsupported = P.rankCorrections(for: "sowmfjifn", candidates: [
+      .init(text: "something", language: "en", evidence: 53)
+    ], geometry: geometry, allowRecovery: true)
+    precondition(unsupported.first?.candidate.text == "something")
+    precondition(P.confidentCorrection(unsupported, typed: "sowmfjifn") == nil)
+    let protected = P.rankCorrections(for: "gutenmorgen", candidates: [
+      .init(text: "Guten Morgen", language: "de", evidence: 60, contextEvidence: 180)
+    ], geometry: geometry, allowRecovery: true)
+    precondition(P.confidentCorrection(protected, typed: "gutenmorgen") == nil)
+    precondition(P.recoveryContextEvidence(weight: 99, phraseWeight: 99) == 180)
     if CommandLine.arguments.count > 1 {
       verifyCorpus(URL(fileURLWithPath: CommandLine.arguments[1]), geometry: geometry)
     }
@@ -60,6 +90,12 @@ struct VerifyTypos {
     typealias P = LatinWordSuggestionPolicy
     let lexicon = SwipeWordLexicon(resourceURL: url)
     precondition(lexicon.wordCount > 10000)
+    let frequent = lexicon.frequentRecoveryWords(for: "sowmfjifn")
+    precondition(frequent.count <= 216)
+    precondition(frequent.contains { $0.word == "something" })
+    let longRecovery = lexicon.frequentRecoveryWords(for: "xcontexgually")
+    precondition(longRecovery.count <= 216)
+    precondition(longRecovery.contains { $0.word == "contextually" })
     func pool(_ input: String) -> [P.CorrectionCandidate] {
       lexicon.correctionPool(for: input, geometry: geometry).map {
         .init(text: $0.word, language: "en", evidence: P.corpusEvidence($0.frequency))

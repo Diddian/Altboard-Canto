@@ -26,6 +26,11 @@ KEY_SOUNDS = tuple(
     bundle + f"altboard-key-{kind}.wav"
     for bundle in (APP, KEYBOARD) for kind in ("typing", "modifier", "delete")
 )
+KEY_SOUND_GAINS = tuple(
+    bundle + f"altboard-key-{kind}-gain-{level}.wav"
+    for bundle in (APP, KEYBOARD) for kind in ("modifier", "delete")
+    for level in range(2, 31, 2)
+)
 SHAPES = KEYBOARD + "chinese-shapes.sqlite3"
 MERGED_NOTICES = (
     KEYBOARD + "RimeStrokeLicense.txt",
@@ -49,6 +54,7 @@ def inspect_ipa(
     expect_native_emoji: bool = False,
     expect_emoji_catalog: bool = False,
     expect_key_sounds: bool = False,
+    expect_key_sound_gains: bool = False,
     min_entries: int = 10_000,
     min_emoji: int = 3_000,
     expect_merged_shapes: bool = False,
@@ -85,6 +91,10 @@ def inspect_ipa(
                 for sound in KEY_SOUNDS:
                     if sound not in names or ipa.getinfo(sound).file_size <= 44:
                         raise BundleValidationError("Keyboard sound missing or empty: " + sound)
+            if expect_key_sound_gains:
+                for sound in KEY_SOUND_GAINS:
+                    if sound not in names or ipa.getinfo(sound).file_size <= 44:
+                        raise BundleValidationError("Keyboard sound gain missing or empty: " + sound)
             app = plistlib.loads(ipa.read(APP + "Info.plist"))
             extension = plistlib.loads(ipa.read(KEYBOARD + "Info.plist"))
             sha = app.get("AltboardBuildSHA")
@@ -229,6 +239,7 @@ def main() -> None:
     parser.add_argument("--expect-native-emoji", action="store_true")
     parser.add_argument("--expect-emoji-catalog", action="store_true")
     parser.add_argument("--expect-key-sounds", action="store_true")
+    parser.add_argument("--expect-key-sound-gains", action="store_true")
     parser.add_argument("--expect-merged-shapes", action="store_true")
     args = parser.parse_args()
     try:
@@ -239,6 +250,7 @@ def main() -> None:
             expect_native_emoji=args.expect_native_emoji,
             expect_emoji_catalog=args.expect_emoji_catalog,
             expect_key_sounds=args.expect_key_sounds,
+            expect_key_sound_gains=args.expect_key_sound_gains,
             expect_merged_shapes=args.expect_merged_shapes
         )
     except BundleValidationError as error:

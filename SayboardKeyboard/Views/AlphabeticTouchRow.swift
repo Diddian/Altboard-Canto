@@ -314,9 +314,11 @@ struct AlphabeticTouchRow: View {
   private func scheduleAlternates(for index: Int) {
     self.holdTask?.cancel()
     guard !self.options(for: index).isEmpty else { return }
+    let delay = SharedSettings().keyboardHoldMilliseconds
     self.holdTask = Task { @MainActor in
-      do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
+      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
       guard !Task.isCancelled, self.activeIndex == index else { return }
+      FeatureDiagnostics.record(.keyboardHold, .completed)
       self.showingAlternates = true
       self.alternateIndex = 0
       KeyboardHaptics.key(strength: 0.35)

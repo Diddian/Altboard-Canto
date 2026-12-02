@@ -500,9 +500,11 @@ private struct EmojiTouchCell: View {
     self.pressed = true
     self.latestTouch = point
     guard self.variants.count > 1 else { return }
+    let delay = SharedSettings().keyboardHoldMilliseconds
     self.holdTask = Task { @MainActor in
-      do { try await Task.sleep(for: .milliseconds(325)) } catch { return }
+      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
       guard !Task.isCancelled, self.pressed else { return }
+      FeatureDiagnostics.record(.keyboardHold, .completed)
       self.setChoosing(true)
       self.updateSelection()
       KeyboardHaptics.key()

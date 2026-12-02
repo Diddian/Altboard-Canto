@@ -35,6 +35,17 @@ struct VerifyMicrophonePress {
     gesture.cancel()
     precondition(gesture.release(at: 81) == .none)
 
+    precondition(gesture.begin(at: 90, state: .idle, holdThreshold: 0.6))
+    precondition(!gesture.activateHold(at: 90.3))
+    precondition(gesture.release(at: 90.4) == .tap)
+    precondition(gesture.begin(at: 100, state: .idle, holdThreshold: 0.2))
+    precondition(gesture.activateHold(at: 100.21))
+    precondition(gesture.release(at: 100.3) == .stop)
+    precondition(gesture.begin(at: 110, state: .idle, holdThreshold: 0.6))
+    precondition(gesture.release(at: 110.7) == .startThenStop)
+    precondition(gesture.begin(at: 120, state: .recording, holdThreshold: 0.6))
+    precondition(gesture.release(at: 120.3) == .tap)
+
     let suite = "altboard.test.mic.hold." + UUID().uuidString
     guard let defaults = UserDefaults(suiteName: suite) else { fatalError("No test defaults") }
     defer { defaults.removePersistentDomain(forName: suite) }

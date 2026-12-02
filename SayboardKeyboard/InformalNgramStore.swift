@@ -25,7 +25,8 @@ final class InformalNgramStore {
     LanguagePriority.ordered(preferred, available: ["en", "de", "yue"])
   }
 
-  private func rows(_ sql: String, values: [String], limit: Int = 32) -> [(String, Int)] {
+  private func rows(_ sql: String, values: [String], limit: Int = 32,
+                    maximum: Int = 50) -> [(String, Int)] {
     guard let database else { return [] }
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
@@ -39,7 +40,7 @@ final class InformalNgramStore {
         sqlite3_bind_text(statement, Int32(index + 1), $0, -1, destructor)
       }
     }
-    sqlite3_bind_int(statement, Int32(values.count + 1), Int32(min(50, max(1, limit))))
+    sqlite3_bind_int(statement, Int32(values.count + 1), Int32(min(maximum, max(1, limit))))
     var found = [(String, Int)]()
     while sqlite3_step(statement) == SQLITE_ROW {
       guard let pointer = sqlite3_column_text(statement, 0) else { continue }
@@ -100,6 +101,21 @@ final class InformalNgramStore {
       }
     }
     return weights
+  }
+
+  // Recover two joined words even when neither half is typed exactly.
+  // Reuse the editorial language patterns; restrict length and row count.
+  func joinedRecoveryPhrases(for typed: String, preferred: [String]) -> [(text: String, weight: Int)] {
+    guard languages(preferred).contains("en"), (5...24).contains(typed.count) else { return [] }
+    let length = typed.count
+    return rows(
+      "SELECT history || ' ' || token,seed_weight FROM informal_ngrams "
+        + "WHERE language=? AND instr(history,' ')=0 AND length(history)+length(token) "
+        + "BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER) "
+        + "ORDER BY ABS(length(history)+length(token)-CAST(? AS INTEGER)),seed_weight DESC,history,token LIMIT ?",
+      values: ["en", String(length - 2), String(length + 2), String(length)],
+      limit: 384, maximum: 384
+    ).map { (text: $0.0, weight: $0.1) }
   }
 
   func nextWords(after context: String?, preferred: [String], limit: Int = 6)

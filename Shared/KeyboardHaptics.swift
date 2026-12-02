@@ -156,20 +156,25 @@ private enum KeyboardCoreHaptic {
 enum KeyboardClickSound: String {
   case typing, modifier, delete
 
-  private static var loaded = [Self: SystemSoundID]()
-  private static var unavailable = Set<Self>()
+  // The resource set is finite (33 sounds); IDs live for the process lifetime.
+  private static var loaded = [String: SystemSoundID]()
+  private static var unavailable = Set<String>()
 
   func play() -> Bool {
-    guard !Self.unavailable.contains(self) else { return false }
-    if let id = Self.loaded[self] {
+    let settings = SharedSettings()
+    let gain = self == .modifier ? settings.keyboardModifierGain
+      : self == .delete ? settings.keyboardDeleteGain : 0
+    let resource = KeyboardInteractionPolicy.soundResource(kind: self.rawValue, gain: gain)
+    guard !Self.unavailable.contains(resource) else { return false }
+    if let id = Self.loaded[resource] {
       AudioServicesPlaySystemSound(id)
       return true
     }
 
     var id: SystemSoundID = 0
-    guard let url = Bundle.main.url(forResource: "altboard-key-" + self.rawValue, withExtension: "wav"),
+    guard let url = Bundle.main.url(forResource: resource, withExtension: "wav"),
           AudioServicesCreateSystemSoundID(url as CFURL, &id) == 0 else {
-      Self.unavailable.insert(self)
+      Self.unavailable.insert(resource)
       FeatureDiagnostics.record(.keyboardSound, .fallback)
       return false
     }
@@ -181,11 +186,11 @@ enum KeyboardClickSound: String {
       UInt32(MemoryLayout<UInt32>.size), &isUISound
     ) == 0 else {
       AudioServicesDisposeSystemSoundID(id)
-      Self.unavailable.insert(self)
+      Self.unavailable.insert(resource)
       FeatureDiagnostics.record(.keyboardSound, .fallback)
       return false
     }
-    Self.loaded[self] = id
+    Self.loaded[resource] = id
     FeatureDiagnostics.record(.keyboardSound, .ready)
     AudioServicesPlaySystemSound(id)
     return true

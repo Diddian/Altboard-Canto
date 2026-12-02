@@ -189,6 +189,7 @@ final class LatinWordSuggestions {
     let weights = InformalNgramStore.shared.contextWeights(context: context, current: typed, preferred: codes)
     let boosts = LanguagePriority.boosts(codes)
     func baseEvidence(_ word: String, code: String) -> Int {
+      if code == "en" && ["i", "a"].contains(word.lowercased()) { return 55 }
       let common = Self.commonCorrectionWords[code]?[word.lowercased()] == nil ? 0 : 35
       let corpus = code == "en" ? SwipeWordLexicon.shared.frequency(of: word).map(Policy.corpusEvidence) ?? 0 : 0
       return max(common, corpus)
@@ -251,7 +252,50 @@ final class LatinWordSuggestions {
       return .init(text: candidate.text, language: candidate.language,
                    evidence: candidate.evidence + contextBoost + (boosts[candidate.language] ?? 0) / 3)
     }
-    let ranked = Policy.rankCorrections(for: typed, candidates: candidates, geometry: geometry)
+    var ranked = Policy.rankCorrections(for: typed, candidates: candidates, geometry: geometry)
+    // Only broaden unresolved lookups; preserve established confident choices.
+    if typed.count >= 5, Policy.confidentCorrection(ranked, typed: typed) == nil {
+      let phrases = InformalNgramStore.shared.joinedRecoveryPhrases(for: typed, preferred: codes)
+      var recovery = [Policy.CorrectionCandidate]()
+      func offerRecovery(_ word: String, code: String, evidence: Int, phraseWeight: Int = 0) {
+        let parts = word.lowercased().split(separator: " ")
+        guard let first = parts.first, (1...3).contains(parts.count),
+              abs(parts.joined().count - typed.count) <= 3 else { return }
+        let history = weights[code + "|" + String(first)] ?? 0
+        let strength = Policy.recoveryContextEvidence(weight: history, phraseWeight: phraseWeight)
+        let display = word.split(separator: " ").map { $0 == "i" && code == "en" ? "I" : String($0) }.joined(separator: " ")
+        recovery.append(.init(text: display, language: code, evidence: evidence,
+                              contextEvidence: strength))
+      }
+      for candidate in candidates {
+        offerRecovery(candidate.text, code: candidate.language, evidence: candidate.evidence)
+      }
+      for (key, weight) in weights.sorted(by: { $0.key < $1.key }) where weight > 0 {
+        let pieces = key.split(separator: "|", maxSplits: 1).map(String.init)
+        guard pieces.count == 2, codes.contains(pieces[0]) else { continue }
+        offerRecovery(pieces[1], code: pieces[0], evidence: max(35, baseEvidence(pieces[1], code: pieces[0])))
+      }
+      if codes.contains("en") {
+        for entry in SwipeWordLexicon.shared.frequentRecoveryWords(for: typed) {
+          offerRecovery(entry.word, code: "en", evidence: Policy.corpusEvidence(entry.frequency))
+        }
+        for phrase in phrases {
+          let evidence = phrase.text.split(separator: " ").map {
+            baseEvidence(String($0), code: "en")
+          }.min() ?? 0
+          guard evidence >= 30 else { continue }
+          offerRecovery(phrase.text, code: "en", evidence: evidence + 10, phraseWeight: phrase.weight)
+        }
+      }
+      let expanded = Policy.rankCorrections(for: typed, candidates: recovery,
+                                            geometry: geometry, allowRecovery: true)
+      if !expanded.isEmpty {
+        ranked = expanded
+        if Policy.confidentCorrection(ranked, typed: typed) != nil {
+          FeatureDiagnostics.record(.latinCorrection, .ready)
+        }
+      }
+    }
     self.correctionSnapshot = .init(typed: typed, preferred: codes, contextHash: contextHash,
                                     arrangement: arrangement, ranked: ranked)
     let now = ProcessInfo.processInfo.systemUptime

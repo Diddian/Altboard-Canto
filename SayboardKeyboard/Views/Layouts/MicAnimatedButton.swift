@@ -251,18 +251,21 @@ struct MicAnimatedButton: View {
       } else {
         initial = .idle
       }
+      let delay = SharedSettings().keyboardHoldMilliseconds
       guard self.pressPolicy.begin(
-        at: Date().timeIntervalSinceReferenceDate, state: initial
+        at: Date().timeIntervalSinceReferenceDate, state: initial,
+        holdThreshold: Double(delay) / 1_000
       ) else { return }
       self.holdActivationTask?.cancel()
       if initial == .idle {
         self.holdActivationTask = Task { @MainActor in
-          do { try await Task.sleep(for: .milliseconds(280)) } catch { return }
+          do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
           guard !Task.isCancelled, self.isPressed,
                 self.pressPolicy.activateHold(
                   at: Date().timeIntervalSinceReferenceDate
                 ) else { return }
           self.holdStartedRecording = true
+          FeatureDiagnostics.record(.keyboardHold, .completed)
           self.handleTap()
         }
       }

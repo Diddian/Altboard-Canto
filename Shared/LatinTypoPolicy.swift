@@ -5,6 +5,14 @@ extension LatinWordSuggestionPolicy {
     let text: String
     let language: String
     let evidence: Int
+    let contextEvidence: Int
+
+    init(text: String, language: String, evidence: Int, contextEvidence: Int = 0) {
+      self.text = text
+      self.language = language
+      self.evidence = evidence
+      self.contextEvidence = min(180, max(0, contextEvidence))
+    }
   }
 
   struct RankedCorrection {
@@ -99,9 +107,12 @@ extension LatinWordSuggestionPolicy {
   }
 
   static func rankCorrections(for typed: String, candidates: [CorrectionCandidate],
-                              geometry: TypingGeometry, limit: Int = 12) -> [RankedCorrection] {
+                              geometry: TypingGeometry, limit: Int = 12,
+                              allowRecovery: Bool = false) -> [RankedCorrection] {
     guard (3...32).contains(typed.count), limit > 0 else { return [] }
-    let maxCost = typed.count < 5 ? 165 : (typed.count < 9 ? 220 : 285)
+    let ordinaryLimit = typed.count < 5 ? 165 : (typed.count < 9 ? 220 : 285)
+    let maxCost = allowRecovery && typed.count >= 5
+      ? max(ordinaryLimit, min(480, typed.count * 55)) : ordinaryLimit
     let normalizedInput = typed.lowercased().replacingOccurrences(of: "’", with: "'")
     var best = [String: RankedCorrection]()
     for candidate in candidates {
@@ -112,10 +123,12 @@ extension LatinWordSuggestionPolicy {
       let parts = key.split(separator: " ")
       let boundaries = parts.count - 1
       let fuzzySplit = boundaries > 0 && cost > boundaries * 45
+      let context = allowRecovery ? candidate.contextEvidence : 0
+      if cost > ordinaryLimit && context < 60 && candidate.evidence < 45 { continue }
       let boundaryPenalty = boundaries * 28
-        + (fuzzySplit && parts.contains(where: { $0.count <= 2 }) ? 60 : 0)
+        + (fuzzySplit && context < 80 && parts.contains(where: { $0.count <= 2 }) ? 60 : 0)
       let ranked = RankedCorrection(candidate: candidate, cost: cost,
-        score: cost + boundaryPenalty - min(85, max(0, candidate.evidence)))
+        score: cost + boundaryPenalty - min(85, max(0, candidate.evidence)) - context)
       if let old = best[key], old.score <= ranked.score { continue }
       best[key] = ranked
     }
@@ -133,7 +146,13 @@ extension LatinWordSuggestionPolicy {
     guard !rest.contains(where: \.isUppercase) else { return nil }
     let maxCost = typed.count == 3 ? 100 : (typed.count < 6 ? 130 : (typed.count < 10 ? 190 : 235))
     let evidence = first.candidate.evidence
-    guard first.cost <= maxCost,
+    let context = first.candidate.contextEvidence
+    // Strong contextual evidence can recover longer, badly distorted words.
+    // Without such evidence the expanded search is suggestion-only.
+    let recovery = typed.count >= 5 && first.cost > maxCost
+      && first.cost <= min(450, typed.count * 50)
+      && context >= (first.cost >= 320 ? 120 : 70) && evidence >= 35
+    guard (first.cost <= maxCost || recovery),
           evidence >= (first.cost > 100 ? 24 : 10) else { return nil }
     let split = first.candidate.text.contains(" ")
     // German compounds may be offered as suggestions, never automatically split.
@@ -141,14 +160,24 @@ extension LatinWordSuggestionPolicy {
     if split {
       let parts = first.candidate.text.split(separator: " ")
       if first.cost > (parts.count - 1) * 45 {
-        guard evidence >= 45, parts.allSatisfy({ $0.count >= 3 }) else { return nil }
+        guard evidence >= 45,
+              context >= 80 || parts.allSatisfy({ $0.count >= 3 }) else { return nil }
       }
     }
     if let second = ranked.dropFirst().first {
-      let margin = first.cost > 100 || split ? 22 : 14
+      let margin = recovery ? (first.cost >= 320 ? 40 : 30) : (first.cost > 100 || split ? 22 : 14)
       guard second.score - first.score >= margin else { return nil }
+    } else if recovery && context < 120 {
+      return nil
     }
     return matchCapitalization(first.candidate.text, typed: typed)
+  }
+
+  // Editorial n-gram weights are bounded priors, not corpus probabilities.
+  static func recoveryContextEvidence(weight: Int, phraseWeight: Int = 0) -> Int {
+    let history = min(4, max(0, weight)) * 45
+    let phrase = phraseWeight > 0 ? 25 + min(3, phraseWeight) * 25 : 0
+    return min(180, history + phrase)
   }
 
   // Exact segmentation first; then one fuzzy segment anchored by an exact word.

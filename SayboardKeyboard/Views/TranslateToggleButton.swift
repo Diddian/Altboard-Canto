@@ -81,9 +81,10 @@ struct TranslateToggleButton: View {
       if down { KeyboardHaptics.key() }
     }
     .simultaneousGesture(
-      LongPressGesture(minimumDuration: 0.7).onEnded { _ in
+      LongPressGesture(minimumDuration: Double(SharedSettings().keyboardHoldMilliseconds) / 1_000).onEnded { _ in
         guard let openSettings = self.onHiddenSettings else { return }
         self.lastSettingsHold = Date()
+        FeatureDiagnostics.record(.keyboardHold, .completed)
         KeyboardHaptics.key()
         openSettings()
       }

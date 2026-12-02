@@ -20,12 +20,15 @@ struct MicrophonePressPolicy {
   private var beganAt: TimeInterval?
   private var initialState = InitialState.idle
   private var startedOnHold = false
+  private var activeThreshold = Self.holdThreshold
 
   var isActive: Bool { beganAt != nil }
 
-  mutating func begin(at time: TimeInterval, state: InitialState) -> Bool {
+  mutating func begin(at time: TimeInterval, state: InitialState,
+                      holdThreshold: TimeInterval = Self.holdThreshold) -> Bool {
     guard beganAt == nil else { return false }
     beganAt = time
+    activeThreshold = holdThreshold.isFinite && holdThreshold > 0 ? holdThreshold : Self.holdThreshold
     initialState = state
     startedOnHold = false
     return true
@@ -33,14 +36,14 @@ struct MicrophonePressPolicy {
 
   mutating func activateHold(at time: TimeInterval) -> Bool {
     guard let beganAt, initialState == .idle, !startedOnHold,
-          time - beganAt >= Self.holdThreshold else { return false }
+          time - beganAt >= activeThreshold else { return false }
     startedOnHold = true
     return true
   }
 
   mutating func release(at time: TimeInterval) -> ReleaseAction {
     guard let beganAt else { return .none }
-    let held = startedOnHold || time - beganAt >= Self.holdThreshold
+    let held = startedOnHold || time - beganAt >= activeThreshold
     let action: ReleaseAction
     switch initialState {
     case .idle:

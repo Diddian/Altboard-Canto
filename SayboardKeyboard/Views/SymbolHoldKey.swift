@@ -111,9 +111,11 @@ struct SymbolHoldKey: View {
     self.beganAt = point.x
     KeyboardHaptics.key()
     guard self.options.count > 1 else { return }
+    let delay = SharedSettings().keyboardHoldMilliseconds
     self.holdTask = Task { @MainActor in
-      do { try await Task.sleep(for: .milliseconds(310)) } catch { return }
+      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
       guard !Task.isCancelled, self.pressed else { return }
+      FeatureDiagnostics.record(.keyboardHold, .completed)
       self.showingOptions = true
       self.selectedIndex = 0
       KeyboardHaptics.key()

@@ -14,6 +14,7 @@ final class SwipeWordLexicon {
 
   private let endpoints: [String: [Entry]]
   private let sorted: [Entry]
+  private let frequentByLength: [Int: [Entry]]
 
   init(resourceURL: URL? = Bundle.main.url(forResource: "english-frequency", withExtension: "txt")) {
     var entries = [Entry]()
@@ -30,12 +31,43 @@ final class SwipeWordLexicon {
       }
     }
     self.sorted = entries.sorted { $0.word < $1.word }
+    self.frequentByLength = Dictionary(grouping: entries) { $0.word.utf8.count }
+      .mapValues { bucket in
+        Array(bucket.sorted {
+          $0.frequency == $1.frequency ? $0.word < $1.word : $0.frequency > $1.frequency
+        }.prefix(48))
+      }
     self.endpoints = Dictionary(grouping: entries) { entry in
       String(entry.word.first!) + String(entry.word.last!)
     }.mapValues { $0.sorted { $0.frequency > $1.frequency } }
   }
 
   var wordCount: Int { self.sorted.count }
+
+  // Endpoint-independent, bounded fallback for severely mistyped words.
+  // This reuses the loaded corpus and never scans it on a keystroke.
+  func frequentRecoveryWords(for typed: String) -> [(word: String, frequency: Int64)] {
+    let length = typed.count
+    guard (5...32).contains(length) else { return [] }
+    var result = ((length - 1)...(length + 1)).flatMap { self.frequentByLength[$0] ?? [] }
+      .map { (word: $0.word, frequency: $0.frequency) }
+    var seen = Set(result.map(\.word))
+    // Preserve uncommon long words when a stray leading key or a later typo
+    // defeats the endpoint shortlist. The index is already alphabetically
+    // sorted; only a few substantial prefix searches are needed.
+    for offset in 0...2 {
+      let tail = typed.lowercased().dropFirst(offset)
+      for count in [6, 4] where tail.count >= count {
+        for word in self.prefixMatches(String(tail.prefix(count)), limit: 12)
+          where abs(word.count - length) <= 3 {
+          if seen.insert(word).inserted, let frequency = self.frequency(of: word) {
+            result.append((word: word, frequency: frequency))
+          }
+        }
+      }
+    }
+    return result
+  }
 
   func contains(_ word: String) -> Bool {
     frequency(of: word) != nil

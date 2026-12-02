@@ -8,6 +8,12 @@ struct DiagnosticsView: View {
   @EnvironmentObject private var models: ModelDownloadService
   @EnvironmentObject private var llmModels: LLMDownloadService
 
+  @AppStorage(SharedKey.keyboardModifierGain, store: AppGroup.sharedDefaults ?? .standard)
+  private var modifierGain = KeyboardInteractionPolicy.modifierDefaultGain
+  @AppStorage(SharedKey.keyboardDeleteGain, store: AppGroup.sharedDefaults ?? .standard)
+  private var deleteGain = KeyboardInteractionPolicy.deleteDefaultGain
+  @State private var soundTestText = ""
+
   @State private var testResult = ""
   @State private var rawASRResult = ""
   @State private var breadcrumbs = [String]()
@@ -34,6 +40,7 @@ struct DiagnosticsView: View {
       self.permissionsSection
       self.modelsSection
       self.audioSection
+      self.keyboardSoundSection
       self.touchTargetSection
       self.liveDictationSection
       self.testSection
@@ -116,6 +123,37 @@ struct DiagnosticsView: View {
       LabeledContent("iOS", value: UIDevice.current.systemVersion)
     } header: {
       Text("Audio and Device")
+    }
+  }
+
+  private var keyboardSoundSection: some View {
+    Section {
+      Stepper(value: self.$modifierGain, in: KeyboardInteractionPolicy.gainRange,
+              step: KeyboardInteractionPolicy.gainStep) {
+        LabeledContent("Modifier keys", value: "\(self.modifierGain) dB")
+      }
+      Stepper(value: self.$deleteGain, in: KeyboardInteractionPolicy.gainRange,
+              step: KeyboardInteractionPolicy.gainStep) {
+        LabeledContent("Backspace", value: "\(self.deleteGain) dB")
+      }
+      HStack {
+        Button("Play modifier") { KeyboardHaptics.playKeySound(.modifier) }
+        Spacer()
+        Button("Play Backspace") { KeyboardHaptics.playKeySound(.delete) }
+      }
+      .buttonStyle(.borderless)
+      TextField("Type here to compare keyboards", text: self.$soundTestText)
+        .autocorrectionDisabled(true)
+        .textInputAutocapitalization(.never)
+      Button("Clear test text") { self.soundTestText = "" }
+      Button("Restore starting levels") {
+        self.modifierGain = KeyboardInteractionPolicy.modifierDefaultGain
+        self.deleteGain = KeyboardInteractionPolicy.deleteDefaultGain
+      }
+    } header: {
+      Text("Keyboard Sound Calibration")
+    } footer: {
+      Text("Letter clicks in Altboard use the native iOS input click. Set the system volume as desired, switch between the native and Altboard keyboards in the test field, and match the custom sounds by ear. 0 dB is the original recording; lower values are quieter. System volume and silent mode remain under iOS control. Test text is not saved or exported.")
     }
   }
 

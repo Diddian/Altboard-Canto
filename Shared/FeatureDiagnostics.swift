@@ -9,7 +9,7 @@ enum FeatureDiagnostics {
   enum Area: String, Sendable {
     case speech, speechAudio, speechDecode, speechFinalization, liveDictation, voiceOutput, aiActions, speechModel, textModel, keyboardGlobe, haptics
     case meeting, meetingTranslation, conversation, data, storage, language, swipe, chineseInput, bridge, keyboardRender, keyboardEmoji, appStartup, voiceSession, keyboardSetup
-    case cantonesePronunciation, keyboardSound, keyboardTyping, latinCorrection
+    case cantonesePronunciation, keyboardSound, keyboardTyping, latinCorrection, keyboardHold
   }
 
   enum Event: String, Sendable {

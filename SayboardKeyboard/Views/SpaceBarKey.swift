@@ -46,7 +46,6 @@ struct SpaceBarKey: View {
       .accessibilityHint("Hold and drag to move the cursor. Up and down move between explicit lines.")
   }
 
-  private static let activationDelay: TimeInterval = 0.22
   private static let pointsPerCharacter: CGFloat = 7.5
   private static let pointsPerLine: CGFloat = 25
   private static let minimumMovement: CGFloat = 2
@@ -55,6 +54,7 @@ struct SpaceBarKey: View {
   @State private var isTrackpadActive = false
   @State private var pressStartTime: Date?
   @State private var activationTask: Task<Void, Never>?
+  @State private var pressDelay = KeyboardInteractionPolicy.defaultHoldMilliseconds
   @State private var lastReportedCharOffset = 0
   @State private var lastReportedLineOffset = 0
 
@@ -75,8 +75,10 @@ struct SpaceBarKey: View {
     self.isPressed = true
     KeyboardHaptics.key(sound: .modifier)
     self.activationTask?.cancel()
+    let delay = SharedSettings().keyboardHoldMilliseconds
+    self.pressDelay = delay
     self.activationTask = Task { @MainActor in
-      try? await Task.sleep(for: .milliseconds(220))
+      try? await Task.sleep(for: .milliseconds(delay))
       guard !Task.isCancelled, self.isPressed else { return }
       self.activateTrackpad()
     }
@@ -85,6 +87,7 @@ struct SpaceBarKey: View {
   private func activateTrackpad() {
     guard !self.isTrackpadActive else { return }
     self.isTrackpadActive = true
+    FeatureDiagnostics.record(.keyboardHold, .completed)
     self.onTrackingBegan?()
     self.lastReportedCharOffset = 0
     self.lastReportedLineOffset = 0
@@ -99,7 +102,7 @@ struct SpaceBarKey: View {
     guard let startTime = self.pressStartTime else { return }
     let elapsed = value.time.timeIntervalSince(startTime)
     if !self.isTrackpadActive,
-       elapsed >= Self.activationDelay,
+       elapsed >= Double(self.pressDelay) / 1_000,
        max(abs(value.translation.width), abs(value.translation.height)) > Self.minimumMovement {
       self.activateTrackpad()
     }

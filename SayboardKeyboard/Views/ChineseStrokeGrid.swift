@@ -156,9 +156,11 @@ struct ChineseStrokeGrid: View {
     self.currentPoint = self.gridPoint(point, origin: origin)
     self.touchStartPoint = self.currentPoint
     KeyboardHaptics.key()
+    let delay = SharedSettings().keyboardHoldMilliseconds
     self.holdTask = Task { @MainActor in
-      do { try await Task.sleep(for: .milliseconds(310)) } catch { return }
+      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
       guard !Task.isCancelled, self.pressedIndex == index else { return }
+      FeatureDiagnostics.record(.keyboardHold, .completed)
       self.isChoosingSymbol = true
       self.highlightedOption = self.optionIndex(
         at: self.currentPoint, for: index, in: size

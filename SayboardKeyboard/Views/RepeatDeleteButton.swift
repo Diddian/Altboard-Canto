@@ -7,7 +7,6 @@ struct RepeatDeleteButton: View {
   var onTapDeleteIntercept: (() -> Bool)? = nil
   var onHostDeletion: (() -> Void)? = nil
   var hasLocalDeletion: (() -> Bool)? = nil
-  var fastCompositionRepeat = false
   var nativeEmojiStyle = false
 
   @State private var deletionTask: Task<Void, Never>?
@@ -33,10 +32,12 @@ struct RepeatDeleteButton: View {
             self.pressed = true
             KeyboardHaptics.key(playsSound: false, sound: .delete)
             self.didRepeat = false
+            let delay = SharedSettings().keyboardHoldMilliseconds
             self.deletionTask = Task { @MainActor in
-              try? await Task.sleep(for: .milliseconds(self.fastCompositionRepeat ? 310 : 420))
+              try? await Task.sleep(for: .milliseconds(delay))
               guard !Task.isCancelled else { return }
               self.didRepeat = true
+              FeatureDiagnostics.record(.keyboardHold, .completed)
               KeyboardTouchLearning.shared.invalidate()
               FeatureDiagnostics.record(.keyboardSound, .started)
               var repeats = 0

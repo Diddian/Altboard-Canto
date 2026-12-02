@@ -16,7 +16,7 @@ struct AIButton: View {
         .scaleEffect(self.isPressed ? Self.pressedScale : 1.0)
         .animation(.spring(duration: 0.25, bounce: 0.3), value: self.isPressed)
         .onLongPressGesture(
-          minimumDuration: Self.longPressDuration,
+          minimumDuration: Double(SharedSettings().keyboardHoldMilliseconds) / 1_000,
           pressing: { pressing in
             self.isPressed = pressing
             if pressing {
@@ -26,6 +26,7 @@ struct AIButton: View {
           },
           perform: {
             self.longPressFired = true
+            FeatureDiagnostics.record(.keyboardHold, .completed)
             KeyboardHaptics.key(strength: 0.8)
             self.onLongPress()
           },
@@ -55,7 +56,6 @@ struct AIButton: View {
     }
   }
 
-  private static let longPressDuration = 0.4
   private static let pressedScale: CGFloat = 1.15
 
   @State private var isPressed = false

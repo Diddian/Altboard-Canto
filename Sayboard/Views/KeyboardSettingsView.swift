@@ -16,6 +16,8 @@ struct KeyboardSettingsView: View {
   private var autoCorrectionEnabled = false
   @AppStorage(SharedKey.keyboardSpellCheckingEnabled, store: AppGroup.sharedDefaults ?? .standard)
   private var spellCheckingEnabled = false
+  @AppStorage(SharedKey.keyboardHoldMilliseconds, store: AppGroup.sharedDefaults ?? .standard)
+  private var holdMilliseconds = KeyboardInteractionPolicy.defaultHoldMilliseconds
   @AppStorage(SharedKey.keyboardHapticsEnabled, store: AppGroup.sharedDefaults ?? .standard)
   private var hapticsEnabled = true
   @AppStorage(SharedKey.keyboardHapticStrength, store: AppGroup.sharedDefaults ?? .standard)
@@ -88,6 +90,16 @@ struct KeyboardSettingsView: View {
         Toggle("Auto-Correction", isOn: self.$autoCorrectionEnabled)
         Toggle("Spell Check", isOn: self.$spellCheckingEnabled)
         Toggle("Double-Space Period", isOn: self.$periodShortcut)
+      }
+      Stepper(value: self.$holdMilliseconds, in: KeyboardInteractionPolicy.holdRange,
+              step: KeyboardInteractionPolicy.holdStep) {
+        LabeledContent("Long-press delay", value: "\(self.holdMilliseconds) ms")
+      }
+      Text("Applies to custom key holds, including alternate characters, cursor trackpad, Backspace, microphone, AI and Translate. Reopen the keyboard to apply. System Globe gestures are unchanged.")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+      Button("Reset long-press delay") {
+        self.holdMilliseconds = KeyboardInteractionPolicy.defaultHoldMilliseconds
       }
       Toggle("Haptic Feedback", isOn: self.$hapticsEnabled)
       DisclosureGroup {

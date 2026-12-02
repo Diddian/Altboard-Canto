@@ -96,6 +96,13 @@ class IPABundleTests(unittest.TestCase):
             result = MOD.inspect_ipa(ipa, expect_emoji_catalog=True, min_entries=1, min_emoji=2)
             self.assertEqual(result["emoji_entries"], 2)
 
+    def test_sound_gain_assets_required_in_both_bundles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipa = fixture(tmp)
+            self.assertEqual(len(MOD.KEY_SOUND_GAINS), 60)
+            with self.assertRaisesRegex(MOD.BundleValidationError, "Keyboard sound gain missing"):
+                MOD.inspect_ipa(ipa, expect_key_sound_gains=True, min_entries=1)
+
     def test_key_sounds_required_in_host_and_extension_for_new_builds(self):
         with tempfile.TemporaryDirectory() as tmp:
             ipa = fixture(tmp)

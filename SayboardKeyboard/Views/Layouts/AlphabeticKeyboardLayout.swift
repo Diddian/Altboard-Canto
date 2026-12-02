@@ -992,8 +992,7 @@ struct AlphabeticKeyboardLayout: View {
           fixedWidth: 50.kbScaled,
           onDeleteIntercept: { self.deleteCompositionCharacter() },
           onTapDeleteIntercept: { self.interceptAlphabeticDelete() },
-          onHostDeletion: { self.handleHostDeletion() },
-          fastCompositionRepeat: self.offersCantonese && !self.composition.isEmpty
+          onHostDeletion: { self.handleHostDeletion() }
         )
       }
       .padding(.horizontal, KeyboardLayoutGeometry.alphabetSpecialRowInset.kbScaled)
@@ -1038,8 +1037,7 @@ struct AlphabeticKeyboardLayout: View {
             proxy: self.proxy,
             fixedWidth: wideWidth,
             onDeleteIntercept: { self.deleteCompositionCharacter() },
-            onHostDeletion: { self.handleHostDeletion() },
-          fastCompositionRepeat: self.offersCantonese && !self.composition.isEmpty
+            onHostDeletion: { self.handleHostDeletion() }
           )
         }
         .padding(.horizontal, inset)
