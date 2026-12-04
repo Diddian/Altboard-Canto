@@ -37,6 +37,23 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn("settings.preferredSpokenLanguages = self.draft.languages", voice)
         self.assertNotIn("settings.preferredTypingLanguages = self.draft.languages", voice)
 
+    def test_chinese_input_mode_lock_is_persisted_and_guards_switching(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        keys = (ROOT / "SayboardKeyboard/Views/KeyButton.swift").read_text()
+        constants = (ROOT / "Shared/Constants.swift").read_text()
+        self.assertIn('keyboardChineseInputModeLocked = "canto.keyboard.chineseInputModeLocked.v1"', constants)
+        self.assertIn("@AppStorage(SharedKey.keyboardChineseInputModeLocked", layout)
+        self.assertIn("private var chineseModeLocked = false", layout)
+        self.assertIn("self.chineseModeLocked.toggle()", layout)
+        cycle = layout.split("private func cycleChineseMode()", 1)[1].split("private func", 1)[0]
+        self.assertLess(cycle.index("guard !self.chineseModeLocked"), cycle.index("self.clearComposition()"))
+        self.assertIn("self.chineseModeRaw = next.rawValue", cycle)
+        mode_key = keys.split("struct ChineseInputModeKey", 1)[1]
+        self.assertIn(".exclusively(before: TapGesture())", mode_key)
+        self.assertIn('Image(systemName: "lock.fill")', mode_key)
+        self.assertIn(".overlay(alignment: .bottomTrailing)", mode_key)
+        self.assertIn(".accessibilityAction(named:", mode_key)
+
     def test_setup_messages_have_real_core_language_translations(self):
         catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())
         self.assertEqual(catalog["sourceLanguage"], "en")

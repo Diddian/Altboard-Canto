@@ -28,6 +28,8 @@ struct AlphabeticKeyboardLayout: View {
     store: UserDefaults(suiteName: AppGroup.identifier)
   )
   private var chineseModeRaw = ChineseInputMode.phonetic.rawValue
+  @AppStorage(SharedKey.keyboardChineseInputModeLocked, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var chineseModeLocked = false
   @AppStorage(SharedKey.keyboardAutoCorrectionEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var autoCorrectionEnabled = false
   @AppStorage(SharedKey.keyboardSpellCheckingEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
@@ -355,13 +357,13 @@ struct AlphabeticKeyboardLayout: View {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)
       } else if self.keyboardState.showLLMActions {
         KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
-      } else if self.page == .letters && !self.swipeAlternatives.isEmpty {
+      } else if !self.keyboardState.isRecording && self.page == .letters && !self.swipeAlternatives.isEmpty {
         self.swipeCandidateStrip
-      } else if self.page == .letters && !self.nextCantoneseWords.isEmpty {
+      } else if !self.keyboardState.isRecording && self.page == .letters && !self.nextCantoneseWords.isEmpty {
         self.nextCantoneseCandidateStrip
-      } else if self.page == .letters && !self.nextLatinWords.isEmpty {
+      } else if !self.keyboardState.isRecording && self.page == .letters && !self.nextLatinWords.isEmpty {
         self.nextLatinCandidateStrip
-      } else if self.page == .letters &&
+      } else if !self.keyboardState.isRecording && self.page == .letters &&
           ((self.offersCantonese && !self.composition.isEmpty)
             || (self.usesShapeMode && !self.shapeBuffer.isEmpty)
             || self.activeLatinWord != nil) {
@@ -389,68 +391,69 @@ struct AlphabeticKeyboardLayout: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
       } else {
-        if self.keyboardState.showSettingsKey {
-          KeyButton(content: .systemImage("gearshape"),
-                    fixedWidth: self.chrome.sideButtonWidth) {
-            if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+        if !self.keyboardState.hasLiveSourcePreview {
+          if self.keyboardState.showSettingsKey {
+            KeyButton(content: .systemImage("gearshape"),
+                      fixedWidth: self.chrome.sideButtonWidth) {
+              if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+            }
           }
-        }
 
-        if self.offersChineseInput {
-          KeyButton(
-            content: .symbol(self.chineseMode.shortTitle, fontSize: 20),
-            fixedWidth: self.chrome.sideButtonWidth
-          ) {
-            self.cycleChineseMode()
-          }
-          .accessibilityLabel("中文輸入：\(self.chineseMode.title)，點按切換")
-          .accessibilityHint("拼音、速成、倉頡、筆劃")
-        }
-
-        if self.keyboardState.showOutputLanguageButton {
-          if self.keyboardState.hasFullAccess
-              && self.keyboardState.isMicrophoneAuthorized
-              && self.keyboardState.hasUsableModel {
-            TranslateToggleButton(
+          if self.offersChineseInput {
+            ChineseInputModeKey(
+              mode: self.chineseMode,
+              locked: self.chineseModeLocked,
               fixedWidth: self.chrome.sideButtonWidth,
-              compactStyle: true,
-              keyboardState: self.keyboardState,
-              onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
+              onTap: self.cycleChineseMode,
+              onToggleLock: self.toggleChineseModeLock
+            )
+          }
+
+          if self.keyboardState.showOutputLanguageButton {
+            if self.keyboardState.hasFullAccess
+                && self.keyboardState.isMicrophoneAuthorized
+                && self.keyboardState.hasUsableModel {
+              TranslateToggleButton(
+                fixedWidth: self.chrome.sideButtonWidth,
+                compactStyle: true,
+                keyboardState: self.keyboardState,
+                onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
+                  if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+                }
+              )
+            } else {
+              KeyButton(
+                content: .systemImage("character.bubble"),
+                fixedWidth: self.chrome.sideButtonWidth
+              ) {
                 if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
               }
+              .opacity(0.42)
+              .accessibilityLabel("Output language unavailable. Open Altboard")
+            }
+          }
+          if self.keyboardState.showsAIButton {
+            AIButton(
+              fixedWidth: self.chrome.sideButtonWidth,
+              onTap: { KeyboardActions.tapLLM(state: self.keyboardState, proxy: self.proxy) },
+              onLongPress: { KeyboardActions.longPressLLM(state: self.keyboardState, proxy: self.proxy) },
+              longPressEnabled: self.keyboardState.longPressLLMAction.isSet,
+              isActive: self.keyboardState.showLLMActions
             )
-          } else {
+          } else if SharedSettings().keyboardShowAIButton {
             KeyButton(
-              content: .systemImage("character.bubble"),
+              content: .systemImage("sparkles"),
               fixedWidth: self.chrome.sideButtonWidth
             ) {
               if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
             }
             .opacity(0.42)
-            .accessibilityLabel("Output language unavailable. Open Altboard")
+            .accessibilityLabel("AI actions unavailable. Open Altboard")
           }
-        }
-        if self.keyboardState.showsAIButton {
-          AIButton(
-            fixedWidth: self.chrome.sideButtonWidth,
-            onTap: { KeyboardActions.tapLLM(state: self.keyboardState, proxy: self.proxy) },
-            onLongPress: { KeyboardActions.longPressLLM(state: self.keyboardState, proxy: self.proxy) },
-            longPressEnabled: self.keyboardState.longPressLLMAction.isSet,
-            isActive: self.keyboardState.showLLMActions
-          )
-        } else if SharedSettings().keyboardShowAIButton {
-          KeyButton(
-            content: .systemImage("sparkles"),
-            fixedWidth: self.chrome.sideButtonWidth
-          ) {
-            if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
-          }
-          .opacity(0.42)
-          .accessibilityLabel("AI actions unavailable. Open Altboard")
         }
         if self.keyboardState.isRecording {
-          LiveDictationNoticeView()
-            .layoutPriority(-1)
+          LiveDictationNoticeView(keyboardState: self.keyboardState)
+            .layoutPriority(self.keyboardState.hasLiveSourcePreview ? 1 : -1)
             .frame(maxWidth: .infinity)
           LongRecordingNotice(startedAt: self.keyboardState.recordingStartedAt)
         } else {
@@ -1456,7 +1459,16 @@ struct AlphabeticKeyboardLayout: View {
   }
 
 
+  private func toggleChineseModeLock() {
+    self.chineseModeLocked.toggle()
+    FeatureDiagnostics.record(.chineseInput, self.chineseModeLocked ? .started : .stopped)
+  }
+
   private func cycleChineseMode() {
+    guard !self.chineseModeLocked else {
+      FeatureDiagnostics.record(.chineseInput, .blocked)
+      return
+    }
     FeatureDiagnostics.record(.chineseInput, .selected)
     let next = self.chineseMode.next
     self.clearComposition()

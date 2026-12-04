@@ -80,10 +80,10 @@ struct StandardKeyboardLayout: View {
           .padding(.horizontal, 4.kbScaled)
         if self.keyboardState.isRecording {
           VStack(spacing: 1.kbScaled) {
-            LiveDictationNoticeView()
+            LiveDictationNoticeView(keyboardState: self.keyboardState)
             LongRecordingNotice(startedAt: self.keyboardState.recordingStartedAt)
           }
-          .frame(maxWidth: 155.kbScaled)
+          .frame(maxWidth: self.keyboardState.hasLiveSourcePreview ? available : 155.kbScaled)
           .allowsHitTesting(false)
         } else if !KeyboardMetrics.isCompactStandard {
           KeyboardStatusStrip(keyboardState: self.keyboardState)

@@ -23,6 +23,33 @@ class DictationStartupContractTests(unittest.TestCase):
         self.assertIn("self.stopDictationViaDarwin()", recorded)
         self.assertNotIn("self.cancelDictationViaDarwin()", recorded)
 
+    def test_live_notice_renders_received_text_in_each_layout(self):
+        layouts = ROOT / "SayboardKeyboard/Views/Layouts"
+        chrome = (layouts / "KeyboardChrome.swift").read_text()
+        notice = chrome.split("struct LiveDictationNoticeView", 1)[1].split(
+            "private struct AnimatedDictationNoticeLine", 1)[0]
+        self.assertIn("self.liveEnabled && self.keyboardState.hasLiveSourcePreview", notice)
+        self.assertIn("KeyboardStatusStrip(keyboardState: self.keyboardState)", notice)
+        self.assertIn("else if self.liveEnabled", notice)
+        for name in ("Alphabetic", "Extended", "Standard"):
+            layout = (layouts / (name + "KeyboardLayout.swift")).read_text()
+            self.assertIn("LiveDictationNoticeView(keyboardState: self.keyboardState)", layout)
+            self.assertIn("self.keyboardState.hasLiveSourcePreview", layout)
+
+    def test_live_preview_can_restore_same_revision_after_reentry(self):
+        owner = (ROOT / "SayboardKeyboard/KeyboardViewController+ExperimentalLive.swift").read_text()
+        controller = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text()
+        visible = controller.split("override func viewDidAppear(", 1)[1].split(
+            "override func viewDidDisappear", 1)[0]
+        self.assertLess(visible.index("self.dictationStartupVisible = true"),
+                        visible.index("self.applyExperimentalLiveUpdate()"))
+        self.assertIn("update.sessionToken == self.dictationRequestToken", owner)
+        self.assertIn("update.sessionToken == settings.dictationSessionToken", owner)
+        self.assertIn("update.sessionToken != TranscriptionBridge.cancellationToken()", owner)
+        self.assertIn("update.revision == self.liveTranscriptionRevision", owner)
+        self.assertIn("self.keyboardState.liveSourcePreview == nil", owner)
+        self.assertIn("if self.dictationRequestToken != token {\n      self.liveTranscriptionRevision = 0", controller)
+
     def test_view_reentry_resumes_the_persisted_deadline(self):
         controller = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text()
         hidden = controller.split("override func viewWillDisappear(", 1)[1].split(

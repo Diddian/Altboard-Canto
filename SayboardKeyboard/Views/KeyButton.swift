@@ -157,3 +157,69 @@ struct KeyButton: View {
       .lineLimit(1)
   }
 }
+
+struct ChineseInputModeKey: View {
+  let mode: ChineseInputMode
+  let locked: Bool
+  let fixedWidth: CGFloat
+  let onTap: () -> Void
+  let onToggleLock: () -> Void
+
+  @GestureState private var isHolding = false
+
+  var body: some View {
+    Text(verbatim: self.mode.shortTitle)
+      .font(.system(size: 20.kbScaled))
+      .foregroundStyle(.primary)
+      .frame(width: self.fixedWidth, height: KeyboardChromeMetrics.keyHeight)
+      .keyBackground(shape: .rounded,
+        fill: Color(self.isHolding ? .keyPressedBackground : .keyBackground),
+        isPressed: self.isHolding)
+      .overlay(alignment: .bottomTrailing) {
+        if self.locked {
+          Image(systemName: "lock.fill")
+            .font(.system(size: 9.kbScaled, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(4.kbScaled)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+      }
+      .contentShape(Rectangle())
+      .gesture(
+        LongPressGesture(
+          minimumDuration: Double(SharedSettings().keyboardHoldMilliseconds) / 1_000
+        )
+        .updating(self.$isHolding) { value, state, _ in state = value }
+        .exclusively(before: TapGesture())
+        .onEnded { result in
+          switch result {
+          case .first:
+            self.performToggleLock()
+          case .second:
+            self.performTap()
+          }
+        }
+      )
+      .accessibilityElement(children: .ignore)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityLabel(Text("中文輸入：\(self.mode.title)"))
+      .accessibilityValue(Text(self.locked ? "已鎖定" : "未鎖定"))
+      .accessibilityHint(Text(self.locked ? "長按解鎖" : "點按切換輸入法，長按鎖定"))
+      .accessibilityAction { self.performTap() }
+      .accessibilityAction(named: Text(self.locked ? "解鎖輸入法" : "鎖定輸入法")) {
+        self.performToggleLock()
+      }
+  }
+
+  private func performTap() {
+    KeyboardHaptics.key()
+    self.onTap()
+  }
+
+  private func performToggleLock() {
+    FeatureDiagnostics.record(.keyboardHold, .completed)
+    KeyboardHaptics.key(strength: 0.8)
+    self.onToggleLock()
+  }
+}

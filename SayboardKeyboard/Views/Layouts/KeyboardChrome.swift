@@ -5,6 +5,10 @@ extension KeyboardState {
     self.needsInputModeSwitchKey && !self.showGlobeKey
   }
 
+  var hasLiveSourcePreview: Bool {
+    self.isRecording && self.liveSourcePreview?.isEmpty == false
+  }
+
   var showsAIButton: Bool {
     self.hasRecoverableLLMResult
       || (self.showAIButton && self.llmEnabled && self.hasUsableLLMModel)
@@ -60,9 +64,10 @@ struct KeyboardChromeMetrics {
 }
 
 struct LiveDictationNoticeView: View {
+  @ObservedObject var keyboardState: KeyboardState
   @AppStorage(SharedKey.experimentalLiveDictationEnabled,
               store: AppGroup.sharedDefaults ?? .standard)
-  private var liveEnabled = false
+  private var liveEnabled = SharedSettings().experimentalLiveDictationEnabled
   @AppStorage(SharedKey.voiceOutputTarget, store: AppGroup.sharedDefaults ?? .standard)
   private var outputRawValue = VoiceOutputTarget.original.rawValue
   @AppStorage(SharedKey.voiceCustomLanguage, store: AppGroup.sharedDefaults ?? .standard)
@@ -78,7 +83,11 @@ struct LiveDictationNoticeView: View {
   }
 
   var body: some View {
-    if self.liveEnabled {
+    if self.liveEnabled && self.keyboardState.hasLiveSourcePreview {
+      KeyboardStatusStrip(keyboardState: self.keyboardState)
+        .frame(maxWidth: .infinity, maxHeight: KeyboardChromeMetrics.keyHeight)
+        .allowsHitTesting(false)
+    } else if self.liveEnabled {
       VStack(spacing: 1.kbScaled) {
         AnimatedDictationNoticeLine(text: self.lines.listening, size: 9.kbScaled)
         AnimatedDictationNoticeLine(text: self.lines.afterwards, size: 8.kbScaled)

@@ -77,46 +77,48 @@ extension ExtendedKeyboardLayout {
       } else if self.keyboardState.showLLMActions {
         KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
       } else {
-      HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
-        if self.keyboardState.showGlobeKey {
-          NativeInputModeSwitchKey(
-            configure: self.keyboardState.configureInputModeListButton,
-            iconName: "globe"
-          )
-          .frame(width: self.chrome.sideButtonWidth, height: KeyboardChromeMetrics.keyHeight)
-        }
-        if self.keyboardState.showSettingsKey {
-          KeyButton(
-            content: .systemImage("gearshape"),
-            fixedWidth: self.chrome.sideButtonWidth,
-            shape: .pill,
-            fillOnPress: true,
-            firesHaptic: true
-          ) {
-            if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+      if !self.keyboardState.hasLiveSourcePreview {
+        HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
+          if self.keyboardState.showGlobeKey {
+            NativeInputModeSwitchKey(
+              configure: self.keyboardState.configureInputModeListButton,
+              iconName: "globe"
+            )
+            .frame(width: self.chrome.sideButtonWidth, height: KeyboardChromeMetrics.keyHeight)
           }
-        }
-        if self.keyboardState.showOutputLanguageButton {
-          TranslateToggleButton(
-            fixedWidth: self.chrome.sideButtonWidth,
-            shape: .pill,
-            compactStyle: true,
-            keyboardState: self.keyboardState,
-            onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
+          if self.keyboardState.showSettingsKey {
+            KeyButton(
+              content: .systemImage("gearshape"),
+              fixedWidth: self.chrome.sideButtonWidth,
+              shape: .pill,
+              fillOnPress: true,
+              firesHaptic: true
+            ) {
               if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
             }
-          )
+          }
+          if self.keyboardState.showOutputLanguageButton {
+            TranslateToggleButton(
+              fixedWidth: self.chrome.sideButtonWidth,
+              shape: .pill,
+              compactStyle: true,
+              keyboardState: self.keyboardState,
+              onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
+                if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+              }
+            )
+          }
+          if self.keyboardState.showsAIButton { self.aiButton }
+          if self.keyboardState.hasLLMHistory { self.undoRedoRow }
+          Spacer(minLength: 0)
         }
-        if self.keyboardState.showsAIButton { self.aiButton }
-        if self.keyboardState.hasLLMHistory { self.undoRedoRow }
-        Spacer(minLength: 0)
+        .opacity(self.keyboardState.auxiliaryControlsHidden ? 0 : 1)
+        .allowsHitTesting(!self.keyboardState.auxiliaryControlsHidden)
+        .animation(.easeOut(duration: 0.22), value: self.keyboardState.auxiliaryControlsHidden)
       }
-      .opacity(self.keyboardState.auxiliaryControlsHidden ? 0 : 1)
-      .allowsHitTesting(!self.keyboardState.auxiliaryControlsHidden)
-      .animation(.easeOut(duration: 0.22), value: self.keyboardState.auxiliaryControlsHidden)
       if self.keyboardState.isRecording {
-        LiveDictationNoticeView()
-          .layoutPriority(-1)
+        LiveDictationNoticeView(keyboardState: self.keyboardState)
+          .layoutPriority(self.keyboardState.hasLiveSourcePreview ? 1 : -1)
           .frame(maxWidth: .infinity)
         LongRecordingNotice(startedAt: self.keyboardState.recordingStartedAt)
       }

@@ -154,7 +154,6 @@ final class KeyboardViewController: UIInputViewController {
     saveHostBundleId()
     self.keyboardState.syncOnboardingPractice(hostProcessID: self.hostProcess?.pid)
     self.hasDeferredAppearanceInsert = true
-    self.applyExperimentalLiveUpdate()
     self.lastObservedDocumentInputModeLanguage = self.textDocumentProxy.documentInputMode?.primaryLanguage
     self.recordKeyboardTrace(.willAppear)
   }
@@ -651,6 +650,7 @@ final class KeyboardViewController: UIInputViewController {
     self.syncFullAccessIfChanged()
     self.keyboardState.refresh()
     self.recoverActiveDictationAfterReentry()
+    self.applyExperimentalLiveUpdate()
     self.startVoiceSessionActivity()
     self.resumeDictationStartupIfNeeded()
     self.refreshHostInputTraits()
@@ -701,8 +701,9 @@ final class KeyboardViewController: UIInputViewController {
         vc.cancelProcessingTimeout()
         vc.keyboardState.isProcessing = false
         vc.keyboardState.voiceProcessingProgress = nil
-        vc.keyboardState.clearFinalOutputPreview()
-        vc.keyboardState.liveSourcePreview = nil
+        if !vc.keyboardState.isRecording {
+          vc.keyboardState.clearFinalOutputPreview()
+        }
         vc.keyboardState.isRecording = true
         vc.warmStartSessionAcknowledged = true
         vc.keyboardState.recordingStartedAt = SharedSettings().recordingStartedAt
@@ -711,6 +712,7 @@ final class KeyboardViewController: UIInputViewController {
           vc.keyboardState.clearLLMHistory()
         }
         vc.keyboardState.isSessionActive = true
+        vc.applyExperimentalLiveUpdate()
         if vc.viewIfLoaded?.window != nil { vc.keyboardState.startLevelPolling() }
       }
     }
@@ -847,6 +849,10 @@ final class KeyboardViewController: UIInputViewController {
        self.dictationDocumentID == document, sameField,
        self.keyboardState.documentEpoch == settings.dictationDestinationEpoch {
       return
+    }
+    if self.dictationRequestToken != token {
+      self.liveTranscriptionRevision = 0
+      self.keyboardState.liveSourcePreview = nil
     }
     self.dictationRequestToken = token
     if sameField, let epoch = settings.dictationDestinationEpoch {
@@ -1404,6 +1410,7 @@ extension KeyboardViewController {
       KeyboardHaptics.prepare(owner: self.keyboardState, visible: true)
     }
     self.dictationStartupVisible = true
+    self.applyExperimentalLiveUpdate()
     self.startVoiceSessionActivity()
     self.insertDeferredAppearanceText()
     self.resumeDictationStartupIfNeeded()
