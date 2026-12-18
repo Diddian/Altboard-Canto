@@ -13,9 +13,9 @@
 
 A green Action confirms compilation and packaging, not iPhone input behavior.
 
-1. Install with SideStore. Enable Altboard and Apple's Emoji keyboard under
-   Settings > General > Keyboard > Keyboards. Hold the Globe key to choose
-   system Emoji (no more Altboard-specific Emoji view).
+1. Install with SideStore and enable Altboard under Settings > General >
+   Keyboard > Keyboards. Open Altboard in a text field and tap its Emoji key
+   to open the built-in chooser. Tap **ABC** to return to letters.
 2. **Numbers/Symbols P0 regression:** open 123 and #+= in both Alphabet and
    Symbols layouts. Confirm every key caption is visible: 0–9, - / : ; ( ),
    《》【】「」『』, . , ? ! ', £ € ¥ •. Type at least one character from
@@ -30,8 +30,8 @@ A green Action confirms compilation and packaging, not iPhone input behavior.
 6. Log build SHA, iOS version, expected vs actual, and screenshot in
    `docs/IPA-DEVICE-TEST-REPORT.md`.
 
-The system input-mode switch does not guarantee jumping directly to Emoji;
-choose it from the native keyboard menu.
+The Globe, when shown, opens the iOS keyboard menu. To use Apple’s Emoji
+keyboard instead, enable it in iOS Settings and select it from that menu.
 
 ## Altboard-Canto: iPhone development IPA
 
