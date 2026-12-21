@@ -1,32 +1,84 @@
 import SwiftUI
 
-struct VoiceOutputSettingsView: View {
-  var inline = false
-
-  @AppStorage(SharedKey.voiceCleanupEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var cleanupEnabled = true
-  @AppStorage(SharedKey.voicePunctuationEnabled, store: AppGroup.sharedDefaults ?? .standard)
-  private var punctuationEnabled = true
+struct VoiceOutputLanguageMenu: View {
   @AppStorage(SharedKey.voiceOutputTarget, store: AppGroup.sharedDefaults ?? .standard)
   private var target = VoiceOutputTarget.original.rawValue
-  @AppStorage(SharedKey.voiceOutputRegister, store: AppGroup.sharedDefaults ?? .standard)
-  private var register = VoiceOutputRegister.faithful.rawValue
   @AppStorage(SharedKey.voiceCustomLanguage, store: AppGroup.sharedDefaults ?? .standard)
   private var customLanguage = ""
+  @AppStorage(SharedKey.savedOutputLanguage, store: AppGroup.sharedDefaults ?? .standard)
+  private var savedOutput = ""
+  @AppStorage(SharedKey.hasUsableLLMModel, store: AppGroup.sharedDefaults ?? .standard)
+  private var hasTextModel = false
+  @Environment(\.locale) private var locale
   @State private var showCustomLanguagePrompt = false
+  @State private var showLanguages = false
   @State private var proposedLanguageCode = ""
 
+  private var selected: VoiceOutputTarget { VoiceOutputTarget(rawValue: self.target) ?? .original }
+
+  private var currentOutputAbbreviation: String {
+    self.selected.abbreviatedLabel(customLanguage: self.customLanguage)
+  }
+
+  private var language: Binding<String?> {
+    Binding(
+      get: {
+        let code = PreferredVoiceLanguages.currentCode(target: self.selected, custom: self.customLanguage)
+        return code.isEmpty ? nil : code
+      },
+      set: { self.select(PreferredVoiceLanguages.choice(for: $0 ?? "")) }
+    )
+  }
+
   var body: some View {
-    Group {
-      if self.inline {
-        self.controls
-      } else {
-        Form {
-          Section("Output") { self.controls }
+    Menu {
+      ForEach(PreferredVoiceLanguages.choices(
+        from: SharedSettings().preferredSpokenLanguages,
+        saved: self.savedOutput.isEmpty ? self.customLanguage : self.savedOutput
+      ), id: \.languageCode) { choice in
+        Button {
+          self.select(choice)
+        } label: {
+          let option = choice.target
+          if option == .custom {
+            if choice.languageCode == "zh-hans" {
+              Text("Chinese (Simplified)")
+            } else {
+              Text(verbatim: self.locale.localizedString(forLanguageCode: choice.languageCode)
+                   ?? choice.languageCode.uppercased())
+            }
+          } else {
+            Text(LocalizedStringKey(option.title))
+          }
+          if (self.language.wrappedValue ?? "") == choice.languageCode {
+            Image(systemName: "checkmark")
+          }
         }
-        .navigationTitle("Output")
-        .navigationBarTitleDisplayMode(.inline)
       }
+      Divider()
+      Button("All languages") { self.showLanguages = true }
+      Button("Other language") {
+        self.proposedLanguageCode = self.customLanguage
+        self.showCustomLanguagePrompt = true
+      }
+    } label: {
+      HStack(spacing: 5) {
+        if self.selected != .original && !self.hasTextModel {
+          Text("Text model required", tableName: "VoiceSession")
+            .font(.caption).foregroundStyle(.orange)
+        }
+        Text(verbatim: self.currentOutputAbbreviation)
+        Image(systemName: "chevron.up.chevron.down").font(.caption2)
+      }
+    }
+    .accessibilityLabel("Output Language")
+    .accessibilityValue(Text(verbatim: self.currentOutputAbbreviation))
+    .sheet(isPresented: self.$showLanguages) {
+      LanguagePickerView(
+        mode: .single(self.language),
+        availableLanguages: SpeechLanguages.all.union(LLMModelVariant.allSupportedLanguages),
+        titleKey: "Output Language", allLanguagesKey: "Same as spoken (auto)"
+      )
     }
     .alert("Other Output Language", isPresented: self.$showCustomLanguagePrompt) {
       TextField("Language code (es, ja, ko)", text: self.$proposedLanguageCode)
@@ -36,18 +88,44 @@ struct VoiceOutputSettingsView: View {
       Button("Apply") {
         let code = self.proposedLanguageCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard VoiceOutputTarget.customLanguageName(code) != nil else { return }
-        self.customLanguage = code
-        self.target = VoiceOutputTarget.custom.rawValue
+        self.select(PreferredVoiceLanguages.choice(for: code))
       }
       .disabled(VoiceOutputTarget.customLanguageName(self.proposedLanguageCode) == nil)
-    } message: {
-      Text("Enter a valid language code. The current output language stays active until you apply it.")
     }
   }
 
-  private var currentOutputAbbreviation: String {
-    (VoiceOutputTarget(rawValue: self.target) ?? .original)
-      .abbreviatedLabel(customLanguage: self.customLanguage)
+  private func select(_ choice: PreferredVoiceLanguages.Choice) {
+    if choice.target == .custom {
+      self.savedOutput = choice.languageCode
+      self.customLanguage = choice.languageCode
+    }
+    self.target = choice.target.rawValue
+    SharedSettings().synchronize()
+    FeatureDiagnostics.record(.voiceOutput, .selected)
+  }
+}
+
+struct VoiceOutputSettingsView: View {
+  var inline = false
+
+  @AppStorage(SharedKey.voiceCleanupEnabled, store: AppGroup.sharedDefaults ?? .standard)
+  private var cleanupEnabled = true
+  @AppStorage(SharedKey.voicePunctuationEnabled, store: AppGroup.sharedDefaults ?? .standard)
+  private var punctuationEnabled = true
+  @AppStorage(SharedKey.voiceOutputRegister, store: AppGroup.sharedDefaults ?? .standard)
+  private var register = VoiceOutputRegister.faithful.rawValue
+
+  var body: some View {
+    if self.inline {
+      self.controls
+    } else {
+      Form {
+        DictationOutputRow()
+        self.controls
+      }
+      .navigationTitle("Output")
+      .navigationBarTitleDisplayMode(.inline)
+    }
   }
 
   @ViewBuilder
@@ -55,59 +133,8 @@ struct VoiceOutputSettingsView: View {
     Toggle(isOn: self.$cleanupEnabled) {
       Label("Transcript Cleanup", systemImage: "wand.and.stars")
     }
-    HStack {
-      Label("Output Language", systemImage: "character.bubble")
-      Spacer(minLength: 6)
-      Menu {
-        ForEach(VoiceOutputTarget.allCases.filter { $0 != .custom }) { option in
-          Button {
-            self.target = option.rawValue
-          } label: {
-            Text(LocalizedStringKey(option.title))
-            if self.target == option.rawValue { Image(systemName: "checkmark") }
-          }
-        }
-        Divider()
-        Button("French") {
-          self.customLanguage = "fr"
-          self.target = VoiceOutputTarget.custom.rawValue
-        }
-        Button("Chinese (Simplified)") {
-          self.customLanguage = "zh-Hans"
-          self.target = VoiceOutputTarget.custom.rawValue
-        }
-        Button("Other language") {
-          self.proposedLanguageCode = self.customLanguage
-          self.showCustomLanguagePrompt = true
-        }
-      } label: {
-        HStack(spacing: 5) {
-          Text(verbatim: self.currentOutputAbbreviation)
-          Image(systemName: "chevron.up.chevron.down").font(.caption2)
-        }
-        .foregroundStyle(.secondary)
-      }
-    }
     Toggle(isOn: self.$punctuationEnabled) {
       Label("Include Punctuation", systemImage: "textformat")
-    }
-    if self.target == VoiceOutputTarget.custom.rawValue
-      && !["fr", "zh-Hans"].contains(self.customLanguage) {
-      HStack {
-        Label("Language Code", systemImage: "character.cursor.ibeam")
-        Spacer(minLength: 8)
-        Button {
-          self.proposedLanguageCode = self.customLanguage
-          self.showCustomLanguagePrompt = true
-        } label: {
-          Text(verbatim: self.customLanguage.isEmpty ? "Set code" : self.customLanguage)
-        }
-        .accessibilityLabel("Change output language code")
-      }
-      if VoiceOutputTarget.customLanguageName(self.customLanguage) == nil {
-        Text("Invalid language code")
-          .font(.footnote).foregroundStyle(.orange)
-      }
     }
     Picker(selection: self.$register) {
       ForEach(VoiceOutputRegister.allCases) { option in

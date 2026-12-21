@@ -64,21 +64,6 @@ struct KeyboardSettingsView: View {
             Image(systemName: "character.bubble")
           }
         }
-        Picker(selection: self.$letterArrangementRaw) {
-          Text("QWERTY (English)").tag(LetterKeyArrangement.qwerty.rawValue)
-          Text("QWERTZ").tag(LetterKeyArrangement.qwertz.rawValue)
-          Text("German (Ä Ö Ü ß)").tag(LetterKeyArrangement.german.rawValue)
-        } label: {
-          Label("Key Order", systemImage: "rectangle.split.3x1")
-        }
-        .pickerStyle(.menu)
-      }
-      Stepper(value: self.$holdMilliseconds, in: KeyboardInteractionPolicy.holdRange,
-              step: KeyboardInteractionPolicy.holdStep) {
-        LabeledContent("Long-press delay", value: "\(self.holdMilliseconds) ms")
-      }
-      Button("Reset long-press delay") {
-        self.holdMilliseconds = KeyboardInteractionPolicy.defaultHoldMilliseconds
       }
       DisclosureGroup {
         KeyboardCustomizationView(
@@ -88,6 +73,15 @@ struct KeyboardSettingsView: View {
           showOutputButton: self.$showOutputLanguageButton,
           showAIButton: self.$showAIButton
         )
+        Stepper(value: self.$holdMilliseconds, in: KeyboardInteractionPolicy.holdRange,
+                step: KeyboardInteractionPolicy.holdStep) {
+          LabeledContent("Long-press delay", value: "\(self.holdMilliseconds) ms")
+        }
+        if self.holdMilliseconds != KeyboardInteractionPolicy.defaultHoldMilliseconds {
+          Button("Reset long-press delay") {
+            self.holdMilliseconds = KeyboardInteractionPolicy.defaultHoldMilliseconds
+          }
+        }
       } label: {
         Label("Keyboard Customization", systemImage: "slider.horizontal.3")
       }
@@ -100,21 +94,22 @@ struct KeyboardSettingsView: View {
           Image(systemName: "text.magnifyingglass")
         }
       }
-      KeyboardTestPreview(
-        kind: self.selectedKind,
-        microphoneLayout: MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw)
-          ?? .defaultLayout,
-        letterArrangement: LetterKeyArrangement(rawValue: self.letterArrangementRaw)
-          ?? .qwertz,
-        showExtraGlobeKey: self.showExtraGlobeKey,
-        showSettingsKey: self.showSettingsKey,
-        showOutputLanguageButton: self.showOutputLanguageButton,
-        showAIButton: self.showAIButton
-      )
-      .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-      Text("Tap preview keys to test haptics.", tableName: "KeyboardSetup")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+      DisclosureGroup {
+        KeyboardTestPreview(
+          kind: self.selectedKind,
+          microphoneLayout: MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw)
+            ?? .defaultLayout,
+          letterArrangement: LetterKeyArrangement(rawValue: self.letterArrangementRaw)
+            ?? .qwertz,
+          showExtraGlobeKey: self.showExtraGlobeKey,
+          showSettingsKey: self.showSettingsKey,
+          showOutputLanguageButton: self.showOutputLanguageButton,
+          showAIButton: self.showAIButton
+        )
+        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+      } label: {
+        Label("Keyboard Preview", systemImage: "eye")
+      }
     } header: {
       Text("Keyboard")
     }

@@ -337,8 +337,7 @@ struct SharedSettings {
   var experimentalLiveDictationEnabled: Bool {
     get {
       defaults.object(forKey: SharedKey.experimentalLiveDictationEnabled) as? Bool
-        ?? (self.selectedVariant.engine == .qwen3
-          && ProcessInfo.processInfo.physicalMemory >= 8 * 1_073_741_824)
+        ?? (ProcessInfo.processInfo.physicalMemory >= 8 * 1_073_741_824)
     }
     nonmutating set { defaults.set(newValue, forKey: SharedKey.experimentalLiveDictationEnabled) }
   }

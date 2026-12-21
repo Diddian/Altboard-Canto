@@ -48,7 +48,8 @@ enum SpeechCorrectionLearning {
     -> [Pair] {
     var counts = [Pair: Int]()
     for record in records {
-      guard let corrected = record.userCorrection,
+      guard record.outputLanguageCode?.isEmpty != false,
+            let corrected = record.userCorrection,
             let candidate = pair(
               heard: record.originalASR ?? record.transcription,
               intended: corrected

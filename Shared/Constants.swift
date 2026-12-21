@@ -126,6 +126,7 @@ enum SharedKey {
   static let voicePunctuationEnabled = "voicePunctuationEnabled"
   static let voiceOutputRegister = "voiceOutputRegister"
   static let voiceCustomLanguage = "voiceCustomLanguage"
+  static let savedOutputLanguage = "voice.savedOutputLanguage"
   static let appWritingStyles = "appWritingStyles"
   static let defaultWritingStyle = "defaultWritingStyle"
   static let selectedLLMVariant = "selectedLLMVariant"

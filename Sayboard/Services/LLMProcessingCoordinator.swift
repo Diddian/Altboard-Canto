@@ -1,4 +1,5 @@
 
+import Darwin
 import Foundation
 
 import UIKit
@@ -35,8 +36,11 @@ final class LLMProcessingCoordinator: ObservableObject {
   private static let inferenceTimeoutSeconds: TimeInterval = 120
 
   private var requestObserver: DarwinNotificationObserver?
+  private var activePreviewID: UUID?
 
-  func processVoiceDictation(_ input: String, options: VoiceOutputConfiguration) async -> String? {
+  func processVoiceDictation(
+    _ input: String, options: VoiceOutputConfiguration, previewToken: String? = nil
+  ) async -> String? {
     guard options.needsLLM, !input.isEmpty else { return nil }
     self.lastVoiceOutputIssue = nil
     let started = CFAbsoluteTimeGetCurrent()
@@ -44,7 +48,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     guard let backgroundTask = await self.beginVoiceProcessing() else { return nil }
     defer { self.endVoiceProcessing(backgroundTask) }
 
-    let output = await self.processVoiceChunks(input, options: options)
+    let output = await self.processVoiceChunks(input, options: options, previewToken: previewToken)
     if output != nil {
       FeatureDiagnostics.record(
         .voiceOutput, .completed,
@@ -117,7 +121,7 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   private func processVoiceChunks(
     _ input: String, options: VoiceOutputConfiguration,
-    conversation: ConversationTranslationContext? = nil
+    conversation: ConversationTranslationContext? = nil, previewToken: String? = nil
   ) async -> String? {
     var output = ""
     for chunk in MeetingTranslationPolicy.chunks(input) {
@@ -126,7 +130,8 @@ final class LLMProcessingCoordinator: ObservableObject {
         return nil
       }
       guard let processed = await self.processVoiceChunk(
-        chunk, options: options, conversation: conversation
+        chunk, options: options, conversation: conversation,
+        previewToken: previewToken, prefix: String(output.suffix(240))
       ) else { return nil }
       output = MeetingTranslationPolicy.combined(output, next: processed)
     }
@@ -225,7 +230,8 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   private func processVoiceChunk(
     _ input: String, options: VoiceOutputConfiguration,
-    conversation: ConversationTranslationContext? = nil
+    conversation: ConversationTranslationContext? = nil,
+    previewToken: String? = nil, prefix: String = ""
   ) async -> String? {
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
@@ -233,17 +239,21 @@ final class LLMProcessingCoordinator: ObservableObject {
       let prompt = conversation?.prompt(for: options, retry: attempt > 1)
         ?? (attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options)
           : VoiceOutputPrompt.retryPrompt(for: options))
+      let preview = self.previewHandler(
+        token: previewToken, options: options, prefix: prefix, retry: attempt > 1
+      )
+      defer { self.activePreviewID = nil }
       result = await self.runInferenceWithTimeout(
         systemPrompt: prompt,
         userText: input, assistantPrefill: "",
-        maxOutputTokens: min(512, max(192, input.utf8.count * 2))
+        maxOutputTokens: min(512, max(192, input.utf8.count * 2)), preview: preview
       )
       guard !Task.isCancelled else { return nil }
       if let candidate = result?.trimmingCharacters(in: .whitespacesAndNewlines),
          !candidate.isEmpty,
          VoiceLanguageValidator.matches(
            candidate, target: options.target, customLanguage: options.customLanguage,
-           checksShortUtterances: conversation != nil
+           checksShortUtterances: true
          ),
          conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
@@ -266,7 +276,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
     guard VoiceLanguageValidator.matches(
       output, target: options.target, customLanguage: options.customLanguage,
-      checksShortUtterances: conversation != nil
+      checksShortUtterances: true
     ) else {
       self.lastVoiceOutputIssue = "The result was not in the requested language. Try another Text Model."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidTargetLanguage)
@@ -284,6 +294,34 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
     self.lastVoiceOutputIssue = nil
     return CantoneseOutput.normalizeForOutput(output, options: options)
+  }
+
+  private func previewHandler(
+    token: String?, options: VoiceOutputConfiguration, prefix: String, retry: Bool
+  ) -> LLMInferenceService.Preview? {
+    guard let token else { return nil }
+    let id = UUID()
+    self.activePreviewID = id
+    let stage: VoiceProcessingStage = options.target == .original ? .editing : .translating
+    if retry {
+      TranscriptionBridge.writeVoiceProgress(stage, draft: prefix.isEmpty ? nil : prefix, for: token)
+    }
+    let started = ProcessInfo.processInfo.systemUptime
+    return { [weak self] text in
+      Task { @MainActor [weak self] in
+        guard let self, self.activePreviewID == id else { return }
+        let settings = SharedSettings()
+        guard settings.dictationSessionToken == token, settings.experimentalLiveDictationEnabled,
+              settings.voiceOutputConfiguration == options else { return }
+        let draft = MeetingTranslationPolicy.combined(prefix, next: text)
+        if TranscriptionBridge.readVoiceProgress()?.draft == nil {
+          FeatureDiagnostics.record(.voiceOutput, .firstUpdate,
+            durationMs: Int((ProcessInfo.processInfo.systemUptime - started) * 1_000),
+            operationID: token)
+        }
+        TranscriptionBridge.writeVoiceProgress(stage, draft: draft, for: token)
+      }
+    }
   }
 
   private func handleProcessingRequest() async {
@@ -447,12 +485,30 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func prepareForInference(variant: LLMModelVariant, modelPath: String) async -> Bool {
+    var keptRecognizer = false
     if let speechService = self.speechService {
-      guard await speechService.unloadForLLMProcessing() else { return false }
+      guard speechService.canBeginTextWork else { return false }
+      keptRecognizer = speechService.isStopping && speechService.isSessionActive
+        && speechService.activeLoadState == .loaded
+        && LLMDevicePolicy.canKeepRecognizer(
+          physicalBytes: ProcessInfo.processInfo.physicalMemory,
+          availableBytes: UInt64(os_proc_available_memory()), textModelMB: variant.ramRequirementMB
+        )
+      if keptRecognizer {
+        FeatureDiagnostics.record(.speechModel, .resumed,
+          operationID: speechService.activeDictationToken)
+      } else {
+        guard await speechService.unloadForLLMProcessing() else { return false }
+      }
     }
     guard !Task.isCancelled else { return false }
     if !self.inferenceService.matchesLoadedModel(variant: variant, path: modelPath) {
       await self.inferenceService.loadModel(variant: variant, path: modelPath)
+      if keptRecognizer, !Task.isCancelled, self.inferenceService.loadState != .loaded,
+         let speechService = self.speechService, await speechService.unloadForLLMProcessing() {
+        FeatureDiagnostics.record(.speechModel, .fallback, operationID: speechService.activeDictationToken)
+        await self.inferenceService.loadModel(variant: variant, path: modelPath)
+      }
     }
     return !Task.isCancelled &&
       self.inferenceService.matchesLoadedModel(variant: variant, path: modelPath)
@@ -489,7 +545,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     systemPrompt: String,
     userText: String,
     assistantPrefill: String,
-    maxOutputTokens: Int? = nil
+    maxOutputTokens: Int? = nil, preview: LLMInferenceService.Preview? = nil
   ) async -> String? {
     let remaining = UIApplication.shared.backgroundTimeRemaining
     let foregroundBudget: TimeInterval =
@@ -501,7 +557,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     let output = await self.inferenceService.process(
       systemPrompt: systemPrompt, userText: userText,
       assistantPrefill: assistantPrefill, maxOutputTokens: maxOutputTokens,
-      deadlineSeconds: deadline
+      deadlineSeconds: deadline, preview: preview
     )
     return Task.isCancelled ? nil : output
   }

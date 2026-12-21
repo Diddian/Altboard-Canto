@@ -34,6 +34,8 @@ struct TranslateToggleButton: View {
   private var targetRawValue = VoiceOutputTarget.original.rawValue
   @AppStorage(SharedKey.voiceCustomLanguage, store: AppGroup.sharedDefaults ?? .standard)
   private var customLanguage = ""
+  @AppStorage(SharedKey.savedOutputLanguage, store: AppGroup.sharedDefaults ?? .standard)
+  private var savedOutput = ""
 
   @State private var isPressed = false
   @State private var lastSettingsHold: Date?
@@ -54,14 +56,18 @@ struct TranslateToggleButton: View {
       let next = PreferredVoiceLanguages.next(
         target: self.target,
         custom: self.customLanguage,
-        preferred: SharedSettings().preferredSpokenLanguages
+        preferred: SharedSettings().preferredSpokenLanguages, saved: self.savedOutput
       )
-      self.customLanguage = next.languageCode
+      if next.target == .custom {
+        if self.savedOutput.isEmpty && !self.customLanguage.isEmpty {
+          self.savedOutput = self.customLanguage
+        }
+        self.customLanguage = next.languageCode
+      }
       self.targetRawValue = next.target.rawValue
       SharedSettings().isTranslationMode = false
-      if self.keyboardState.isRecording || self.keyboardState.isProcessing {
-        FeatureDiagnostics.record(.voiceOutput, .selected)
-      }
+      SharedSettings().synchronize()
+      FeatureDiagnostics.record(.voiceOutput, .selected)
     } label: {
       VStack(spacing: 0) {
         Image(systemName: "translate")

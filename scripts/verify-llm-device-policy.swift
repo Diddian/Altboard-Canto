@@ -29,6 +29,15 @@ enum VerifyLLMDevicePolicy {
     precondition(LLMDevicePolicy.recommendedTier(
       physicalBytes: 12_884_901_888, availableBytes: 0
     ) == .compact)
+    let gib: UInt64 = 1_073_741_824
+    precondition(LLMDevicePolicy.canKeepRecognizer(
+      physicalBytes: 12 * gib, availableBytes: 5 * gib, textModelMB: 1900))
+    precondition(!LLMDevicePolicy.canKeepRecognizer(
+      physicalBytes: 12 * gib, availableBytes: 3 * gib, textModelMB: 1900))
+    precondition(!LLMDevicePolicy.canKeepRecognizer(
+      physicalBytes: 6 * gib, availableBytes: 4 * gib, textModelMB: 850))
+    precondition(!LLMDevicePolicy.canKeepRecognizer(
+      physicalBytes: 12 * gib, availableBytes: 12 * gib, textModelMB: 7000))
     let required = LLMDevicePolicy.requiredMemoryBytes(for: .large)
     precondition(!LLMDevicePolicy.supports(.large, physicalBytes: 12_884_901_888, availableBytes: required - 1))
     precondition(LLMDevicePolicy.supports(.large, physicalBytes: 12_884_901_888, availableBytes: required))

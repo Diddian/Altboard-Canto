@@ -88,12 +88,12 @@ enum LocalUserDataStore {
     func counts(for key: String) -> [String: Int] {
       defaults.dictionary(forKey: key) as? [String: Int] ?? [:]
     }
-    let chinese = SharedSettings().cantoneseCorrectionRules.map {
+    let manual = SharedSettings().cantoneseCorrectionRules.map {
       PersonalVocabularyExport.CorrectionEntry(
-        language: "yue", heard: $0.heard, intended: $0.intended
+        language: "und", heard: $0.heard, intended: $0.intended
       )
     }
-    let latin = LatinSpeechCorrectionLearning.read(defaults: defaults).map {
+    let learned = LatinSpeechCorrectionLearning.read(defaults: defaults).map {
       PersonalVocabularyExport.CorrectionEntry(
         language: $0.language, heard: $0.heard, intended: $0.intended
       )
@@ -107,7 +107,7 @@ enum LocalUserDataStore {
       shapes: counts(for: ConfirmedChoiceLearning.shapeWordKey),
       shapeGenerations: counts(for: ConfirmedChoiceLearning.shapeGenerationKey),
       strokePrefixes: counts(for: ConfirmedChoiceLearning.strokePrefixKey),
-      manualCorrections: chinese + latin
+      manualCorrections: manual + learned
     )
   }
 

@@ -261,10 +261,6 @@ struct DataAndStorageSettingsView: View {
         if storage.inventory.totalBytes > 0 {
           self.appStorageBar(storage.inventory)
         }
-        Text("Includes the app installation and shared keyboard files. System-managed storage outside the app is excluded. Totals may differ from iOS Settings.",
-          tableName: "Storage")
-          .font(.footnote).foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
         if storage.isIncomplete {
           Label {
             Text("Some files could not be measured. This total is incomplete.", tableName: "Storage")
@@ -319,10 +315,6 @@ struct DataAndStorageSettingsView: View {
         .foregroundStyle(.secondary)
     } else {
       Text("Files on This iPhone", tableName: "Storage").font(.headline)
-      Text("Models include files still downloading or awaiting cleanup. Expand a row to inspect its files.",
-        tableName: "Storage")
-        .font(.footnote).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
       ForEach(inventory.items) { item in
         if item.category == .cache {
           HStack(alignment: .center, spacing: 8) {
@@ -459,10 +451,11 @@ struct DataAndStorageSettingsView: View {
     catch { self.errorMessage = error.localizedDescription }
     self.recorder.reloadRecords()
     let defaults = AppGroup.sharedDefaults
-    self.vocabularyCount = LocalUserDataStore.learnedKeys.reduce(0) {
-      $0 + (defaults?.dictionary(forKey: $1)?.count ?? 0)
-    } + SharedSettings().cantoneseCorrectionRules.count
-      + LatinSpeechCorrectionLearning.read(defaults: defaults).count
+    let words = ConfirmedChoiceLearning.words(
+      defaults: defaults, cantoneseKey: CantoneseSchemePreference.candidateStorageKey
+    )
+    self.vocabularyCount = words.count + ConfirmedChoiceLearning.HiddenWords(defaults: defaults).words.count
+      + SharedSettings().cantoneseCorrectionRules.count + LatinSpeechCorrectionLearning.read(defaults: defaults).count
     if refreshStorage { self.storageRefreshID = UUID() }
   }
 

@@ -338,6 +338,10 @@ struct AlphabeticKeyboardLayout: View {
     }
   }
 
+  private var showsLetterCandidates: Bool {
+    self.page == .letters && !self.keyboardState.showsVoiceStatus
+  }
+
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
@@ -355,15 +359,15 @@ struct AlphabeticKeyboardLayout: View {
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording
           && !self.keyboardState.isStartingRecording {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)
-      } else if self.keyboardState.showLLMActions {
+      } else if self.keyboardState.showLLMActions && !self.keyboardState.showsVoiceStatus {
         KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
-      } else if !self.keyboardState.isRecording && self.page == .letters && !self.swipeAlternatives.isEmpty {
+      } else if self.showsLetterCandidates && !self.swipeAlternatives.isEmpty {
         self.swipeCandidateStrip
-      } else if !self.keyboardState.isRecording && self.page == .letters && !self.nextCantoneseWords.isEmpty {
+      } else if self.showsLetterCandidates && !self.nextCantoneseWords.isEmpty {
         self.nextCantoneseCandidateStrip
-      } else if !self.keyboardState.isRecording && self.page == .letters && !self.nextLatinWords.isEmpty {
+      } else if self.showsLetterCandidates && !self.nextLatinWords.isEmpty {
         self.nextLatinCandidateStrip
-      } else if !self.keyboardState.isRecording && self.page == .letters &&
+      } else if self.showsLetterCandidates &&
           ((self.offersCantonese && !self.composition.isEmpty)
             || (self.usesShapeMode && !self.shapeBuffer.isEmpty)
             || self.activeLatinWord != nil) {
@@ -391,7 +395,7 @@ struct AlphabeticKeyboardLayout: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
       } else {
-        if !self.keyboardState.hasLiveSourcePreview {
+        if !self.keyboardState.showsVoiceStatus {
           if self.keyboardState.showSettingsKey {
             KeyButton(content: .systemImage("gearshape"),
                       fixedWidth: self.chrome.sideButtonWidth) {
@@ -409,29 +413,31 @@ struct AlphabeticKeyboardLayout: View {
             )
           }
 
-          if self.keyboardState.showOutputLanguageButton {
-            if self.keyboardState.hasFullAccess
-                && self.keyboardState.isMicrophoneAuthorized
-                && self.keyboardState.hasUsableModel {
-              TranslateToggleButton(
-                fixedWidth: self.chrome.sideButtonWidth,
-                compactStyle: true,
-                keyboardState: self.keyboardState,
-                onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
-                  if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
-                }
-              )
-            } else {
-              KeyButton(
-                content: .systemImage("character.bubble"),
-                fixedWidth: self.chrome.sideButtonWidth
-              ) {
+        }
+        if self.keyboardState.showOutputLanguageButton {
+          if self.keyboardState.hasFullAccess
+              && self.keyboardState.isMicrophoneAuthorized
+              && self.keyboardState.hasUsableModel {
+            TranslateToggleButton(
+              fixedWidth: self.chrome.sideButtonWidth,
+              compactStyle: true,
+              keyboardState: self.keyboardState,
+              onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
                 if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
               }
-              .opacity(0.42)
-              .accessibilityLabel("Output language unavailable. Open Altboard")
+            )
+          } else {
+            KeyButton(
+              content: .systemImage("character.bubble"),
+              fixedWidth: self.chrome.sideButtonWidth
+            ) {
+              if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
             }
+            .opacity(0.42)
+            .accessibilityLabel("Output language unavailable. Open Altboard")
           }
+        }
+        if !self.keyboardState.showsVoiceStatus {
           if self.keyboardState.showsAIButton {
             AIButton(
               fixedWidth: self.chrome.sideButtonWidth,
@@ -456,6 +462,9 @@ struct AlphabeticKeyboardLayout: View {
             .layoutPriority(self.keyboardState.hasLiveSourcePreview ? 1 : -1)
             .frame(maxWidth: .infinity)
           LongRecordingNotice(startedAt: self.keyboardState.recordingStartedAt)
+        } else if self.keyboardState.showsVoiceStatus {
+          KeyboardStatusStrip(keyboardState: self.keyboardState, compact: true)
+            .frame(maxWidth: .infinity, maxHeight: KeyboardChromeMetrics.keyHeight)
         } else {
           Spacer(minLength: 2.kbScaled)
         }

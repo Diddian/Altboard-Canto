@@ -42,7 +42,7 @@ struct VoiceOutputPipelineTests {
     #expect(prompt.contains("German"))
     #expect(prompt.contains("professional"))
     #expect(prompt.contains("negation"))
-    #expect(prompt.contains("translate the Cantonese content as well"))
+    #expect(prompt.contains("translate all ordinary speech into the selected language"))
   }
 
   @Test
@@ -104,10 +104,19 @@ struct VoiceOutputPipelineTests {
 
   @Test
   func keyboardCyclesOutputLanguages() {
-    #expect(VoiceOutputTarget.nextKeyboardTarget(after: .original) == .cantonese)
-    #expect(VoiceOutputTarget.nextKeyboardTarget(after: .cantonese) == .english)
-    #expect(VoiceOutputTarget.nextKeyboardTarget(after: .english) == .german)
-    #expect(VoiceOutputTarget.nextKeyboardTarget(after: .german) == .original)
+    let menu = PreferredVoiceLanguages.choices(from: ["yue"], saved: "tr")
+    #expect(menu.contains { $0.target == .english })
+    #expect(menu.contains { $0.languageCode == "tr" })
+    #expect(PreferredVoiceLanguages.next(
+      target: .custom, custom: "zh-hans", preferred: ["yue"], saved: "tr"
+    ).languageCode == "tr")
+    #expect(PreferredVoiceLanguages.next(
+      target: .cantonese, custom: "", preferred: ["yue"]).target == .english)
+    #expect(!VoiceLanguageValidator.matches("你好", target: .english))
+    for code in ["en", "de", "fr", "it", "ar", "uk"] {
+      #expect(!VoiceLanguageValidator.matches("你好", target: .custom, customLanguage: code))
+    }
+    #expect(VoiceLanguageValidator.matches("日本", target: .custom, customLanguage: "ja"))
   }
 
   @Test
@@ -267,7 +276,7 @@ struct PreferredVoiceLanguageTests {
 
   @Test func outputChoicesAreUserControlled() {
     let choices = PreferredVoiceLanguages.choices(from: ["yue", "fr", "de"])
-    #expect(choices.map(\.label) == ["AUTO", "粵", "FR", "DE"])
+    #expect(choices.map(\.label) == ["AUTO", "粵", "FR", "DE", "EN", "繁", "简"])
     let afterCantonese = PreferredVoiceLanguages.next(
       target: .cantonese, custom: "", preferred: ["yue", "fr", "de"]
     )
@@ -277,7 +286,7 @@ struct PreferredVoiceLanguageTests {
       target: .custom, custom: "fr", preferred: ["yue", "fr", "de"]
     )
     #expect(afterFrench.target == .german)
-    #expect(PreferredVoiceLanguages.choices(from: []).count == 1)
+    #expect(PreferredVoiceLanguages.choices(from: []).contains { $0.target == .english })
   }
 
   @Test func blocksThaiWhenUserSpeaksCantoneseEnglishGerman() {

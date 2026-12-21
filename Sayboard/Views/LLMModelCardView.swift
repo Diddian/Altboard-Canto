@@ -18,11 +18,11 @@ struct LLMModelCardView: View, Equatable {
     ZStack {
       VStack(alignment: .leading, spacing: 8) {
         self.headerRow
-        Text(LocalizedStringKey(self.variant.descriptionKey))
-          .font(.subheadline)
-          .foregroundStyle(.secondary)
-          .lineLimit(3)
-          .padding(.bottom, 4)
+        if self.variant == .hereticLarge {
+          Text(LocalizedStringKey(self.variant.descriptionKey))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
         if let failure = self.downloadState.errorMessage {
           ModelNoticeRow(text: Text(failure))
         }

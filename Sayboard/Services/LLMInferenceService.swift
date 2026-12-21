@@ -159,7 +159,13 @@ final class LLMInferenceService: ObservableObject {
     self.loadState = .unloaded
   }
 
-  func process(systemPrompt: String, userText: String, assistantPrefill: String = "", maxOutputTokens: Int? = nil, deadlineSeconds: TimeInterval = 15) async -> String? {
+  typealias Preview = @Sendable (String) -> Void
+
+  func process(
+    systemPrompt: String, userText: String, assistantPrefill: String = "",
+    maxOutputTokens: Int? = nil, deadlineSeconds: TimeInterval = 15,
+    preview: Preview? = nil
+  ) async -> String? {
     let prompt = Prompt(system: systemPrompt, user: userText, assistantPrefill: assistantPrefill)
     guard
       !self.isProcessing, self.loadState == .loaded,
@@ -184,6 +190,7 @@ final class LLMInferenceService: ObservableObject {
         prompt: prompt,
         maxOutputTokens: maxOutputTokens,
         deadlineSeconds: deadlineSeconds,
+        preview: preview,
       )
     }
     let result = await withTaskCancellationHandler {
@@ -227,6 +234,7 @@ final class LLMInferenceService: ObservableObject {
     prompt: Prompt,
     maxOutputTokens: Int?,
     deadlineSeconds: TimeInterval,
+    preview: Preview?,
   ) -> String? {
     guard !Task.isCancelled else { return nil }
     let template = variant.chatTemplate
@@ -275,6 +283,7 @@ final class LLMInferenceService: ObservableObject {
         startPos: Int32(tokens.count),
         maxTokens: min(maxTokens, maxOutputTokens ?? maxTokens),
         deadlineSeconds: deadlineSeconds,
+        preview: preview,
       )
     else {
       DiagnosticLog.write("llm: generation failed")
@@ -341,12 +350,14 @@ final class LLMInferenceService: ObservableObject {
     startPos: Int32,
     maxTokens: Int,
     deadlineSeconds: TimeInterval,
+    preview: Preview?,
   ) -> (text: String, stoppedAtEOS: Bool)? {
     guard let sampler = self.makeSampler() else {
       return nil
     }
     defer { llama_sampler_free(sampler) }
 
+    var draft = VoiceOutputSelectionPolicy.Draft()
     var outputBytes = [UInt8]()
     var generatedTokenCount = 0
     var currentPos = startPos
@@ -379,6 +390,11 @@ final class LLMInferenceService: ObservableObject {
       if let piece = self.piece(vocab: vocab, token: newToken) {
         outputBytes.append(contentsOf: piece)
         generatedTokenCount += 1
+        if let preview, let text = draft.update(
+          bytes: outputBytes, now: ProcessInfo.processInfo.systemUptime
+        ) {
+          preview(text)
+        }
       }
 
       batch.n_tokens = 0

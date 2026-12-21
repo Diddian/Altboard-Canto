@@ -21,7 +21,6 @@ struct StandardKeyboardLayout: View {
         ? max(0, (geometry.size.height - rowsHeight) / 2)
         : max(0, geometry.size.height - rowsHeight - 4.kbScaled)
       let restingY = topInset + (compact ? keyHeight / 2 : normalMic.buttonHeight / 2)
-      let focused = self.keyboardState.isStartingRecording || self.keyboardState.isRecording
       let mic = compact
         ? MicSizing.compact(spaceBarWidth: self.chrome.spaceBarWidth(totalWidth: geometry.size.width))
         : normalMic
@@ -49,10 +48,9 @@ struct StandardKeyboardLayout: View {
         )
         .position(
           x: geometry.size.width / 2,
-          y: focused ? geometry.size.height / 2 : restingY
+          y: restingY
         )
         .zIndex(1)
-        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: focused)
         .animation(.easeInOut(duration: 0.20), value: compact)
       }
       .frame(width: geometry.size.width, height: geometry.size.height)
@@ -66,30 +64,38 @@ struct StandardKeyboardLayout: View {
         ? sideWidth + KeyboardChromeMetrics.buttonSpacing : 0
       let reserved = (sideWidth * 4) + (KeyboardChromeMetrics.buttonSpacing * 6)
         + globeWidth + 16.kbScaled
+      let voiceInset = self.keyboardState.showsVoiceOutputKey
+        ? sideWidth + KeyboardChromeMetrics.buttonSpacing : 0
       let available = self.keyboardState.auxiliaryControlsHidden
-        ? geometry.size.width - 8.kbScaled
+        ? max(0, geometry.size.width - 8.kbScaled - 2 * voiceInset)
         : max(75.kbScaled, geometry.size.width - reserved)
 
       ZStack(alignment: .center) {
         if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
           KeyboardAutoFillBar(keyboardState: self.keyboardState)
-        } else if self.keyboardState.showLLMActions {
+        } else if self.keyboardState.showLLMActions && !self.keyboardState.showsVoiceStatus {
           KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
         } else {
-        self.sideButtons
-          .padding(.horizontal, 4.kbScaled)
-        if self.keyboardState.isRecording {
-          VStack(spacing: 1.kbScaled) {
-            LiveDictationNoticeView(keyboardState: self.keyboardState)
-            LongRecordingNotice(startedAt: self.keyboardState.recordingStartedAt)
+          if self.keyboardState.showsVoiceOutputKey {
+            self.outputKey
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .padding(.horizontal, 4.kbScaled)
+          } else {
+            self.sideButtons
+              .padding(.horizontal, 4.kbScaled)
           }
-          .frame(maxWidth: self.keyboardState.hasLiveSourcePreview ? available : 155.kbScaled)
-          .allowsHitTesting(false)
-        } else if !KeyboardMetrics.isCompactStandard {
-          KeyboardStatusStrip(keyboardState: self.keyboardState)
-            .frame(width: available, height: KeyboardChromeMetrics.keyHeight)
+          if self.keyboardState.isRecording && !KeyboardMetrics.isCompactStandard {
+            VStack(spacing: 1.kbScaled) {
+              LiveDictationNoticeView(keyboardState: self.keyboardState)
+              LongRecordingNotice(startedAt: self.keyboardState.recordingStartedAt)
+            }
+            .frame(maxWidth: self.keyboardState.hasLiveSourcePreview ? available : 155.kbScaled)
             .allowsHitTesting(false)
-        }
+          } else if !KeyboardMetrics.isCompactStandard {
+            KeyboardStatusStrip(keyboardState: self.keyboardState)
+              .frame(width: available, height: KeyboardChromeMetrics.keyHeight)
+              .allowsHitTesting(false)
+          }
         }
       }
     }
@@ -98,6 +104,16 @@ struct StandardKeyboardLayout: View {
 }
 
 extension StandardKeyboardLayout {
+  private var outputKey: some View {
+    TranslateToggleButton(
+      fixedWidth: self.chrome.sideButtonWidth,
+      keyboardState: self.keyboardState,
+      onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
+        if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
+      }
+    )
+  }
+
   private var sideButtons: some View {
     HStack(alignment: .bottom, spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey {
@@ -118,14 +134,8 @@ extension StandardKeyboardLayout {
         }
       }
       if self.keyboardState.showOutputLanguageButton {
-        TranslateToggleButton(
-          fixedWidth: self.chrome.sideButtonWidth,
-          keyboardState: self.keyboardState,
-          onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
-            if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
-          }
-        )
-        .transition(.opacity.combined(with: .scale))
+        self.outputKey
+          .transition(.opacity.combined(with: .scale))
       }
       Spacer(minLength: 0)
       VStack(alignment: .trailing, spacing: 8.5.kbScaled) {

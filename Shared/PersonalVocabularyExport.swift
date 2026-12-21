@@ -32,7 +32,7 @@ enum PersonalVocabularyExport {
       })
     }
     let corrected = Array(manualCorrections.filter {
-      ["yue", "en", "de"].contains($0.language)
+      (2...3).contains($0.language.count) && $0.language.allSatisfy({ $0.isASCII && $0.isLetter })
         && (1...80).contains($0.heard.count)
         && (1...80).contains($0.intended.count)
         && $0.heard != $0.intended

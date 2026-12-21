@@ -18,9 +18,14 @@ enum LiveDictationChunkPolicy {
     defaultFirstWindowSamples(physicalMemoryBytes: ProcessInfo.processInfo.physicalMemory)
   }
 
+  // If model loading or decoding took longer than a retry window, use the audio already captured.
+  static func readyWindow(requested: Int, available: Int) -> Int {
+    max(requested, firstWindowOptions.last { $0 <= available } ?? requested)
+  }
+
   static func samples(isQwen: Bool, hasAttemptedFirst: Bool,
                       firstWindowSamples: Int = firstQwenSamples) -> Int {
-    guard isQwen else { return otherEngineSamples }
+    guard isQwen else { return hasAttemptedFirst ? otherEngineSamples : firstQwenSamples }
     if hasAttemptedFirst { return subsequentQwenSamples }
     return firstWindowOptions.contains(firstWindowSamples)
       ? firstWindowSamples : firstQwenSamples

@@ -9,6 +9,14 @@ extension KeyboardState {
     self.isRecording && self.liveSourcePreview?.isEmpty == false
   }
 
+  var showsVoiceStatus: Bool {
+    self.isStartingRecording || self.isRecording || self.isProcessing || self.dictationOutcome != nil
+  }
+
+  var showsVoiceOutputKey: Bool {
+    self.showOutputLanguageButton && (self.isStartingRecording || self.isRecording || self.isProcessing)
+  }
+
   var showsAIButton: Bool {
     self.hasRecoverableLLMResult
       || (self.showAIButton && self.llmEnabled && self.hasUsableLLMModel)
@@ -68,18 +76,9 @@ struct LiveDictationNoticeView: View {
   @AppStorage(SharedKey.experimentalLiveDictationEnabled,
               store: AppGroup.sharedDefaults ?? .standard)
   private var liveEnabled = SharedSettings().experimentalLiveDictationEnabled
-  @AppStorage(SharedKey.voiceOutputTarget, store: AppGroup.sharedDefaults ?? .standard)
-  private var outputRawValue = VoiceOutputTarget.original.rawValue
-  @AppStorage(SharedKey.voiceCustomLanguage, store: AppGroup.sharedDefaults ?? .standard)
-  private var customLanguage = ""
-
-  private var lines: (listening: String, afterwards: String) {
-    let target = VoiceOutputTarget(rawValue: self.outputRawValue) ?? .original
-    let outputCode = PreferredVoiceLanguages.currentCode(
-      target: target, custom: self.customLanguage
-    )
-    let interface = AppLanguageConfig.resolveLanguage(from: Locale.preferredLanguages)
-    return LiveDictationNotice.lines(outputCode: outputCode, interfaceCode: interface)
+  private var listening: String {
+    let code = AppLanguageConfig.resolveLanguage(from: Locale.preferredLanguages)
+    return LiveDictationNotice.label(interfaceCode: code)
   }
 
   var body: some View {
@@ -88,23 +87,12 @@ struct LiveDictationNoticeView: View {
         .frame(maxWidth: .infinity, maxHeight: KeyboardChromeMetrics.keyHeight)
         .allowsHitTesting(false)
     } else if self.liveEnabled {
-      VStack(spacing: 1.kbScaled) {
-        AnimatedDictationNoticeLine(text: self.lines.listening, size: 9.kbScaled)
-        AnimatedDictationNoticeLine(text: self.lines.afterwards, size: 8.kbScaled)
-      }
-      .foregroundStyle(.secondary)
-      .frame(maxWidth: .infinity, maxHeight: KeyboardChromeMetrics.keyHeight)
-      .allowsHitTesting(false)
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(
-        LiveDictationNotice.label(
-          outputCode: PreferredVoiceLanguages.currentCode(
-            target: VoiceOutputTarget(rawValue: self.outputRawValue) ?? .original,
-            custom: self.customLanguage
-          ),
-          interfaceCode: AppLanguageConfig.resolveLanguage(from: Locale.preferredLanguages)
-        )
-      )
+      AnimatedDictationNoticeLine(text: self.listening, size: 12.kbScaled)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: KeyboardChromeMetrics.keyHeight)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: self.listening))
     }
   }
 }
@@ -202,9 +190,7 @@ struct KeyboardStatusStrip: View {
       } else if self.keyboardState.isRecording,
                 let source = self.keyboardState.liveSourcePreview, !source.isEmpty {
         VStack(spacing: 2) {
-          Text("Live Transcription").font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-          Text(source)
+          Text(verbatim: source)
             .font(.caption2)
             .foregroundStyle(.primary)
             .lineLimit(self.compact ? 1 : 2)
@@ -212,7 +198,9 @@ struct KeyboardStatusStrip: View {
             .accessibilityLabel("Live original transcription: \(source)")
         }
       } else if self.keyboardState.isRecording {
-        Text("Listening · speech-to-text will appear here")
+        Text(verbatim: LiveDictationNotice.label(
+          interfaceCode: AppLanguageConfig.resolveLanguage(from: Locale.preferredLanguages)
+        ))
           .font(.caption2)
           .foregroundStyle(.secondary)
       } else if self.keyboardState.isStartingRecording && !self.keyboardState.isRecording {
@@ -268,11 +256,12 @@ private struct VoiceProcessingStatusView: View {
             .lineLimit(1)
         }
       }
-      if let raw = self.progress?.rawPreview ?? self.sourcePreview, !raw.isEmpty {
-        Text("Transcript: \(raw)")
+      if let text = self.progress?.draft ?? self.progress?.rawPreview ?? self.sourcePreview,
+         !text.isEmpty {
+        Text(verbatim: text)
           .font(.caption2)
-          .foregroundStyle(.primary)
-          .lineLimit(self.compact ? 1 : 2)
+          .foregroundStyle(self.progress?.draft == nil ? Color.primary : Color.accentColor)
+          .lineLimit(1)
           .truncationMode(.head)
       }
     }
@@ -286,7 +275,10 @@ private struct VoiceProcessingStatusView: View {
     case .stoppingAudio: return "Preparing audio"
     case .loadingRecognizer: return "Loading model"
     case .transcribing: return "Transcribing"
-    case .translating: return "Translating"
+    case .translating:
+      let settings = SharedSettings()
+      let code = settings.voiceOutputTarget.abbreviatedLabel(customLanguage: settings.voiceCustomLanguage)
+      return "Translating → " + code
     case .editing: return "Cleaning up"
     case .finalizing: return "Finalizing"
     }

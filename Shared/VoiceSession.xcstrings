@@ -374,6 +374,28 @@
           }
         }
       }
+    },
+    "Text model required": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "請先下載文字模型"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先下载文字模型"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textmodell erforderlich"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

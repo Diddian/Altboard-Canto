@@ -51,7 +51,7 @@ enum ExperimentalLiveTranscription {
     guard let url = AppGroup.containerURL?.appendingPathComponent(fileName),
           !sessionToken.isEmpty, revision > 0, !text.isEmpty else { return false }
     let update = ExperimentalLiveTranscript(sessionToken: sessionToken,
-      revision: revision, text: String(text.prefix(3000)),
+      revision: revision, text: String(text.suffix(240)),
       updatedAt: Date().timeIntervalSinceReferenceDate)
     guard let payload = try? JSONEncoder().encode(update),
           payload.count <= 128 * 1_024 else { return false }

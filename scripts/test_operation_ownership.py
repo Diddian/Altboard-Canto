@@ -363,7 +363,7 @@ class OperationOwnershipTests(unittest.TestCase):
     def test_start_stop_finalization_uses_owned_session_and_explicit_failure_paths(self):
         service = source("Sayboard/Services/SpeechRecognitionService.swift")
         capture = function("Sayboard/Services/SpeechRecognitionService.swift",
-                           "func startCapture()", "func scheduleQwenWarmupAfterCapture")
+                           "func startCapture()", "func scheduleRecognizerAfterCapture")
         stop = function("Sayboard/Services/SpeechRecognitionService.swift",
                         "func stopRecording()", "func cancelRecording")
         final = function("Sayboard/Services/SpeechRecognitionService+Transcription.swift",
@@ -387,6 +387,9 @@ class OperationOwnershipTests(unittest.TestCase):
                         stop.index("self.saveHistoryRecord(preserveUntranscribedAudio: retainUndecodedAudio)"))
         self.assertIn("TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)", stop)
         self.assertIn("func transcribeSamples(_ samples:", service)
+        self.assertEqual(service.count("self.scheduleRecognizerAfterCapture(token: token)"), 1)
+        self.assertIn("self.modelLoadsInFlight > 0 || self.llmCoordinator?.isProcessing == true", service)
+        self.assertIn("self.settings.selectedVariant == variant, self.activeLoadState == .unloaded", service)
 
     def test_cancel_rejects_stale_publication_and_preserves_failed_asr_audio(self):
         service = source("Sayboard/Services/SpeechRecognitionService.swift")
@@ -402,7 +405,9 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("let retainUndecodedAudio = self.settings.lastDictationOutcome == .engineFailed", stop)
         self.assertIn("|| self.settings.lastDictationOutcome == .processingFailed", stop)
         self.assertIn("self.saveHistoryRecord(preserveUntranscribedAudio: retainUndecodedAudio)", stop)
-        self.assertIn("saveHistoryRecord(preserveUntranscribedAudio: true)", stop)
+        self.assertIn("self.settings.lastDictationOutcome = .processingFailed", stop)
+        self.assertNotIn("self.currentTranscription = self.currentRawTranscription", stop)
+        self.assertIn("saveHistoryRecord(preserveUntranscribedAudio: true)", service)
         self.assertIn("preserveUntranscribedAudio && recognized.isEmpty", history)
         self.assertIn("if result.writeFailed", history)
         self.assertIn("guard !transcription.isEmpty else", history)
@@ -418,7 +423,9 @@ class OperationOwnershipTests(unittest.TestCase):
         start = function("Sayboard/Services/SpeechRecognitionService.swift", "func startCapture()", "private func awaitCaptureConfirmation")
         self.assertNotIn("self.speechWorkers", start)
         finish = function("Sayboard/Services/SpeechRecognitionService.swift", "private func finishRecording", "func cancelRecording()")
-        self.assertIn("let deadline = clock.now.advanced(by: .seconds(15))", finish)
+        self.assertIn("let deadline = clock.now.advanced(by: .seconds(liveStopped ? 15 : 11))", finish)
+        self.assertLess(finish.index("beginBackgroundTask"), finish.index("await self.stopExperimentalLive()"))
+        self.assertIn("if !liveStopped && self.speechWorkers > 0", finish)
         self.assertLess(finish.index("while (self.speechWorkers > 0"), finish.index("await self.runFinalTranscription("))
         decode = function("Sayboard/Services/SpeechRecognitionService.swift", "func transcribeSamples", "func loadModelIfAvailable")
         self.assertIn("defer { self.speechWorkers -= 1 }", decode)

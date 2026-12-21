@@ -14,7 +14,10 @@ struct VerifyVocabularyExport {
       strokePrefixes: ["nm|佢": 2],
       manualCorrections: [
         .init(language: "yue", heard: "餵你", intended: "喂你"),
-        .init(language: "en", heard: "helllo", intended: "hello")
+        .init(language: "en", heard: "helllo", intended: "hello"),
+        .init(language: "fr", heard: "bonjor", intended: "bonjour"),
+        .init(language: "und", heard: "wordd", intended: "word"),
+        .init(language: "invalid", heard: "wordd", intended: "word")
       ]
     )
     let root = try JSONSerialization.jsonObject(with: json) as! [String: Any]
@@ -24,7 +27,7 @@ struct VerifyVocabularyExport {
     precondition((root["shapeSelections"] as? [String: Int])?["stroke|佢"] == 2)
     precondition((root["shapeGenerationPreferences"] as? [String: Int])?["cangjie.3"] == 4)
     precondition((root["strokePrefixSelections"] as? [String: Int])?["nm|佢"] == 2)
-    precondition((root["manualSpeechCorrections"] as? [[String: String]])?.count == 2)
+    precondition((root["manualSpeechCorrections"] as? [[String: String]])?.count == 4)
     let cantonese = root["cantoneseSelections"] as! [String: Int]
     precondition(cantonese["世一|sai3 jat1"] == 3)
     precondition(cantonese["bad"] == nil)

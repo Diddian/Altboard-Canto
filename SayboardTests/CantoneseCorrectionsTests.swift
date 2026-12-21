@@ -27,6 +27,25 @@ struct CantoneseCorrectionsTests {
     #expect(CantoneseCorrections.apply("餵你做乜嘢呀？", customRules: [rule]) == "喂，你做乜嘢呀？")
   }
 
+  @Test func wordRulesRespectBoundariesAndContractions() {
+    let rules = [
+      CantoneseCorrectionRule(heard: "in", intended: "on"),
+      CantoneseCorrectionRule(heard: "can", intended: "could"),
+      CantoneseCorrectionRule(heard: "cat", intended: "dog")
+    ]
+    #expect(CantoneseCorrections.apply("in Berlin", customRules: rules) == "on Berlin")
+    #expect(CantoneseCorrections.apply("can't can’t can", customRules: rules) == "can't can’t could")
+    #expect(CantoneseCorrections.apply("c,at cat", customRules: rules) == "c,at dog")
+  }
+
+  @Test func wordRulesRunOnlyOnceAcrossScriptConversion() {
+    let rules = [CantoneseCorrectionRule(heard: "ha", intended: "ha ha")]
+    let source = CantoneseCorrections.apply("ha", customRules: rules)
+    #expect(CantoneseCorrections.applyDetailed(
+      source, customRules: rules, afterChineseConversion: true
+    ).text == "ha ha")
+  }
+
   @Test func unrelatedWordsAreNotChanged() {
     let rule = CantoneseCorrectionRule(heard: "餵，你", intended: "喂，你")
     #expect(CantoneseCorrections.apply("餵食", customRules: [rule]) == "餵食")

@@ -6,15 +6,11 @@ struct OnboardingInputMethodView: View {
 
   var body: some View {
     OnboardingScreen {
-      VStack(spacing: 8) {
-        Text("Make the keyboard yours", tableName: "KeyboardSetup")
-          .font(.title.bold())
-        Text("Choose how you type. You can add voice next, or start typing offline straight away.", tableName: "KeyboardSetup")
-          .foregroundStyle(.secondary)
-      }
-      .multilineTextAlignment(.center)
-      .padding(.horizontal, 28)
-      .padding(.top, 32)
+      Text("Make the keyboard yours", tableName: "KeyboardSetup")
+        .font(.title.bold())
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 28)
+        .padding(.top, 32)
       KeyboardInputSetupOptions(selection: self.$selection)
         .padding(.horizontal, 16)
         .padding(.top, 24)
@@ -102,16 +98,13 @@ private struct KeyboardInputSetupOptions: View {
         }
         .padding(16)
       }
-      if self.selection.languages.contains("yue") {
+      if !Set(self.selection.languages).isDisjoint(with: ["yue", "zh"]) {
         OnboardingCard {
           VStack(alignment: .leading, spacing: 12) {
             Text("How do you type Chinese?", tableName: "KeyboardSetup").font(.headline)
             ForEach(ChineseInputMode.allCases, id: \.self) { mode in
               self.methodRow(mode)
             }
-            Text("Quick and Cangjie accept both third- and fifth-generation codes. You do not have to choose a generation.", tableName: "KeyboardSetup")
-              .font(.footnote)
-              .foregroundStyle(.secondary)
             self.discovery
           }
           .padding(16)

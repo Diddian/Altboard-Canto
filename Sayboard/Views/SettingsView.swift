@@ -65,16 +65,21 @@ struct SettingsView: View {
 
       Section("Speech & AI") {
         SpeechLanguagesSettingsView(inline: true, rowsOnly: true)
+        DictationOutputRow()
         ActiveSessionToggle()
-        NavigationLink {
-          ModelsView()
+        DisclosureGroup {
+          NavigationLink {
+            ModelsView()
+          } label: {
+            Label("Speech Model", systemImage: "cpu")
+          }
+          NavigationLink {
+            LLMModelsScreen()
+          } label: {
+            Label("Text Model", systemImage: "text.bubble")
+          }
         } label: {
-          Label("Speech Model", systemImage: "cpu")
-        }
-        NavigationLink {
-          LLMModelsScreen()
-        } label: {
-          Label("Text Model", systemImage: "text.bubble")
+          Label("Models", systemImage: "internaldrive")
         }
         DisclosureGroup(isExpanded: self.$showsDictation) {
           if self.showsDictation {

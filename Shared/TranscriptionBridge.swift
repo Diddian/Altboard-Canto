@@ -126,19 +126,23 @@ struct TranscriptionBridge: Sendable {
     AppGroup.containerURL?.appendingPathComponent("dictation-cancel-v1.txt")
   }
 
-  static func writeVoiceProgress(_ stage: VoiceProcessingStage, rawPreview: String? = nil) {
-    guard let url = voiceProgressFileURL else { return }
-    let token = SharedSettings().dictationSessionToken
-    let previous = self.readVoiceProgress()
-    let sameSession = previous?.sessionToken == token
+  static func writeVoiceProgress(
+    _ stage: VoiceProcessingStage, rawPreview: String? = nil,
+    draft: String? = nil, for expectedToken: String? = nil
+  ) {
+    let settings = SharedSettings()
+    guard let url = voiceProgressFileURL, let token = settings.dictationSessionToken,
+          expectedToken == nil || expectedToken == token,
+          !settings.dictationCancellationRequested, self.cancellationToken() != token else { return }
+    let previous = self.readVoiceProgress().flatMap { $0.sessionToken == token ? $0 : nil }
     let now = Date().timeIntervalSinceReferenceDate
     let progress = VoiceProcessingProgress(
       sessionToken: token,
       stage: stage,
-      startedAt: sameSession ? previous!.startedAt : now,
+      startedAt: previous?.startedAt ?? now,
       updatedAt: now,
-      rawPreview: rawPreview.map { String($0.prefix(240)) }
-        ?? (sameSession ? previous?.rawPreview : nil)
+      rawPreview: rawPreview.map { String($0.suffix(240)) } ?? previous?.rawPreview,
+      draft: draft.map { String($0.suffix(240)) }
     )
     do {
       let payload = try JSONEncoder().encode(progress)
@@ -221,6 +225,7 @@ struct VoiceProcessingProgress: Codable, Equatable, Sendable {
   let startedAt: TimeInterval
   let updatedAt: TimeInterval
   let rawPreview: String?
+  var draft: String? = nil
 
   func isCurrent(
     for activeToken: String?, cancelled: Bool,

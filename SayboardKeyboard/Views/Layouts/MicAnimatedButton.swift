@@ -166,9 +166,11 @@ struct MicAnimatedButton: View {
 
   @ViewBuilder
   private var micButtonLabel: some View {
-    let shouldShowWave = self.keyboardState.isRecording
+    let compactPreview = KeyboardMetrics.isCompactStandard
+      && self.keyboardState.keyboardKind == .standard && self.keyboardState.hasLiveSourcePreview
+    let shouldShowWave = self.keyboardState.isRecording && !compactPreview
     let isSpin = self.showSpinner || self.keyboardState.isStartingRecording
-    let compactStatus = self.keyboardState.keyboardKind == .standard
+    let compactStatus = compactPreview || self.keyboardState.keyboardKind == .standard
       && KeyboardMetrics.isCompactStandard
       && !self.keyboardState.isRecording
       && (self.keyboardState.isProcessing || self.keyboardState.isStartingRecording

@@ -23,7 +23,7 @@ enum CantoneseCorrections {
   }
 
   static func applyDetailed(
-    _ recognized: String, customRules: [CantoneseCorrectionRule]
+    _ recognized: String, customRules: [CantoneseCorrectionRule], afterChineseConversion: Bool = false
   ) -> CantoneseCorrectionResult {
     guard !recognized.isEmpty else {
       return CantoneseCorrectionResult(text: recognized, matchedRules: 0)
@@ -40,9 +40,17 @@ enum CantoneseCorrections {
       guard significant.count >= 2, heard.count <= 80,
             !intended.isEmpty, intended.count <= 80, heard != intended else { continue }
 
-      let pattern = significant.map {
-        NSRegularExpression.escapedPattern(for: String($0))
-      }.joined(separator: #"[ \t,，、]{0,3}"#)
+      let pattern: String
+      if significant.unicodeScalars.allSatisfy({
+        (0x3400...0x9FFF).contains($0.value) || (0x20000...0x323AF).contains($0.value)
+      }) {
+        pattern = significant.map {
+          NSRegularExpression.escapedPattern(for: String($0))
+        }.joined(separator: #"[ \t,，、]{0,3}"#)
+      } else {
+        guard !afterChineseConversion else { continue }
+        pattern = LatinSpeechCorrectionLearning.wordPattern(heard)
+      }
       guard let expression = try? NSRegularExpression(pattern: pattern) else { continue }
       let matches = expression.matches(
         in: text, range: NSRange(text.startIndex..., in: text)

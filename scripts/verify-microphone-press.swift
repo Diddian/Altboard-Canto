@@ -113,6 +113,12 @@ struct VerifyMicrophonePress {
     ) == nil)
     precondition(LiveDictationChunkPolicy.firstWindowOptions.first == 1_600)
     precondition(LiveDictationChunkPolicy.retryFirstWindow(after: 1_600) == 3_200)
+    typealias Windows = LiveDictationChunkPolicy
+    precondition(Windows.readyWindow(requested: 1_600, available: 18_000) == 16_000)
+    precondition(Windows.readyWindow(requested: 8_000, available: 2_000) == 8_000)
+    precondition(Windows.readyWindow(requested: 3_200, available: 80_000) == 24_000)
+    precondition(Windows.samples(isQwen: false, hasAttemptedFirst: false) == 24_000)
+    precondition(Windows.samples(isQwen: false, hasAttemptedFirst: true) == 48_000)
     let gib: UInt64 = 1_073_741_824
     precondition(LiveDictationChunkPolicy.defaultFirstWindowSamples(physicalMemoryBytes: 12 * gib) == 1_600)
     precondition(LiveDictationChunkPolicy.defaultFirstWindowSamples(physicalMemoryBytes: 8 * gib) == 3_200)

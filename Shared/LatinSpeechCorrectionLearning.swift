@@ -11,24 +11,36 @@ enum LatinSpeechCorrectionLearning {
   static let maximumRules = 40
 
   static func unambiguousLanguage(_ languages: [String]) -> String? {
-    let codes = Set(languages.map { $0.lowercased().split(separator: "-").first.map(String.init) ?? "" })
-    guard codes.count == 1, let code = codes.first, ["en", "de"].contains(code)
-    else { return nil }
+    let codes = Set(languages.map {
+      $0.lowercased().replacingOccurrences(of: "_", with: "-")
+        .split(separator: "-").first.map(String.init) ?? ""
+    })
+    guard codes.count == 1, let code = codes.first,
+          code != "und", (2...3).contains(code.count),
+          code.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
     return code
   }
 
-  private static func isLatinWord(_ word: String) -> Bool {
-    guard (2...32).contains(word.count) else { return false }
-    return word.unicodeScalars.allSatisfy { scalar in
-      (0x0041...0x005A).contains(scalar.value) ||
-      (0x0061...0x007A).contains(scalar.value) ||
-      (0x00C0...0x024F).contains(scalar.value) ||
-      (0x1E00...0x1EFF).contains(scalar.value)
+  private static func isWord(_ word: String) -> Bool {
+    guard (2...32).contains(word.count),
+          word.first?.isLetter == true, word.last?.isLetter == true else { return false }
+    // Han edits use the character-span matcher, including unsegmented phrases.
+    return word.unicodeScalars.allSatisfy {
+      !(0x3400...0x9FFF).contains($0.value) && !(0x20000...0x323AF).contains($0.value)
+        && (CharacterSet.letters.contains($0) || CharacterSet.nonBaseCharacters.contains($0)
+            || "'’-\u{200C}\u{200D}".unicodeScalars.contains($0))
     }
   }
 
+  static func wordPattern(_ text: String) -> String {
+    let literal = NSRegularExpression.escapedPattern(for: text)
+    let start = text.first?.isLetter == true ? #"(?<![\p{L}\p{M}\p{N}])(?<!\p{L}['’\-])"# : ""
+    let end = text.last?.isLetter == true ? #"(?![\p{L}\p{M}\p{N}])(?!['’\-]\p{L})"# : ""
+    return start + literal + end
+  }
+
   static func singleWordChange(heard: String, intended: String, language: String) -> Rule? {
-    guard ["en", "de"].contains(language), heard != intended,
+    guard unambiguousLanguage([language]) == language, heard != intended,
           (2...2000).contains(heard.count), (2...2000).contains(intended.count) else {
       return nil
     }
@@ -37,7 +49,7 @@ enum LatinSpeechCorrectionLearning {
     guard before.count == after.count, (1...100).contains(before.count) else { return nil }
     var changed: (String, String)?
     for (old, new) in zip(before, after) where old != new {
-      guard changed == nil, isLatinWord(old), isLatinWord(new),
+      guard changed == nil, isWord(old), isWord(new),
             old.caseInsensitiveCompare(new) != .orderedSame else { return nil }
       changed = (old, new)
     }
@@ -48,7 +60,8 @@ enum LatinSpeechCorrectionLearning {
   static func recurringRules(in records: [HistoryRecord], minimumCount: Int = 3) -> [Rule] {
     var counts = [Rule: Int]()
     for record in records {
-      guard let corrected = record.userCorrection,
+      guard record.outputLanguageCode?.isEmpty != false,
+            let corrected = record.userCorrection,
             let language = unambiguousLanguage(record.recognitionLanguages),
             let rule = singleWordChange(
               heard: record.originalASR ?? record.transcription,
@@ -72,8 +85,8 @@ enum LatinSpeechCorrectionLearning {
           let decoded = try? JSONDecoder().decode([Rule].self, from: data)
     else { return [] }
     return Array(decoded.filter {
-      ["en", "de"].contains($0.language) && isLatinWord($0.heard) &&
-        isLatinWord($0.intended) && $0.heard != $0.intended
+      unambiguousLanguage([$0.language]) == $0.language && isWord($0.heard) &&
+        isWord($0.intended) && $0.heard != $0.intended
     }.prefix(maximumRules))
   }
 
@@ -92,9 +105,7 @@ enum LatinSpeechCorrectionLearning {
           !recognized.isEmpty else { return recognized }
     var result = recognized
     for rule in read(defaults: defaults) where rule.language == language {
-      let pattern = #"(?<![\p{L}\p{N}])"#
-        + NSRegularExpression.escapedPattern(for: rule.heard)
-        + #"(?![\p{L}\p{N}])"#
+      let pattern = wordPattern(rule.heard)
       guard let expression = try? NSRegularExpression(pattern: pattern) else { continue }
       result = expression.stringByReplacingMatches(
         in: result,

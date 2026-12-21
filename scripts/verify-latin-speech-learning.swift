@@ -8,12 +8,12 @@ struct VerifyLatinSpeechLearning {
     defer { defaults.removePersistentDomain(forName: suite) }
 
     func record(
-      _ heard: String, _ intended: String, _ languages: [String]
+      _ heard: String, _ intended: String, _ languages: [String], output: String? = nil
     ) -> HistoryRecord {
       HistoryRecord(
         id: UUID(), date: Date(), duration: 2, transcription: heard,
         audioFileName: UUID().uuidString, originalASR: heard,
-        userCorrection: intended, recognitionLanguages: languages
+        userCorrection: intended, recognitionLanguages: languages, outputLanguageCode: output
       )
     }
     let de = (0..<3).map { _ in record("ich binn heute da", "ich bin heute da", ["de"]) }
@@ -53,7 +53,31 @@ struct VerifyLatinSpeechLearning {
       "helllo everyone", languages: ["en", "de"], defaults: defaults
     ) == "helllo everyone")
     precondition(LatinSpeechCorrectionLearning.unambiguousLanguage(["de-DE"]) == "de")
-    precondition(LatinSpeechCorrectionLearning.unambiguousLanguage(["yue"]) == nil)
+    precondition(LatinSpeechCorrectionLearning.unambiguousLanguage(["yue"]) == "yue")
+    precondition(LatinSpeechCorrectionLearning.unambiguousLanguage(["uk-UA"]) == "uk")
+    precondition(LatinSpeechCorrectionLearning.unambiguousLanguage(["und"]) == nil)
+    precondition(LatinSpeechCorrectionLearning.unambiguousLanguage(["es", "de"]) == nil)
+    let translated = (0..<3).map { _ in record("bonjour", "hello", ["fr"], output: "en") }
+    precondition(LatinSpeechCorrectionLearning.recurringRules(in: translated).isEmpty)
+    let edits = [
+      ("fr", "bonjor", "bonjour"), ("uk", "світт", "світ"),
+      ("tr", "günaydınn", "günaydın"), ("en", "didnt", "didn't")
+    ]
+    for (language, heard, intended) in edits {
+      let inputs = (0..<3).map { _ in record(heard, intended, [language]) }
+      let learned = LatinSpeechCorrectionLearning.recurringRules(in: inputs)
+      precondition(learned.count == 1)
+      LatinSpeechCorrectionLearning.save(learned, defaults: defaults)
+      precondition(LatinSpeechCorrectionLearning.apply(
+        heard, languages: [language], defaults: defaults
+      ) == intended)
+      precondition(LatinSpeechCorrectionLearning.apply(
+        heard, languages: ["it"], defaults: defaults
+      ) == heard)
+    }
+    precondition(LatinSpeechCorrectionLearning.singleWordChange(
+      heard: "中國", intended: "香港", language: "yue"
+    ) == nil)
     precondition(LatinSpeechCorrectionLearning.singleWordChange(
       heard: "This is pretty good", intended: "That seems pretty great", language: "en"
     ) == nil)

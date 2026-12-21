@@ -25,21 +25,27 @@ enum PreferredVoiceLanguages {
     return shortLabel(for: code)
   }
 
-  static func choices(from preferred: [String]) -> [Choice] {
-    let codes = normalized(preferred)
-    return [Choice(target: .original, languageCode: "", label: "AUTO")]
-      + codes.map { code in
-        let target: VoiceOutputTarget =
-          switch code {
-          case "yue": .cantonese
-          case "zh": .traditionalChinese
-          case "en": .english
-          case "de": .german
-          default: .custom
-          }
-        let label = target == .traditionalChinese ? target.keyboardLabel : shortLabel(for: code)
-        return Choice(target: target, languageCode: code, label: label)
-      }
+  static func choice(for code: String) -> Choice {
+    let code = code.lowercased()
+    let target: VoiceOutputTarget
+    switch code {
+    case "": target = .original
+    case "yue", "yue-hk": target = .cantonese
+    case "zh", "zh-hant", "zh-tw", "zh-hk": target = .traditionalChinese
+    case "en": target = .english
+    case "de": target = .german
+    default: target = .custom
+    }
+    return Choice(target: target, languageCode: currentCode(target: target, custom: code),
+                  label: target.abbreviatedLabel(customLanguage: code))
+  }
+
+  static func choices(from preferred: [String], saved: String = "") -> [Choice] {
+    let custom = VoiceOutputTarget.customLanguageName(saved) == nil ? "" : choice(for: saved).languageCode
+    let codes = VoiceOutputSelectionPolicy.outputCodes(
+      preferred: normalized(preferred), defaults: legacyChoices + ["zh", "zh-hans"], saved: custom
+    )
+    return [choice(for: "")] + codes.map { choice(for: $0) }
   }
 
   static func currentCode(target: VoiceOutputTarget, custom: String) -> String {
@@ -53,9 +59,11 @@ enum PreferredVoiceLanguages {
     }
   }
 
-  static func next(target: VoiceOutputTarget, custom: String, preferred: [String]) -> Choice {
-    let options = choices(from: preferred)
-    let current = currentCode(target: target, custom: custom)
+  static func next(
+    target: VoiceOutputTarget, custom: String, preferred: [String], saved: String = ""
+  ) -> Choice {
+    let options = choices(from: preferred, saved: saved.isEmpty ? custom : saved)
+    let current = choice(for: currentCode(target: target, custom: custom)).languageCode
     guard let index = options.firstIndex(where: { $0.languageCode == current }) else {
       return options[0]
     }

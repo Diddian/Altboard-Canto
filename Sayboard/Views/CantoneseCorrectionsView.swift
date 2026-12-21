@@ -1,79 +1,99 @@
 import SwiftUI
 
 struct CantoneseCorrectionsView: View {
+  @Binding var query: String
   @State private var rules = SharedSettings().cantoneseCorrectionRules
+  @State private var learned = LatinSpeechCorrectionLearning.read(defaults: AppGroup.sharedDefaults)
   @State private var misheard = ""
   @State private var correct = ""
   @State private var sampleText = ""
   @State private var saveStatus: String?
 
+  private var visibleRules: [CantoneseCorrectionRule] {
+    let search = ConfirmedChoiceLearning.Search(self.query)
+    return self.rules.filter { search.matches($0.heard) || search.matches($0.intended) }
+  }
+
+  private var visibleLearned: [LatinSpeechCorrectionLearning.Rule] {
+    let search = ConfirmedChoiceLearning.Search(self.query)
+    return self.learned.filter { search.matches($0.heard) || search.matches($0.intended) }
+  }
+
   var body: some View {
     Form {
-      Section {
-        TextField("Heard, e.g. 餵你", text: self.$misheard)
-          .textInputAutocapitalization(.never)
-        TextField("Write, e.g. 喂你", text: self.$correct)
-          .textInputAutocapitalization(.never)
-        Button("Save correction", action: self.addRule)
-          .disabled(!self.canAdd)
-        if let saveStatus {
-          Text(saveStatus)
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-      } header: {
-        Text("Teach a phrase")
-      } footer: {
-        Text("Use a phrase of at least two characters, including context. Commas and spaces in the recognized text may vary. Exact phrase replacement is independent of AI Cleanup.")
-      }
-
-      Section {
-        TextField("Paste or type recognized text", text: self.$sampleText, axis: .vertical)
-          .lineLimit(2...4)
-        if !self.sampleText.isEmpty {
-          LabeledContent("Result") {
-            Text(self.preview.text)
-              .multilineTextAlignment(.trailing)
+      if self.query.isEmpty {
+        Section {
+          TextField("What you say", text: self.$misheard)
+          TextField("What gets inserted", text: self.$correct)
+          Button("Save correction", action: self.addRule)
+            .disabled(!self.canAdd)
+          DisclosureGroup("Test your saved corrections") {
+            TextField("Paste or type recognized text", text: self.$sampleText, axis: .vertical)
+              .lineLimit(2...4)
+            if !self.sampleText.isEmpty {
+              LabeledContent("Result") {
+                Text(verbatim: self.preview.text)
+              }
+            }
           }
-          Text(self.preview.matchedRules > 0
-            ? "\(self.preview.matchedRules) saved correction match(es)."
-            : "No saved rule matched. Try the exact words from the ASR result.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
         }
-      } header: {
-        Text("Test your saved corrections")
-      } footer: {
-        Text("This preview includes Traditional Chinese conversion followed by saved corrections, just like real dictation. No AI Cleanup is needed.")
       }
-
-      Section {
-        if self.rules.isEmpty {
-          Text("No personal corrections yet").foregroundStyle(.secondary)
-        } else {
-          ForEach(self.rules) { rule in
-            VStack(alignment: .leading, spacing: 4) {
-              Text(rule.heard).foregroundStyle(.secondary)
-              Label(rule.intended, systemImage: "arrow.turn.down.right")
+      if let saveStatus { Text(verbatim: saveStatus).foregroundStyle(.orange) }
+      if !self.visibleRules.isEmpty {
+        Section("Saved corrections") {
+          ForEach(self.visibleRules) { rule in
+            Button {
+              self.query = ""
+              self.misheard = rule.heard
+              self.correct = rule.intended
+            } label: {
+              LabeledContent {
+                Text(verbatim: rule.intended)
+              } label: {
+                Text(verbatim: rule.heard)
+              }
             }
           }
           .onDelete(perform: self.deleteRules)
         }
-      } header: {
-        Text("Saved corrections")
-      } footer: {
-        Text("Saved on this device and applied before optional cleanup or translation. This changes text, not Qwen3's model weights.")
+      }
+      if !self.visibleLearned.isEmpty {
+        Section {
+          ForEach(self.visibleLearned, id: \.self) { rule in
+            LabeledContent {
+              Text(verbatim: rule.language.uppercased())
+            } label: {
+              Text(verbatim: rule.heard + " → " + rule.intended)
+            }
+          }
+          .onDelete(perform: self.deleteLearned)
+        } header: {
+          Text("Learned Suggestions", tableName: "KeyboardSetup")
+        }
+      }
+      if self.visibleRules.isEmpty && self.visibleLearned.isEmpty {
+        if self.query.isEmpty {
+          Text("No personal corrections yet").foregroundStyle(.secondary)
+        } else {
+          ContentUnavailableView.search(text: self.query)
+        }
       }
     }
-    .navigationTitle("Cantonese Corrections")
-    .navigationBarTitleDisplayMode(.inline)
-    .onAppear { self.rules = SharedSettings().cantoneseCorrectionRules }
+    .onAppear {
+      self.rules = SharedSettings().cantoneseCorrectionRules
+      self.learned = LatinSpeechCorrectionLearning.read(defaults: AppGroup.sharedDefaults)
+    }
   }
 
   private var preview: CantoneseCorrectionResult {
-    CantoneseCorrections.applyDetailed(
-      CantoneseOutput.normalize(self.sampleText), customRules: self.rules
+    let settings = SharedSettings()
+    let source = settings.preferredSpokenLanguages.first == "yue"
+      ? CantoneseOutput.normalize(self.sampleText) : self.sampleText
+    let result = CantoneseCorrections.applyDetailed(source, customRules: self.rules)
+    let corrected = LatinSpeechCorrectionLearning.apply(
+      result.text, languages: settings.preferredSpokenLanguages, defaults: AppGroup.sharedDefaults
     )
+    return CantoneseCorrectionResult(text: corrected, matchedRules: result.matchedRules)
   }
 
   private var trimmedHeard: String {
@@ -93,7 +113,7 @@ struct CantoneseCorrectionsView: View {
 
   private func addRule() {
     guard self.canAdd else { return }
-    var next = self.rules
+    var next = SharedSettings().cantoneseCorrectionRules
     next.removeAll { $0.heard == self.trimmedHeard }
     next.append(CantoneseCorrectionRule(heard: self.trimmedHeard, intended: self.trimmedCorrect))
     guard self.persist(next) else { return }
@@ -102,14 +122,28 @@ struct CantoneseCorrectionsView: View {
   }
 
   private func deleteRules(at offsets: IndexSet) {
-    var next = self.rules
-    next.remove(atOffsets: offsets)
-    _ = self.persist(next)
+    let visible = self.visibleRules
+    let removed = Set(offsets.map { visible[$0].id })
+    _ = self.persist(SharedSettings().cantoneseCorrectionRules.filter { !removed.contains($0.id) })
+  }
+
+  private func deleteLearned(at offsets: IndexSet) {
+    guard let defaults = AppGroup.sharedDefaults else {
+      self.saveStatus = "Shared storage unavailable."
+      return
+    }
+    let visible = self.visibleLearned
+    let removed = Set(offsets.map { visible[$0] })
+    let kept = LatinSpeechCorrectionLearning.read(defaults: defaults).filter { !removed.contains($0) }
+    LatinSpeechCorrectionLearning.save(kept, defaults: defaults)
+    self.learned = LatinSpeechCorrectionLearning.read(defaults: defaults)
+    self.saveStatus = self.learned == kept ? nil : "Unable to verify saved correction. Try reopening Altboard."
+    FeatureDiagnostics.record(.language, self.learned == kept ? .deleted : .failed)
   }
 
   @discardableResult
   private func persist(_ next: [CantoneseCorrectionRule]) -> Bool {
-    guard AppGroup.sharedDefaults != nil else {
+    guard AppGroup.sharedDefaults != nil, next.count <= 50 else {
       self.saveStatus = "Shared storage unavailable. The correction was not saved."
       return false
     }
@@ -122,7 +156,8 @@ struct CantoneseCorrectionsView: View {
       return false
     }
     self.rules = loaded
-    self.saveStatus = "Saved \(loaded.count) correction(s). Test a phrase below."
+    self.saveStatus = nil
+    FeatureDiagnostics.record(.language, .completed)
     return true
   }
 }

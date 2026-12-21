@@ -126,6 +126,8 @@ struct LanguagePickerView: View {
     }
     .contentShape(Rectangle())
     .onTapGesture(perform: action)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAddTraits(isChecked ? .isSelected : [])
   }
 
   @ViewBuilder
@@ -174,8 +176,6 @@ struct LanguagePickerView: View {
       }
     } header: {
       Text("Priority")
-    } footer: {
-      Text("Drag to reorder. Higher languages take priority; all selected languages remain available.")
     }
     Section {
       if self.searchText.isEmpty {
@@ -213,6 +213,8 @@ struct LanguagePickerView: View {
     }
     .contentShape(Rectangle())
     .onTapGesture(perform: action)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAddTraits(isChecked ? .isSelected : [])
   }
 
 }

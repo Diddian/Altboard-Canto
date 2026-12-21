@@ -2,17 +2,23 @@
 import SwiftUI
 
 struct SnippetsView: View {
+  var query = ""
+
+  private var visible: [Snippet] {
+    let search = ConfirmedChoiceLearning.Search(self.query)
+    return self.snippets.filter { search.matches($0.trigger) || search.matches($0.replacement) }
+  }
 
   var body: some View {
     Form {
-      if self.snippets.isEmpty {
+      if !self.query.isEmpty && self.visible.isEmpty {
+        ContentUnavailableView.search(text: self.query)
+      } else if self.snippets.isEmpty {
         self.emptyState
       } else {
         self.snippetsSection
       }
     }
-    .navigationTitle("Snippets")
-    .navigationBarTitleDisplayMode(.inline)
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button {
@@ -36,10 +42,6 @@ struct SnippetsView: View {
   private var emptyState: some View {
     ContentUnavailableView {
       Label("No Snippets", systemImage: "text.badge.plus")
-    } description: {
-      Text(
-        "Create snippets to auto-replace phrases when you dictate. Say the trigger phrase, and the replacement text is inserted instead."
-      )
     } actions: {
       Button("Add Snippet") {
         self.activeSheet = .add
@@ -49,24 +51,26 @@ struct SnippetsView: View {
 
   private var snippetsSection: some View {
     Section {
-      ForEach(self.$snippets) { $snippet in
-        self.snippetRow(snippet: $snippet)
+      ForEach(self.visible) { snippet in
+        self.snippetRow(snippet: snippet)
       }
       .onDelete { offsets in
-        self.snippets.remove(atOffsets: offsets)
+        let visible = self.visible
+        let removed = Set(offsets.map { visible[$0].id })
+        self.snippets = SharedSettings().snippets.filter { !removed.contains($0.id) }
         self.saveSnippets()
       }
     }
   }
 
-  private func snippetRow(snippet: Binding<Snippet>) -> some View {
+  private func snippetRow(snippet: Snippet) -> some View {
     Button {
-      self.activeSheet = .edit(snippet.wrappedValue.id)
+      self.activeSheet = .edit(snippet.id)
     } label: {
       VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: snippet.wrappedValue.trigger)
+        Text(verbatim: snippet.trigger)
           .font(.body)
-        Text(verbatim: snippet.wrappedValue.replacement)
+        Text(verbatim: snippet.replacement)
           .font(.caption)
           .foregroundStyle(.secondary)
           .lineLimit(1)

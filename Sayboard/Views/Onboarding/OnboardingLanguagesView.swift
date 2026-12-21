@@ -12,15 +12,11 @@ struct OnboardingLanguagesView: View {
 
   var body: some View {
     OnboardingScreen {
-      VStack(spacing: 8) {
-        Text("Add voice dictation", tableName: "KeyboardSetup")
-          .font(.title.bold())
-        Text("Choose the languages you speak. Your typing languages stay separate. Voice needs a speech model; typing does not.", tableName: "KeyboardSetup")
-          .foregroundStyle(.secondary)
-      }
-      .multilineTextAlignment(.center)
-      .padding(.horizontal, 28)
-      .padding(.top, 32)
+      Text("Add voice dictation", tableName: "KeyboardSetup")
+        .font(.title.bold())
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 28)
+        .padding(.top, 32)
       Spacer(minLength: Self.firstSectionSpacing)
       self.languagesSection
       OnboardingModelStatusView(variant: self.suggested, modelLabel: self.modelLine)
@@ -117,12 +113,6 @@ struct OnboardingLanguagesView: View {
           OnboardingLanguageChip(title: Text("Add Language"), style: .add) {
             self.showsLanguagePicker = true
           }
-        }
-        if !self.draft.languages.isEmpty {
-          Text("These are the languages you speak, taken from your device and keyboards. The app language stays the same.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
         }
       }
       .padding(Self.cardPadding)

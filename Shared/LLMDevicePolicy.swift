@@ -3,6 +3,15 @@ import Foundation
 enum LLMDevicePolicy {
   enum Tier: Int, CaseIterable { case compact, balanced, large }
 
+  static func canKeepRecognizer(
+    physicalBytes: UInt64, availableBytes: UInt64, textModelMB: Int
+  ) -> Bool {
+    guard physicalBytes >= 8 * 1_073_741_824, (1...2_500).contains(textModelMB) else {
+      return false
+    }
+    return availableBytes >= UInt64(textModelMB) * 1_500_000 + 1_073_741_824
+  }
+
   static func usesChinese(_ languages: [String]) -> Bool {
     languages.contains {
       let code = $0.lowercased().replacingOccurrences(of: "_", with: "-")

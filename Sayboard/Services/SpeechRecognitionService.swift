@@ -273,9 +273,8 @@ final class SpeechRecognitionService: ObservableObject {
         operationID: token, phase: .running)
     }
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStarted)
-    if firstAcknowledgment, self.speechWorkers == 0,
-       self.llmCoordinator?.isProcessing != true {
-      self.scheduleQwenWarmupAfterCapture(token: token)
+    if firstAcknowledgment {
+      self.scheduleRecognizerAfterCapture(token: token)
       self.startExperimentalLiveIfNeeded()
     }
     if MicrophoneHoldStopIntent.consume(
@@ -318,31 +317,34 @@ final class SpeechRecognitionService: ObservableObject {
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
   }
 
-  private func scheduleQwenWarmupAfterCapture(token: String) {
-    guard self.settings.selectedVariant.engine == .qwen3,
-          self.activeLoadState == .unloaded else { return }
-
+  private func scheduleRecognizerAfterCapture(token: String) {
+    guard self.activeLoadState == .unloaded else { return }
+    let variant = self.settings.selectedVariant
     Task { @MainActor [weak self] in
-      do { try await Task.sleep(for: .milliseconds(200)) }
-      catch { return }
-
-      guard let self, self.isRecording, self.activeDictationToken == token,
-            self.settings.selectedVariant.engine == .qwen3,
-            self.activeLoadState == .unloaded,
-            let downloads = self.downloadService
-      else { return }
-
-      await self.releaseInactiveSpeechEnginesForQwen()
+      guard let self else { return }
+      while self.isRecording, self.activeDictationToken == token,
+            self.speechWorkers > 0 || self.modelLoadsInFlight > 0 || self.llmCoordinator?.isProcessing == true {
+        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+      }
       guard self.isRecording, self.activeDictationToken == token,
-            self.settings.selectedVariant.engine == .qwen3,
-            self.activeLoadState == .unloaded else { return }
-      let variant = self.settings.selectedVariant
+            self.settings.selectedVariant == variant, self.activeLoadState == .unloaded,
+            let downloads = self.downloadService else { return }
+
+      if variant.engine == .qwen3 {
+        await self.releaseInactiveSpeechEnginesForQwen()
+      } else {
+        downloads.verifyExistingModels()
+      }
+      guard self.isRecording, self.activeDictationToken == token,
+            self.settings.selectedVariant == variant, self.activeLoadState == .unloaded,
+            self.speechWorkers == 0, self.modelLoadsInFlight == 0,
+            self.llmCoordinator?.isProcessing != true else { return }
       let availableMB = Int(os_proc_available_memory() / 1_048_576)
       let wantsLive = self.settings.experimentalLiveDictationEnabled
       let minimumMB = LiveWarmupMemoryPolicy.requiredAvailableMB(
         requirementMB: variant.ramRequirementMB, wantsLive: wantsLive
       )
-      guard LiveWarmupMemoryPolicy.allowsWarmup(
+      guard variant.engine != .qwen3 || LiveWarmupMemoryPolicy.allowsWarmup(
         availableMB: availableMB, requirementMB: variant.ramRequirementMB,
         wantsLive: wantsLive
       ) else {
@@ -358,10 +360,10 @@ final class SpeechRecognitionService: ObservableObject {
       }
 
       DictationBreadcrumb.record(
-        "qwen: warming during active recording (available \(availableMB)MB)"
+        "speech: warming during active recording (available \(availableMB)MB)"
       )
       self.settings.isModelLoading = true
-      if wantsLive { self.liveDictationStatus = "Loading Qwen3-ASR" }
+      if wantsLive { self.liveDictationStatus = "Loading speech model" }
       defer { self.settings.isModelLoading = false }
       await self.loadModelIfAvailable(downloadService: downloads)
       guard self.activeDictationToken == token else { return }
@@ -374,7 +376,7 @@ final class SpeechRecognitionService: ObservableObject {
         }
       }
       DictationBreadcrumb.record(
-        "qwen: concurrent warmup ended in state \(String(describing: self.activeLoadState))"
+        "speech: concurrent warmup ended in state \(String(describing: self.activeLoadState))"
       )
     }
   }
@@ -438,38 +440,22 @@ final class SpeechRecognitionService: ObservableObject {
     }
     guard self.isCurrentDictation(finalizationToken) else { return }
     let finalizationStartedAt = CFAbsoluteTimeGetCurrent()
-    let liveStopped = await self.stopExperimentalLive()
-    guard self.isCurrentDictation(finalizationToken) else { return }
-    if !liveStopped && self.speechWorkers > 0 {
-      self.settings.lastDictationOutcome = .processingFailed
-      self.currentRawTranscription = ExperimentalLiveTranscription.read()?.text ?? ""
-      self.currentTranscription = self.currentRawTranscription
-      self.accumulator.reset()
-      guard self.isCurrentDictation(finalizationToken) else { return }
-      self.settings.isRecording = false
-      self.settings.dictationSessionToken = nil
-      self.settings.synchronize()
-      TranscriptionBridge.clearVoiceProgress()
-      FeatureDiagnostics.record(.speechFinalization, .failed,
-        durationMs: Int((CFAbsoluteTimeGetCurrent() - finalizationStartedAt) * 1_000))
-      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
-      self.saveHistoryRecord(preserveUntranscribedAudio: true)
-      return
-    }
-    let savedSamples = self.accumulator.consumeAll()
-    let stylingHost = OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
-
     let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "VoiceFinalization") {
       DictationBreadcrumb.record("voice: background finalization time expired")
     }
     defer {
-      if backgroundTask != .invalid {
-        UIApplication.shared.endBackgroundTask(backgroundTask)
-      }
+      if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask) }
     }
+    let liveStopped = await self.stopExperimentalLive()
+    guard self.isCurrentDictation(finalizationToken) else { return }
+    if !liveStopped && self.speechWorkers > 0 {
+      FeatureDiagnostics.record(.speechFinalization, .slow, operationID: finalizationToken)
+    }
+    let savedSamples = self.accumulator.consumeAll()
+    let stylingHost = OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
 
     let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(15))
+    let deadline = clock.now.advanced(by: .seconds(liveStopped ? 15 : 11))
     while (self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true),
           clock.now < deadline {
       do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
@@ -477,6 +463,7 @@ final class SpeechRecognitionService: ObservableObject {
     }
 
     if self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true {
+      // A partial preview is not a completed transcript or a translation.
       self.settings.lastDictationOutcome = .processingFailed
       FeatureDiagnostics.record(.speech, .failed, failureReason: .busy,
         operationID: finalizationToken, phase: .failed)
@@ -495,6 +482,7 @@ final class SpeechRecognitionService: ObservableObject {
       await self.runFinalTranscription(samples: savedSamples, stylingHost: stylingHost)
       guard self.isCurrentDictation(finalizationToken) else { return }
     }
+    ExperimentalLiveTranscription.clear()
     if self.settings.lastDictationOutcome == nil,
        !TranscriptionBridge.writeTranscription(self.currentTranscription, token: finalizationToken) {
       self.settings.lastDictationOutcome = .processingFailed
@@ -642,26 +630,7 @@ final class SpeechRecognitionService: ObservableObject {
     self.settings.synchronize()
     guard !self.settings.dictationCancellationRequested,
           !self.isRecording, !self.isStopping else { return }
-    if self.settings.selectedVariant.engine == .qwen3 {
-      self.startCapture()
-      if self.isRecording {
-        DictationBreadcrumb.record("qwen: recording started, cold recognizer deferred until stop")
-      }
-      return
-    }
-    if self.activeLoadState == .loaded {
-      self.startRecording()
-    } else {
-      self.startCapture()
-      guard self.isRecording, self.speechWorkers == 0,
-            self.llmCoordinator?.isProcessing != true, let downloadService else { return }
-      self.settings.isModelLoading = true
-      Task {
-        defer { self.settings.isModelLoading = false }
-        downloadService.verifyExistingModels()
-        await self.loadModelIfAvailable(downloadService: downloadService)
-      }
-    }
+    self.startCapture()
   }
 
   private var errorMessage: String?

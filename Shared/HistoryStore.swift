@@ -97,7 +97,10 @@ struct HistoryStore: Sendable {
     guard (try? self.readRecords().first(where: { $0.id == id })?
       .displayedTranscription) == text else { return false }
 
-    let candidates = SpeechCorrectionLearning.recurringPairs(in: records)
+    // Only the correction being saved may promote a rule the user previously removed.
+    let edited = [records[index]]
+    let currentPairs = Set(SpeechCorrectionLearning.recurringPairs(in: edited, minimumCount: 1))
+    let candidates = SpeechCorrectionLearning.recurringPairs(in: records).filter(currentPairs.contains)
     if !candidates.isEmpty {
       let settings = SharedSettings()
       var rules = settings.cantoneseCorrectionRules
@@ -114,10 +117,11 @@ struct HistoryStore: Sendable {
       settings.cantoneseCorrectionRules = rules
       settings.synchronize()
     }
-    let latinPairs = LatinSpeechCorrectionLearning.recurringRules(in: records)
-    if !latinPairs.isEmpty {
+    let currentWords = Set(LatinSpeechCorrectionLearning.recurringRules(in: edited, minimumCount: 1))
+    let wordPairs = LatinSpeechCorrectionLearning.recurringRules(in: records).filter(currentWords.contains)
+    if !wordPairs.isEmpty {
       var learned = LatinSpeechCorrectionLearning.read(defaults: AppGroup.sharedDefaults)
-      for candidate in latinPairs {
+      for candidate in wordPairs {
         guard learned.count < LatinSpeechCorrectionLearning.maximumRules,
               !learned.contains(where: {
                 $0.language == candidate.language &&

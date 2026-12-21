@@ -1,60 +1,37 @@
 import SwiftUI
 
-enum DictationSettingsRows {
-  case all
-  case session
-  case meeting
+struct DictationOutputRow: View {
+  var body: some View {
+    LabeledContent {
+      VoiceOutputLanguageMenu()
+    } label: {
+      Label("Output", systemImage: "character.bubble")
+    }
+  }
 }
 
 struct DictationSettingsView: View {
   var inline = false
-  var rows: DictationSettingsRows = .all
-  @State private var showsOutput = false
 
   var body: some View {
-    Group {
-      if self.inline {
+    if self.inline {
+      self.sections
+    } else {
+      Form {
+        DictationOutputRow()
         self.sections
-      } else {
-        Form { self.sections }
-          .navigationTitle("Dictation")
-          .navigationBarTitleDisplayMode(.inline)
       }
+      .navigationTitle("Dictation")
+      .navigationBarTitleDisplayMode(.inline)
     }
   }
 
   @ViewBuilder
-  var sections: some View {
-    switch self.rows {
-    case .session:
-      self.sessionRows
-    case .meeting:
-      EmptyView()
-    case .all:
-      if self.inline {
-        self.sessionRows
-        self.liveRows
-        self.outputRows
-        self.correctionsLink
-      } else {
-        Section("Recording") { self.sessionRows }
-        Section("Live Speech to Text") { self.liveRows }
-        Section("Output") { VoiceOutputSettingsView(inline: true) }
-        Section("Word Corrections") {
-          self.correctionsLink
-        }
-      }
-    }
-  }
-
-  private var outputRows: some View {
-    DisclosureGroup(isExpanded: self.$showsOutput) {
-      if self.showsOutput {
-        VoiceOutputSettingsView(inline: true)
-      }
-    } label: {
-      Label("Output", systemImage: "character.bubble")
-    }
+  private var sections: some View {
+    self.liveRows
+    self.sessionRows
+    VoiceOutputSettingsView(inline: true)
+    self.correctionsLink
   }
 
   private var correctionsLink: some View {
@@ -74,16 +51,6 @@ struct DictationSettingsView: View {
     } label: {
       Label("Auto-Stop", systemImage: "timer")
     }
-    Text("Enable once, then dictate from the keyboard. The orange system indicator stays on while voice is ready.",
-         tableName: "VoiceSession")
-      .font(.footnote)
-      .foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-    Text("The countdown starts when you leave Altboard and its keyboard. Typing or dictating keeps an enabled session ready.",
-         tableName: "VoiceSession")
-      .font(.footnote)
-      .foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
   }
 
   @ViewBuilder
@@ -102,6 +69,8 @@ struct DictationSettingsView: View {
       guard self.experimentalLiveEnabled != enabled else { return }
       self.experimentalLiveEnabled = enabled
       SharedSettings().experimentalLiveDictationEnabled = enabled
+      SharedSettings().synchronize()
+      FeatureDiagnostics.record(.liveDictation, enabled ? .selected : .stopped)
     })
   }
 

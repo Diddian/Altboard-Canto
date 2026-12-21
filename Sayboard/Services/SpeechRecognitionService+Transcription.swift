@@ -120,13 +120,17 @@ extension SpeechRecognitionService {
         let options = self.settings.voiceOutputConfiguration
         let stage: VoiceProcessingStage = options.target != .original ? .translating
           : (options.needsLLM ? .editing : .finalizing)
-        TranscriptionBridge.writeVoiceProgress(stage, rawPreview: rawText)
+        TranscriptionBridge.writeVoiceProgress(
+          stage, rawPreview: self.settings.experimentalLiveDictationEnabled ? correctedText : nil,
+          for: requestToken
+        )
 
         var finalText = correctedText
         var modelOutputMissing = false
         if options.needsLLM {
           let processed = await self.llmCoordinator?.processVoiceDictation(
-            correctedText, options: options
+            correctedText, options: options,
+            previewToken: self.settings.experimentalLiveDictationEnabled ? requestToken : nil
           )
           if let processed, !processed.isEmpty {
             finalText = processed
@@ -174,7 +178,7 @@ extension SpeechRecognitionService {
         switch options.target {
         case .original, .cantonese, .traditionalChinese:
           let finalCorrection = CantoneseCorrections.applyDetailed(
-            styledText, customRules: savedCorrections
+            styledText, customRules: savedCorrections, afterChineseConversion: true
           )
           bridgeText = finalCorrection.text
           DiagnosticLog.write("voice: final user correction matches=\(finalCorrection.matchedRules)")
@@ -203,9 +207,12 @@ extension SpeechRecognitionService {
 
         guard self.isCurrentDictation(requestToken) else { return }
         self.settings.lastVoiceOutputProcessed = options.needsLLM && !modelOutputMissing
-        TranscriptionBridge.writeVoiceProgress(.finalizing)
         let finalOutput = VoicePunctuationPolicy.render(
           bridgeText, enabled: options.punctuationEnabled
+        )
+        TranscriptionBridge.writeVoiceProgress(
+          .finalizing, draft: self.settings.experimentalLiveDictationEnabled ? finalOutput : nil,
+          for: requestToken
         )
         self.currentTranscription = finalOutput
         deliveredText = finalOutput

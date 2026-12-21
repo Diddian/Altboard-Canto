@@ -3,11 +3,11 @@ import Foundation
 extension SpeechRecognitionService {
   func startExperimentalLiveIfNeeded() {
     guard self.settings.experimentalLiveDictationEnabled,
-          self.settings.selectedVariant.engine == .qwen3,
           let token = self.settings.dictationSessionToken,
           !token.isEmpty, self.experimentalLiveTask == nil else { return }
-    self.liveDictationStatus = "Waiting for first audio chunk and Qwen model"
-    FeatureDiagnostics.record(.liveDictation, .started)
+    let isQwen = self.settings.selectedVariant.engine == .qwen3
+    self.liveDictationStatus = "Waiting for audio and speech model"
+    FeatureDiagnostics.record(.liveDictation, .started, operationID: token)
     let liveStartedAt = CFAbsoluteTimeGetCurrent()
     self.experimentalLiveTask = Task { @MainActor [weak self] in
       guard let self else { return }
@@ -29,17 +29,18 @@ extension SpeechRecognitionService {
           modelReadyRecorded = true
           LiveDictationLatency.mark(.modelReady, token: token)
         }
-        if !firstCompleted && firstWindow < LiveDictationChunkPolicy.firstQwenSamples
-            && self.accumulator.sampleCount - readOffset
-                >= LiveDictationChunkPolicy.firstQwenSamples {
-          firstWindow = LiveDictationChunkPolicy.firstQwenSamples
-          FeatureDiagnostics.record(.liveDictation, .fallback, operationID: token)
+        guard self.activeDictationToken == token else { break }
+        if !firstCompleted && isQwen {
+          firstWindow = LiveDictationChunkPolicy.readyWindow(
+            requested: firstWindow, available: self.accumulator.sampleCount - readOffset
+          )
         }
         let frameCount = LiveDictationChunkPolicy.samples(
-          isQwen: true, hasAttemptedFirst: firstCompleted,
+          isQwen: isQwen, hasAttemptedFirst: firstCompleted,
           firstWindowSamples: firstWindow
         )
-        guard self.activeLoadState == .loaded,
+        guard self.activeLoadState == .loaded, self.speechWorkers == 0,
+              self.llmCoordinator?.isProcessing != true,
               let samples = self.accumulator.chunk(from: readOffset, count: frameCount)
         else {
           do { try await Task.sleep(for: .milliseconds(firstCompleted ? 120 : 60)) }
@@ -68,7 +69,7 @@ extension SpeechRecognitionService {
           )
           if !cleaned.isEmpty {
             if revision == 0 { LiveDictationLatency.mark(.firstDecoded, token: token) }
-            let updated = ExperimentalSpeechSegments.append(cleaned, to: combined)
+            let updated = String(ExperimentalSpeechSegments.append(cleaned, to: combined).suffix(240))
             if ExperimentalLiveTranscription.write(
               sessionToken: token, revision: revision + 1, text: updated
             ) {
@@ -87,7 +88,7 @@ extension SpeechRecognitionService {
             }
           }
         }
-        if firstChunk && !published,
+        if firstChunk && !published, isQwen,
            let next = LiveDictationChunkPolicy.retryFirstWindow(after: firstWindow) {
           firstWindow = next
           FeatureDiagnostics.record(.liveDictation, .noSpeech, operationID: token)
@@ -105,7 +106,7 @@ extension SpeechRecognitionService {
         if decodeSeconds > 1.5 {
           if !reportedSlow {
             reportedSlow = true
-            FeatureDiagnostics.record(.liveDictation, .slow, durationMs: Int(decodeSeconds * 1_000))
+            FeatureDiagnostics.record(.liveDictation, .slow, durationMs: Int(decodeSeconds * 1_000), operationID: token)
           }
           self.liveDictationStatus = "Live recognition behind recording: "
             + String(format: "%.1fs decode", decodeSeconds)

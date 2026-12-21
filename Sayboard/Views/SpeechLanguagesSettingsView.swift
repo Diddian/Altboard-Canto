@@ -26,12 +26,7 @@ struct SpeechLanguagesSettingsView: View {
           self.languageSelectionRows
         } header: {
           Text("Speech & Languages")
-        } footer: {
-          if !self.inline {
-            Text("Cantonese also enables offline Chinese suggestions in Alphabet. Qwen3 voice recognition uses auto-detection.")
-          }
         }
-
       }
     }
     .sheet(isPresented: self.$showPreferredLanguagePicker) {
