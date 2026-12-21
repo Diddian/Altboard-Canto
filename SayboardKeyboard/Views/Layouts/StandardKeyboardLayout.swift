@@ -50,6 +50,9 @@ struct StandardKeyboardLayout: View {
           x: geometry.size.width / 2,
           y: restingY
         )
+        .opacity(self.keyboardState.hostInputTraits.showsAutoFillBar ? 0 : 1)
+        .allowsHitTesting(!self.keyboardState.hostInputTraits.showsAutoFillBar)
+        .accessibilityHidden(self.keyboardState.hostInputTraits.showsAutoFillBar)
         .zIndex(1)
         .animation(.easeInOut(duration: 0.20), value: compact)
       }
@@ -71,7 +74,7 @@ struct StandardKeyboardLayout: View {
         : max(75.kbScaled, geometry.size.width - reserved)
 
       ZStack(alignment: .center) {
-        if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+        if self.keyboardState.hostInputTraits.showsAutoFillBar {
           KeyboardAutoFillBar(keyboardState: self.keyboardState)
         } else if self.keyboardState.showLLMActions && !self.keyboardState.showsVoiceStatus {
           KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)

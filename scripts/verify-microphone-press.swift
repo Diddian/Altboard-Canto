@@ -2,7 +2,8 @@ import Foundation
 
 @main
 struct VerifyMicrophonePress {
-  static func main() {
+  @MainActor static func main() async {
+    await verifyHandoff()
     var gesture = MicrophonePressPolicy()
     precondition(!gesture.isActive)
     precondition(gesture.begin(at: 10, state: .idle))
@@ -157,5 +158,64 @@ struct VerifyMicrophonePress {
       acknowledged: false, heartbeat: 1, now: 10
     ))
     print("Microphone tap, hold, release and token-scoped stop checks passed")
+  }
+
+  @MainActor private final class Decoder {
+    var busy = true
+  }
+
+  @MainActor private static func verifyHandoff() async {
+    let gate = SpeechWorkerGate()
+    let clock = ContinuousClock()
+    let expired = await gate.wait(until: clock.now.advanced(by: .milliseconds(5)))
+    precondition(!expired)
+    let cancelled = Task { @MainActor in
+      await gate.wait(until: clock.now.advanced(by: .seconds(4)))
+    }
+    await Task.yield()
+    cancelled.cancel()
+    let result = await cancelled.value
+    precondition(!result)
+    gate.signal()
+    let stale = await gate.wait(until: clock.now.advanced(by: .milliseconds(5)))
+    precondition(!stale)
+
+    func median(_ values: [Double]) -> Double {
+      let sorted = values.sorted()
+      let mid = sorted.count / 2
+      return (sorted[mid - 1] + sorted[mid]) / 2
+    }
+    for polling in [true, false] {
+      var waits = [Double]()
+      var totals = [Double]()
+      for _ in 0..<5 {
+        for delay in [5, 55, 25, 85, 45, 95, 35, 75, 15, 65] {
+          let decoder = Decoder()
+          let started = ProcessInfo.processInfo.systemUptime
+          let worker = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(delay))
+            let released = ProcessInfo.processInfo.systemUptime
+            decoder.busy = false
+            gate.signal()
+            return released
+          }
+          let deadline = clock.now.advanced(by: .seconds(4))
+          while decoder.busy && clock.now < deadline {
+            if polling {
+              try? await Task.sleep(for: .milliseconds(100))
+            } else {
+              let signalled = await gate.wait(until: deadline)
+              precondition(signalled)
+            }
+          }
+          precondition(!decoder.busy)
+          let released = await worker.value
+          let resumed = ProcessInfo.processInfo.systemUptime
+          waits.append((resumed - released) * 1000)
+          totals.append((resumed - started) * 1000)
+        }
+      }
+      print("Speech handoff polling=\(polling) n=\(totals.count) median_ms=\(median(waits)) stop_ms=\(median(totals))")
+    }
   }
 }

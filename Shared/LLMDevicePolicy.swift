@@ -3,6 +3,15 @@ import Foundation
 enum LLMDevicePolicy {
   enum Tier: Int, CaseIterable { case compact, balanced, large }
 
+  static let voiceWeightsLifetime: Duration = .seconds(20)
+
+  static func canRetainVoiceWeights(
+    physicalBytes: UInt64, availableBytes: UInt64, textModelMB: Int
+  ) -> Bool {
+    physicalBytes >= 8 * 1_073_741_824 && (1...2_500).contains(textModelMB)
+      && availableBytes >= 1_610_612_736
+  }
+
   static func canKeepRecognizer(
     physicalBytes: UInt64, availableBytes: UInt64, textModelMB: Int
   ) -> Bool {

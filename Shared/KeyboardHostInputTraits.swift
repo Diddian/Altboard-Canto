@@ -8,16 +8,29 @@ struct KeyboardHostInputTraits: Equatable {
   var autocorrectionType: UITextAutocorrectionType = .default
   var enablesReturnKeyAutomatically = false
   var hasText = false
+  var isSecureTextEntry = false
 
-  var supportsSystemAutoFill: Bool {
-    guard let contentType = self.contentType else { return false }
+  private var fieldHint: KeyboardInteractionPolicy.FieldHint {
+    if self.isSecureTextEntry { return .protected }
+    guard let contentType = self.contentType else { return .none }
     switch contentType {
-    case UITextContentType.oneTimeCode.rawValue, UITextContentType.username.rawValue,
-         UITextContentType.password.rawValue, UITextContentType.newPassword.rawValue:
-      return true
-    default:
-      return false
+    case UITextContentType.password.rawValue, UITextContentType.newPassword.rawValue: return .protected
+    case UITextContentType.username.rawValue: return .username
+    case UITextContentType.oneTimeCode.rawValue: return .oneTimeCode
+    default: return .none
     }
+  }
+
+  // A hint still restricts correction even when it is too weak to replace the toolbar.
+  var supportsSystemAutoFill: Bool { self.fieldHint != .none }
+
+  var showsAutoFillBar: Bool {
+    self.fieldHint.showsAutoFillBar(
+      sendsMessage: self.returnKeyType == .send,
+      loginAction: [.next, .go, .join, .continue].contains(self.returnKeyType),
+      address: self.keyboardType == .emailAddress,
+      numeric: [.numberPad, .asciiCapableNumberPad, .phonePad, .decimalPad].contains(self.keyboardType)
+    )
   }
 
   var bottomShortcuts: [String] {

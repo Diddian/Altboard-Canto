@@ -137,15 +137,14 @@ struct KeyboardAutoFillBar: View {
         .frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)
         .accessibilityLabel("Switch keyboard for AutoFill")
       }
-      Text("Use the Apple keyboard for AutoFill")
-        .font(.system(size: 13.kbScaled))
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+      Spacer(minLength: 0)
+      Image(systemName: "lock.fill")
+        .font(.footnote)
         .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel("AutoFill")
+        .padding(.trailing, 8.kbScaled)
     }
     .frame(height: KeyboardChromeMetrics.keyHeight)
-    .onAppear { FeatureDiagnostics.record(.keyboardGlobe, .fallback) }
   }
 }
 
@@ -327,7 +326,7 @@ struct KeyboardBottomRow: View {
         }
         .accessibilityLabel("Emoji")
         .accessibilityHint("Open the Emoji keyboard")
-      } else if self.keyboardState.showsGlobeButton && !traits.supportsSystemAutoFill {
+      } else if self.keyboardState.showsGlobeButton && !traits.showsAutoFillBar {
         NativeInputModeSwitchKey(
           configure: self.keyboardState.configureInputModeListButton,
           iconName: "globe"

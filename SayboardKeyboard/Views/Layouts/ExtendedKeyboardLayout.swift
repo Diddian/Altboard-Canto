@@ -68,7 +68,7 @@ struct ExtendedKeyboardLayout: View {
 extension ExtendedKeyboardLayout {
   private var chromeRow: some View {
     HStack(alignment: .center, spacing: KeyboardChromeMetrics.buttonSpacing) {
-      if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+      if self.keyboardState.hostInputTraits.showsAutoFillBar {
         KeyboardAutoFillBar(keyboardState: self.keyboardState)
       } else if self.keyboardState.recoverableDictationPreview != nil
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording

@@ -4,6 +4,7 @@ import llama
 
 enum LLMLoadState: Sendable, Equatable {
   case unloaded
+  case weightsOnly
   case loading
   case loaded
   case error(String)
@@ -51,9 +52,49 @@ final class LLMInferenceService: ObservableObject {
     )
   }
 
+  private struct ModelFile: Equatable {
+    let inode: UInt64
+    let size: UInt64
+    let modified: Date
+
+    init?(_ path: String) {
+      guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+            let inode = attributes[.systemFileNumber] as? NSNumber,
+            let size = attributes[.size] as? NSNumber,
+            let modified = attributes[.modificationDate] as? Date else { return nil }
+      self.inode = inode.uint64Value
+      self.size = size.uint64Value
+      self.modified = modified
+    }
+  }
+
+  private var modelFile: ModelFile?
+
+  func canReuseVoiceWeights(variant: LLMModelVariant, path: String) -> Bool {
+    self.loadState == .weightsOnly && self.currentVariant == variant && self.currentModelPath == path
+      && self.model != nil && self.context == nil && self.modelFile != nil && self.modelFile == ModelFile(path)
+  }
+
+  func discardVoiceContext() -> Bool {
+    guard !self.isProcessing, self.loadState == .loaded, self.model != nil,
+          self.modelFile != nil, let context = self.context else { return false }
+    llama_free(context)
+    self.context = nil
+    self.loadState = .weightsOnly
+    return true
+  }
+
   func loadModel(variant: LLMModelVariant, path: String) async {
     guard self.loadState != .loading, !self.isProcessing else { return }
-    if self.loadState == .loaded { self.unloadModel() }
+    let cached: SendablePointer?
+    if self.canReuseVoiceWeights(variant: variant, path: path), let model = self.model {
+      cached = SendablePointer(pointer: model)
+      self.model = nil
+    } else {
+      cached = nil
+      self.unloadModel()
+    }
+    let file = ModelFile(path)
     let loadStartedAt = ProcessInfo.processInfo.systemUptime
     self.loadState = .loading
     self.currentVariant = variant
@@ -61,7 +102,7 @@ final class LLMInferenceService: ObservableObject {
 
     let availableMemory = os_proc_available_memory()
     let requiredMemory = UInt64(Double(variant.ramRequirementMB.megabytesInBytes) * Self.memoryCheckSafetyMultiplier)
-    if availableMemory < requiredMemory {
+    if cached == nil && availableMemory < requiredMemory {
       let availableMB = availableMemory / 1_000_000
       let requiredMB = requiredMemory / 1_000_000
       let _ = variant.rawValue
@@ -84,7 +125,8 @@ final class LLMInferenceService: ObservableObject {
         var modelParams = llama_model_default_params()
         modelParams.n_gpu_layers = 0
 
-        guard let model = llama_model_load_from_file(path, modelParams) else {
+        let loaded: OpaquePointer? = cached?.pointer ?? llama_model_load_from_file(path, modelParams)
+        guard let model = loaded else {
           return nil
         }
 
@@ -122,7 +164,10 @@ final class LLMInferenceService: ObservableObject {
       self.model = result.model.pointer
       self.context = result.context.pointer
       self.currentModelPath = path
+      self.modelFile = file
       self.loadState = .loaded
+      FeatureDiagnostics.record(.textModel, cached == nil ? .ready : .resumed,
+        durationMs: Int((ProcessInfo.processInfo.systemUptime - loadStartedAt) * 1_000))
       let footprintAfter = ProcessFootprint.residentMB()
       DiagnosticLog.write(
         "llm: loaded ok, \(os_proc_available_memory() / 1_000_000)MB free after, "
@@ -154,6 +199,7 @@ final class LLMInferenceService: ObservableObject {
     }
     self.context = nil
     self.model = nil
+    self.modelFile = nil
     self.currentVariant = nil
     self.currentModelPath = nil
     self.loadState = .unloaded

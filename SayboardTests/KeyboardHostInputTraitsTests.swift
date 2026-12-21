@@ -10,6 +10,24 @@ struct KeyboardHostInputTraitsTests {
     #expect(!KeyboardHostInputTraits(keyboardType: .numberPad).supportsSystemAutoFill)
   }
 
+  @Test func contentHintsAloneDoNotDisplaceChatControls() {
+    for hint in [UITextContentType.username, .oneTimeCode] {
+      for action in [UIReturnKeyType.send, .default, .search] {
+        let field = KeyboardHostInputTraits(returnKeyType: action, contentType: hint.rawValue)
+        #expect(!field.showsAutoFillBar)
+        #expect(field.disallowsAutoCorrection)
+      }
+    }
+    #expect(KeyboardHostInputTraits(keyboardType: .emailAddress,
+      contentType: UITextContentType.username.rawValue).showsAutoFillBar)
+    #expect(KeyboardHostInputTraits(keyboardType: .numberPad,
+      contentType: UITextContentType.oneTimeCode.rawValue).showsAutoFillBar)
+    #expect(KeyboardHostInputTraits(returnKeyType: .send, isSecureTextEntry: true).showsAutoFillBar)
+    for hint in [UITextContentType.password, .newPassword] {
+      #expect(KeyboardHostInputTraits(returnKeyType: .send, contentType: hint.rawValue).showsAutoFillBar)
+    }
+  }
+
   @Test func emailAndURLAddNativeShortcuts() {
     #expect(KeyboardHostInputTraits(keyboardType: .emailAddress).bottomShortcuts == ["@", "."])
     #expect(KeyboardHostInputTraits(keyboardType: .URL).bottomShortcuts == [".", "/", ".com"])

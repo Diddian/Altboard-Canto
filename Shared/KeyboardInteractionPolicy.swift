@@ -1,6 +1,19 @@
 import Foundation
 
 enum KeyboardInteractionPolicy {
+  enum FieldHint {
+    case none, username, oneTimeCode, protected
+
+    func showsAutoFillBar(sendsMessage: Bool, loginAction: Bool, address: Bool, numeric: Bool) -> Bool {
+      switch self {
+      case .protected: true
+      case .none: false
+      case .username: !sendsMessage && (address || loginAction)
+      case .oneTimeCode: !sendsMessage && (numeric || loginAction)
+      }
+    }
+  }
+
   static let defaultHoldMilliseconds = 350
   static let holdRange = 200...800
   static let holdStep = 25

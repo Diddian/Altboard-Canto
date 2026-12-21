@@ -22,7 +22,21 @@ final class AudioBufferAccumulator: Sendable {
   }
 
   func append(_ newSamples: [Float]) {
-    self.buffer.withLock { $0.append(newSamples) }
+    let ready = self.buffer.withLock { queue in
+      queue.append(newSamples)
+      return queue.takeReadyWaiter()
+    }
+    ready?.completion.continuation.finish()
+  }
+
+  @MainActor
+  func waitForSamples(_ minimum: Int) async {
+    guard !Task.isCancelled else { return }
+    let next = AudioSampleQueue.Waiter(minimum: minimum)
+    let ready = self.buffer.withLock { queue in queue.installWaiter(next) }
+    ready?.completion.continuation.finish()
+    defer { self.buffer.withLock { $0.cancelWaiter(next.id) } }
+    for await _ in next.completion.stream { break }
   }
 
   func chunk(from offset: Int, count: Int) -> [Float]? {
@@ -36,11 +50,19 @@ final class AudioBufferAccumulator: Sendable {
   }
 
   func consumeAll() -> [Float] {
-    self.buffer.withLock { $0.consumeAll() }
+    let (samples, pending) = self.buffer.withLock { queue in
+      (queue.consumeAll(), queue.removeWaiter())
+    }
+    pending?.completion.continuation.finish()
+    return samples
   }
 
   func reset() {
-    self.buffer.withLock { $0.reset() }
+    let pending = self.buffer.withLock { queue in
+      queue.reset()
+      return queue.removeWaiter()
+    }
+    pending?.completion.continuation.finish()
   }
 
   private let buffer: OSAllocatedUnfairLock<AudioSampleQueue>

@@ -35,3 +35,36 @@ enum LiveDictationChunkPolicy {
     firstWindowOptions.first { $0 > samples }
   }
 }
+
+// Register on the same actor as the worker count. Signals never carry over to a later request.
+@MainActor
+final class SpeechWorkerGate {
+  private var waiters = [UUID: AsyncStream<Void>.Continuation]()
+
+  func signal() {
+    for continuation in self.waiters.values {
+      continuation.yield(())
+      continuation.finish()
+    }
+    self.waiters.removeAll(keepingCapacity: true)
+  }
+
+  func wait(until deadline: ContinuousClock.Instant) async -> Bool {
+    guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+    let id = UUID()
+    let (events, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    self.waiters[id] = continuation
+    let timeout = Task {
+      do { try await Task.sleep(until: deadline, clock: .continuous) }
+      catch { return }
+      continuation.finish()
+    }
+    defer {
+      timeout.cancel()
+      self.waiters.removeValue(forKey: id)
+      continuation.finish()
+    }
+    for await _ in events { return !Task.isCancelled }
+    return false
+  }
+}

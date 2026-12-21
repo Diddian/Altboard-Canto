@@ -12,6 +12,19 @@ struct VerifyKeyboardInteractions {
     for value in stride(from: 200, through: 800, by: 25) {
       precondition(P.holdMilliseconds(value) == value)
     }
-    print("Keyboard hold range and quantization PASS")
+    for hint in [P.FieldHint.username, .oneTimeCode] {
+      precondition(!hint.showsAutoFillBar(sendsMessage: false, loginAction: false, address: false, numeric: false))
+      precondition(!hint.showsAutoFillBar(sendsMessage: true, loginAction: false, address: true, numeric: true))
+      precondition(hint.showsAutoFillBar(sendsMessage: false, loginAction: true, address: false, numeric: false))
+    }
+    precondition(P.FieldHint.oneTimeCode.showsAutoFillBar(
+      sendsMessage: false, loginAction: false, address: false, numeric: true))
+    precondition(P.FieldHint.username.showsAutoFillBar(
+      sendsMessage: false, loginAction: false, address: true, numeric: false))
+    precondition(!P.FieldHint.none.showsAutoFillBar(
+      sendsMessage: false, loginAction: true, address: true, numeric: true))
+    precondition(P.FieldHint.protected.showsAutoFillBar(
+      sendsMessage: true, loginAction: false, address: false, numeric: false))
+    print("Keyboard hold, chat toolbar and credential routing checks passed")
   }
 }

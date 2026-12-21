@@ -419,11 +419,53 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("guard !Task.isCancelled, self.isRecording else { break }", live)
         self.assertIn("if ExperimentalLiveTranscription.write(", live)
 
+    def test_live_audio_waits_for_the_requested_sample_count(self):
+        live = source("Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift")
+        self.assertNotIn(".milliseconds(firstCompleted ? 120 : 60)", live)
+        self.assertIn("await self.accumulator.waitForSamples(readOffset + frameCount)", live)
+        buffer = source("Sayboard/Services/AudioBufferAccumulator.swift")
+        self.assertIn("queue.takeReadyWaiter()", buffer)
+        self.assertIn("queue.installWaiter(", buffer)
+
+    def test_decoder_release_notifies_waiters_instead_of_polling(self):
+        live = function("Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift",
+                        "func awaitExperimentalLiveWorkerExit(", "func stopExperimentalLive(")
+        self.assertNotIn("Task.sleep(", live)
+        self.assertIn("speechWorkerGate.wait", live)
+        self.assertIn("until:", live)
+        service = source("Sayboard/Services/SpeechRecognitionService.swift")
+        self.assertIn("self.speechWorkerGate.signal()", service)
+        self.assertIn("defer { self.speechWorkers -= 1 }", service)
+        self.assertNotIn("Task.sleep(for: .milliseconds(100))", service)
+
+    def test_successful_dictations_can_reuse_only_idle_model_weights(self):
+        coordinator = source("Sayboard/Services/LLMProcessingCoordinator.swift")
+        inference = source("Sayboard/Services/LLMInferenceService.swift")
+        end = coordinator.split("private func endVoiceProcessing", 1)[1].split(
+            "private func processVoiceChunk(", 1)[0]
+        self.assertFalse("self.inferenceService.unloadModel()" in end)
+        self.assertIn("LLMDevicePolicy.canRetainVoiceWeights(", coordinator)
+        self.assertIn("UIApplication.didReceiveMemoryWarningNotification", coordinator)
+        self.assertIn("llama_memory_clear(llama_get_memory", inference)
+        self.assertIn("self.inferenceService.discardVoiceContext()", coordinator)
+        self.assertIn("self.inferenceService.matchesLoadedModel(", coordinator)
+        self.assertIn("self.modelFile == ModelFile(path)", inference)
+        self.assertIn("cached?.pointer ?? llama_model_load_from_file", inference)
+        discard = inference.split("func discardVoiceContext()", 1)[1].split("func loadModel(", 1)[0]
+        self.assertIn("llama_free(context)", discard)
+        self.assertIn("self.context = nil", discard)
+        self.assertIn("ContinuousClock.now.advanced(by: LLMDevicePolicy.voiceWeightsLifetime)", coordinator)
+        self.assertIn("ContinuousClock.now < self.reuseUntil", coordinator)
+        self.assertIn("self.llmCoordinator?.releaseIdleVoiceModel()",
+                      source("Sayboard/Services/SpeechRecognitionService.swift"))
+
     def test_retry_records_before_old_decoder_releases_model(self):
         start = function("Sayboard/Services/SpeechRecognitionService.swift", "func startCapture()", "private func awaitCaptureConfirmation")
         self.assertNotIn("self.speechWorkers", start)
         finish = function("Sayboard/Services/SpeechRecognitionService.swift", "private func finishRecording", "func cancelRecording()")
-        self.assertIn("let deadline = clock.now.advanced(by: .seconds(liveStopped ? 15 : 11))", finish)
+        self.assertLess(finish.index("let deadline = clock.now.advanced(by: .seconds(15))"),
+                        finish.index("await self.stopExperimentalLive()"))
+        self.assertIn("await self.speechWorkerGate.wait(until: deadline)", finish)
         self.assertLess(finish.index("beginBackgroundTask"), finish.index("await self.stopExperimentalLive()"))
         self.assertIn("if !liveStopped && self.speechWorkers > 0", finish)
         self.assertLess(finish.index("while (self.speechWorkers > 0"), finish.index("await self.runFinalTranscription("))

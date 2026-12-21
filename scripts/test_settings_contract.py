@@ -179,6 +179,20 @@ class SettingsContractTests(unittest.TestCase):
             actual_db = 10 * math.log10(energies[kind] / energies["typing"])
             self.assertAlmostEqual(actual_db, expected_db, delta=0.25)
 
+    def test_chat_fields_do_not_lose_the_toolbar_to_autofill_hints(self):
+        for name in ("Alphabetic", "Extended", "Standard"):
+            layout = read(f"SayboardKeyboard/Views/Layouts/{name}KeyboardLayout.swift")
+            with self.subTest(layout=name):
+                self.assertFalse("if self.keyboardState.hostInputTraits.supportsSystemAutoFill {" in layout)
+                self.assertTrue("if self.keyboardState.hostInputTraits.showsAutoFillBar {" in layout)
+        traits = read("Shared/KeyboardHostInputTraits.swift")
+        self.assertIn("self.returnKeyType == .send", traits)
+        self.assertIn("self.isSecureTextEntry", traits)
+        self.assertIn("isSecureTextEntry: proxy.isSecureTextEntry == true",
+                      read("SayboardKeyboard/KeyboardViewController.swift"))
+        self.assertNotIn("Use the Apple keyboard for AutoFill",
+                         read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift"))
+
     def test_autofill_owns_tagged_field_toolbars_and_preserves_a_native_switch(self):
         for layout, old_branch in (
             ("Alphabetic", "self.keyboardState.recoverableDictationPreview"),
@@ -380,8 +394,9 @@ class SettingsContractTests(unittest.TestCase):
         service = read("Sayboard/Services/SpeechRecognitionService.swift")
         final = read("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
         self.assertIn("func stopExperimentalLive() async -> Bool", live)
-        self.assertIn("for _ in 0..<40", live)
-        self.assertIn("if self.speechWorkers == 0", live)
+        self.assertIn("let deadline = ContinuousClock.now.advanced(by: .seconds(4))", live)
+        self.assertIn("while self.speechWorkers > 0", live)
+        self.assertIn("await self.speechWorkerGate.wait(until: deadline)", live)
         self.assertIn("Native ASR worker did not stop; audio retained", live)
         self.assertIn("let liveStopped = await self.stopExperimentalLive()", service)
         self.assertIn("if !liveStopped && self.speechWorkers > 0", service)

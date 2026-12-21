@@ -41,8 +41,13 @@ final class SpeechRecognitionService: ObservableObject {
   let accumulator = AudioBufferAccumulator()
   let audioRecorder = AudioRecorder()
   private(set) var activeDictationToken: String?
-  private(set) var speechWorkers = 0
-  private var modelLoadsInFlight = 0
+  let speechWorkerGate = SpeechWorkerGate()
+  private(set) var speechWorkers = 0 {
+    didSet { if self.speechWorkers == 0 { self.speechWorkerGate.signal() } }
+  }
+  private var modelLoadsInFlight = 0 {
+    didSet { if self.modelLoadsInFlight == 0 { self.speechWorkerGate.signal() } }
+  }
   private var finalizationTask: Task<Void, Never>?
   private var captureConfirmationTask: Task<Void, Never>?
 
@@ -322,9 +327,15 @@ final class SpeechRecognitionService: ObservableObject {
     let variant = self.settings.selectedVariant
     Task { @MainActor [weak self] in
       guard let self else { return }
+      let deadline = ContinuousClock.now.advanced(by: .seconds(15))
       while self.isRecording, self.activeDictationToken == token,
             self.speechWorkers > 0 || self.modelLoadsInFlight > 0 || self.llmCoordinator?.isProcessing == true {
-        do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        guard await self.speechWorkerGate.wait(until: deadline) else {
+          if self.isRecording && self.activeDictationToken == token {
+            FeatureDiagnostics.record(.liveDictation, .timedOut, operationID: token)
+          }
+          return
+        }
       }
       guard self.isRecording, self.activeDictationToken == token,
             self.settings.selectedVariant == variant, self.activeLoadState == .unloaded,
@@ -446,6 +457,8 @@ final class SpeechRecognitionService: ObservableObject {
     defer {
       if backgroundTask != .invalid { UIApplication.shared.endBackgroundTask(backgroundTask) }
     }
+    let clock = ContinuousClock()
+    let deadline = clock.now.advanced(by: .seconds(15))
     let liveStopped = await self.stopExperimentalLive()
     guard self.isCurrentDictation(finalizationToken) else { return }
     if !liveStopped && self.speechWorkers > 0 {
@@ -454,12 +467,11 @@ final class SpeechRecognitionService: ObservableObject {
     let savedSamples = self.accumulator.consumeAll()
     let stylingHost = OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
 
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(liveStopped ? 15 : 11))
     while (self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true),
           clock.now < deadline {
-      do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+      let changed = await self.speechWorkerGate.wait(until: deadline)
       guard self.isCurrentDictation(finalizationToken) else { return }
+      if !changed { break }
     }
 
     if self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true {
@@ -622,6 +634,7 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   func deactivateCompletely() async {
+    self.llmCoordinator?.releaseIdleVoiceModel()
     self.session.endSession()
     await self.unloadAllEngines()
   }
@@ -773,6 +786,7 @@ extension SpeechRecognitionService {
     self.session.onSessionEnded = { [weak self] in
       Task { @MainActor [weak self] in
         guard let self else { return }
+        self.llmCoordinator?.releaseIdleVoiceModel()
         if ConversationCoordinator.shared.recordingSide != nil {
           await ConversationCoordinator.shared.stop(using: self)
         } else if self.isRecording {
@@ -883,6 +897,7 @@ extension SpeechRecognitionService: ModelLoading {
 
   func loadModel(variant: ModelVariant, from url: URL) async -> Bool {
     guard self.llmCoordinator?.isProcessing != true else { return false }
+    self.llmCoordinator?.releaseIdleVoiceModel()
     self.modelLoadsInFlight += 1
     defer { self.modelLoadsInFlight -= 1 }
     switch variant.engine {

@@ -1,4 +1,5 @@
 
+import Combine
 import Darwin
 import Foundation
 
@@ -12,10 +13,25 @@ final class LLMProcessingCoordinator: ObservableObject {
   weak var speechService: SpeechRecognitionService?
   weak var downloadService: LLMDownloadService?
 
-  @Published private(set) var isProcessing = false
+  @Published private(set) var isProcessing = false {
+    didSet { if !self.isProcessing { self.speechService?.speechWorkerGate.signal() } }
+  }
   @Published private(set) var lastVoiceOutputIssue: String?
 
+  private var memoryWarning: AnyCancellable?
+  private var idleExpiry: Task<Void, Never>? {
+    willSet { self.idleExpiry?.cancel() }
+  }
+  private var reuseUntil = ContinuousClock.now
+  private var sawMemoryPressure = false
+
   func setupObservers() {
+    self.memoryWarning = NotificationCenter.default.publisher(
+      for: UIApplication.didReceiveMemoryWarningNotification
+    ).receive(on: DispatchQueue.main).sink { [weak self] _ in
+      self?.sawMemoryPressure = true
+      self?.releaseIdleVoiceModel()
+    }
     self.requestObserver?.stopObserving()
     self.requestObserver = TranscriptionBridge.observeDarwinNotification(
       DarwinNotificationName.requestLLMProcessing
@@ -46,9 +62,8 @@ final class LLMProcessingCoordinator: ObservableObject {
     let started = CFAbsoluteTimeGetCurrent()
     FeatureDiagnostics.record(.voiceOutput, .started)
     guard let backgroundTask = await self.beginVoiceProcessing() else { return nil }
-    defer { self.endVoiceProcessing(backgroundTask) }
-
     let output = await self.processVoiceChunks(input, options: options, previewToken: previewToken)
+    self.endVoiceProcessing(backgroundTask, successfulDictation: output != nil)
     if output != nil {
       FeatureDiagnostics.record(
         .voiceOutput, .completed,
@@ -221,8 +236,47 @@ final class LLMProcessingCoordinator: ObservableObject {
     return backgroundTask
   }
 
-  private func endVoiceProcessing(_ backgroundTask: UIBackgroundTaskIdentifier) {
+  private func canRetainVoiceWeights(_ variant: LLMModelVariant) -> Bool {
+    guard !self.sawMemoryPressure, let speechService = self.speechService,
+          speechService.isStopping, speechService.session.isSessionActive,
+          speechService.activeLoadState == .loaded else { return false }
+    return LLMDevicePolicy.canRetainVoiceWeights(
+      physicalBytes: ProcessInfo.processInfo.physicalMemory,
+      availableBytes: UInt64(os_proc_available_memory()), textModelMB: variant.ramRequirementMB
+    )
+  }
+
+  func releaseIdleVoiceModel() {
+    self.idleExpiry = nil
+    guard self.inferenceService.loadState == .weightsOnly else { return }
     self.inferenceService.unloadModel()
+    FeatureDiagnostics.record(.textModel, .idleCancelled)
+  }
+
+  private func finishVoiceModel(successfulDictation: Bool) {
+    guard successfulDictation, !Task.isCancelled,
+          let downloads = self.downloadService,
+          downloads.selectedVariant == SharedSettings().selectedLLMVariant,
+          self.canRetainVoiceWeights(downloads.selectedVariant),
+          self.inferenceService.discardVoiceContext() else {
+      self.inferenceService.unloadModel()
+      return
+    }
+    FeatureDiagnostics.record(.textModel, .idleStarted)
+    let expiry = ContinuousClock.now.advanced(by: LLMDevicePolicy.voiceWeightsLifetime)
+    self.reuseUntil = expiry
+    self.idleExpiry = Task { @MainActor [weak self] in
+      do { try await Task.sleep(until: expiry, clock: .continuous) }
+      catch { return }
+      guard !Task.isCancelled else { return }
+      self?.releaseIdleVoiceModel()
+    }
+  }
+
+  private func endVoiceProcessing(
+    _ backgroundTask: UIBackgroundTaskIdentifier, successfulDictation: Bool = false
+  ) {
+    self.finishVoiceModel(successfulDictation: successfulDictation)
     SharedSettings().isLLMProcessing = false
     self.isProcessing = false
     self.endInferenceBackgroundTask(backgroundTask)
@@ -485,15 +539,24 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func prepareForInference(variant: LLMModelVariant, modelPath: String) async -> Bool {
+    self.sawMemoryPressure = false
+    let reusingWeights = self.idleExpiry != nil && ContinuousClock.now < self.reuseUntil
+      && self.canRetainVoiceWeights(variant)
+      && self.inferenceService.canReuseVoiceWeights(variant: variant, path: modelPath)
+    if reusingWeights {
+      self.idleExpiry = nil
+    } else {
+      self.releaseIdleVoiceModel()
+    }
     var keptRecognizer = false
     if let speechService = self.speechService {
       guard speechService.canBeginTextWork else { return false }
-      keptRecognizer = speechService.isStopping && speechService.isSessionActive
+      keptRecognizer = reusingWeights || (speechService.isStopping && speechService.isSessionActive
         && speechService.activeLoadState == .loaded
         && LLMDevicePolicy.canKeepRecognizer(
           physicalBytes: ProcessInfo.processInfo.physicalMemory,
           availableBytes: UInt64(os_proc_available_memory()), textModelMB: variant.ramRequirementMB
-        )
+        ))
       if keptRecognizer {
         FeatureDiagnostics.record(.speechModel, .resumed,
           operationID: speechService.activeDictationToken)
@@ -507,6 +570,7 @@ final class LLMProcessingCoordinator: ObservableObject {
       if keptRecognizer, !Task.isCancelled, self.inferenceService.loadState != .loaded,
          let speechService = self.speechService, await speechService.unloadForLLMProcessing() {
         FeatureDiagnostics.record(.speechModel, .fallback, operationID: speechService.activeDictationToken)
+        self.inferenceService.unloadModel()
         await self.inferenceService.loadModel(variant: variant, path: modelPath)
       }
     }

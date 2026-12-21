@@ -40,11 +40,12 @@ extension SpeechRecognitionService {
           firstWindowSamples: firstWindow
         )
         guard self.activeLoadState == .loaded, self.speechWorkers == 0,
-              self.llmCoordinator?.isProcessing != true,
-              let samples = self.accumulator.chunk(from: readOffset, count: frameCount)
-        else {
-          do { try await Task.sleep(for: .milliseconds(firstCompleted ? 120 : 60)) }
-          catch { break }
+              self.llmCoordinator?.isProcessing != true else {
+          _ = await self.speechWorkerGate.wait(until: ContinuousClock.now.advanced(by: .seconds(2)))
+          continue
+        }
+        guard let samples = self.accumulator.chunk(from: readOffset, count: frameCount) else {
+          await self.accumulator.waitForSamples(readOffset + frameCount)
           continue
         }
         let firstChunk = !firstCompleted
@@ -118,14 +119,12 @@ extension SpeechRecognitionService {
   }
 
   func awaitExperimentalLiveWorkerExit(_ task: Task<Void, Never>?) async -> Bool {
-    for _ in 0..<40 {
-      if self.speechWorkers == 0 {
-        await task?.value
-        return true
-      }
-      do { try await Task.sleep(for: .milliseconds(100)) } catch { break }
+    let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+    while self.speechWorkers > 0 {
+      guard await self.speechWorkerGate.wait(until: deadline) else { return false }
     }
-    return false
+    await task?.value
+    return !Task.isCancelled
   }
 
   @discardableResult
@@ -138,10 +137,14 @@ extension SpeechRecognitionService {
       self.liveDictationStatus = "Stopped"
       return true
     }
+    let started = ProcessInfo.processInfo.systemUptime
     let workerExited = await self.awaitExperimentalLiveWorkerExit(task)
     guard !Task.isCancelled else { return false }
     if workerExited {
       self.liveDictationStatus = "Stopped"
+      FeatureDiagnostics.record(.liveDictation, .completed,
+        durationMs: Int((ProcessInfo.processInfo.systemUptime - started) * 1_000),
+        operationID: self.activeDictationToken)
       return true
     }
     self.liveDictationStatus = "Native ASR worker did not stop; audio retained"

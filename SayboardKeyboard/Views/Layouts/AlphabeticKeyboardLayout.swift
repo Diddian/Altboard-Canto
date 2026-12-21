@@ -217,7 +217,7 @@ struct AlphabeticKeyboardLayout: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .overlay(alignment: .top) {
       if !self.showsEmojiPage, self.showsCandidateGrid,
-         !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
+         !self.keyboardState.hostInputTraits.showsAutoFillBar,
          (!self.expandedCandidates.isEmpty || !self.expandedShapeCandidates.isEmpty
            || !self.expandedLatinSuggestions.isEmpty),
          self.page == .letters {
@@ -277,6 +277,9 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.keyboardState.hostInputTraits.contentType) { _, _ in
       self.applyHostKeyboardLayout()
+    }
+    .onChange(of: self.keyboardState.hostInputTraits.showsAutoFillBar) { _, _ in
+      self.dismissCandidates()
     }
     .onChange(of: self.keyboardState.hostInputTraits.autocapitalizationType) { _, _ in
       self.refreshAutomaticShift()
@@ -345,7 +348,7 @@ struct AlphabeticKeyboardLayout: View {
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
-        if !self.keyboardState.showLLMActions && !self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+        if !self.keyboardState.showLLMActions && !self.keyboardState.hostInputTraits.showsAutoFillBar {
           NativeInputModeSwitchKey(
             configure: self.keyboardState.configureInputModeListButton,
             iconName: "globe"
@@ -353,7 +356,7 @@ struct AlphabeticKeyboardLayout: View {
           .frame(width: self.chrome.sideButtonWidth, height: KeyboardChromeMetrics.keyHeight)
         }
       }
-      if self.keyboardState.hostInputTraits.supportsSystemAutoFill {
+      if self.keyboardState.hostInputTraits.showsAutoFillBar {
         KeyboardAutoFillBar(keyboardState: self.keyboardState)
       } else if self.keyboardState.recoverableDictationPreview != nil
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording

@@ -1456,19 +1456,27 @@ extension KeyboardViewController {
 
   private func refreshHostInputTraits() {
     let proxy = self.textDocumentProxy
-    let traits = KeyboardHostInputTraits(
+    var traits = KeyboardHostInputTraits(
       keyboardType: proxy.keyboardType ?? .default,
       returnKeyType: proxy.returnKeyType ?? .default,
       contentType: proxy.textContentType?.rawValue,
       autocapitalizationType: proxy.autocapitalizationType ?? .sentences,
       autocorrectionType: proxy.autocorrectionType ?? .default,
       enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
-      hasText: proxy.hasText
-        || !(proxy.documentContextBeforeInput ?? "").isEmpty
+      hasText: proxy.hasText,
+      isSecureTextEntry: proxy.isSecureTextEntry == true
+    )
+    if !traits.hasText && !traits.supportsSystemAutoFill {
+      traits.hasText = !(proxy.documentContextBeforeInput ?? "").isEmpty
         || !(proxy.documentContextAfterInput ?? "").isEmpty
         || !(proxy.selectedText ?? "").isEmpty
-    )
+    }
     if traits != self.keyboardState.hostInputTraits {
+      let previous = self.keyboardState.hostInputTraits
+      if traits.showsAutoFillBar != previous.showsAutoFillBar ||
+         traits.supportsSystemAutoFill != previous.supportsSystemAutoFill {
+        FeatureDiagnostics.record(.keyboardRender, traits.showsAutoFillBar ? .fallback : .resumed)
+      }
       self.keyboardState.hostInputTraits = traits
     }
   }
