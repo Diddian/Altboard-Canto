@@ -6,6 +6,7 @@ struct VerifyVocabularyExport {
     let json = try PersonalVocabularyExport.encode(
       cantonese: ["世一|sai3 jat1": 3, "bad": 0],
       latin: ["en|brb": 4, "de|safe": 2],
+      hiddenWords: ["dient"],
       romanization: ["sidney": 8],
       confirmedChinese: ["佢": 5],
       shapes: ["cangjie|佢": 3, "stroke|佢": 2],
@@ -18,6 +19,7 @@ struct VerifyVocabularyExport {
     )
     let root = try JSONSerialization.jsonObject(with: json) as! [String: Any]
     precondition(root["schemaVersion"] as? Int == 3)
+    precondition(root["hiddenSuggestions"] as? [String] == ["dient"])
     precondition((root["confirmedChineseWords"] as? [String: Int])?["佢"] == 5)
     precondition((root["shapeSelections"] as? [String: Int])?["stroke|佢"] == 2)
     precondition((root["shapeGenerationPreferences"] as? [String: Int])?["cangjie.3"] == 4)

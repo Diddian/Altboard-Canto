@@ -1,10 +1,11 @@
 import Foundation
 import SQLite3
 
-struct JyutpingCandidate: Identifiable, Equatable {
+struct JyutpingCandidate: Identifiable, Equatable, ConfirmedChoiceLearning.RankedWord {
   let text: String
   let romanization: String
   let pronunciationMask: Int
+  var requiresSelection = false
 
   init(text: String, romanization: String, pronunciationMask: Int = 0) {
     self.text = text
@@ -254,6 +255,7 @@ final class JyutpingDictionary {
       let promote = CantoneseSchemePreference.prefersColloquialNg(preferences)
       ordered.insert(negative, at: min(promote ? 0 : 1, ordered.count))
     }
+    ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults).filter(&ordered)
     // Keep two pronunciation matches reachable in the compact strip while preserving its first ten positions.
     for (offset, candidate) in ordered.filter(\.isPronunciationMatch).prefix(2).enumerated() {
       let slot = 10 + offset
@@ -508,10 +510,11 @@ final class JyutpingDictionary {
   func continuations(after text: String, limit: Int = 9) -> [String] {
     guard !text.isEmpty else { return [] }
     let bounded = max(1, min(limit, 24))
+    let hidden = ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults)
     var words: [String] = []
     var seen = Set<String>()
     func collect(_ value: String) {
-      guard !value.isEmpty, value.count <= 10,
+      guard !value.isEmpty, value.count <= 10, hidden.allows(value),
             seen.insert(value).inserted else { return }
       words.append(value)
     }

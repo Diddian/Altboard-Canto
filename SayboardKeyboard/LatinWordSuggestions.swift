@@ -13,8 +13,24 @@ final class LatinWordSuggestions {
 
   private let checker = UITextChecker()
   private let defaults = AppGroup.sharedDefaults
-  private let storageKey = "canto.latin.selectedSuggestions"
+  private typealias Learning = ConfirmedChoiceLearning
   private typealias Policy = LatinWordSuggestionPolicy
+  private static let contractions = Policy.Contractions(LatinSwipeDecoder.englishContractions)
+
+  private struct Preferences {
+    let counts: [String: Int]
+    let hidden: Learning.HiddenWords
+
+    init(_ defaults: UserDefaults?) {
+      counts = Learning.latinCounts(defaults: defaults)
+      hidden = Learning.HiddenWords(defaults: defaults)
+    }
+
+    func learned(_ word: String, codes: [String]) -> Bool {
+      (counts["und|" + word] ?? 0) > 0 ||
+        codes.contains { (counts[$0 + "|" + word] ?? 0) > 0 }
+    }
+  }
 
   private struct CorrectionSnapshot {
     let typed: String
@@ -28,61 +44,83 @@ final class LatinWordSuggestions {
 
   private init() {}
 
+  func canSuggest(_ word: String) -> Bool {
+    Learning.HiddenWords(defaults: defaults).allows(word)
+  }
+
   func fastChoices(for typed: String, preferred: [String], limit: Int = 6,
                    spellCheckEnabled: Bool = false)
     -> [LatinWordSuggestion] {
-    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
-    let languageBoosts = LanguagePriority.boosts(preferred)
+    self.completions(for: typed, preferred: preferred, limit: limit,
+                     spellCheckEnabled: spellCheckEnabled, includeChecker: false,
+                     preferences: Preferences(defaults))
+  }
+
+  private func completions(for typed: String, preferred: [String], limit: Int,
+                           spellCheckEnabled: Bool, includeChecker: Bool, preferences: Preferences)
+    -> [LatinWordSuggestion] {
     guard limit > 0, (2...32).contains(typed.count) else { return [] }
+    let codes = Policy.preferredCodes(preferred)
+    let supported = Set(LanguagePriority.ordered(preferred))
+    let boosts = LanguagePriority.boosts(preferred)
+    let prefix = Learning.spelling(typed)
     var result = [LatinWordSuggestion]()
-    var seen = Set<String>()
-    let selected = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
-    let supported = Set(codes.filter { $0 == "en" || $0 == "de" })
-    let learned = selected.compactMap { key, count -> (LatinWordSuggestion, Int)? in
+    var seen: Set<String> = [prefix]
+    func offer(_ word: String, language: String) {
+      guard (2...36).contains(word.count), !word.contains("\n"),
+            preferences.hidden.allows(word),
+            seen.insert(Learning.spelling(word)).inserted else { return }
+      result.append(.init(text: Policy.matchCapitalization(word, typed: typed), language: language))
+    }
+
+    if spellCheckEnabled, let word = Self.contractions.completion(for: typed, codes: codes),
+       !preferences.learned(prefix, codes: codes) {
+      offer(word, language: "en")
+    }
+    let learned = preferences.counts.compactMap { key, count -> (LatinWordSuggestion, Int)? in
       let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
       guard count > 0, parts.count == 2,
             supported.contains(parts[0]) || (parts[0] == "und" && !supported.isEmpty),
-            parts[1].hasPrefix(typed.lowercased()),
-            parts[1] != typed.lowercased(),
-            (2...32).contains(parts[1].count) else { return nil }
+            (2...32).contains(parts[1].count), parts[1] != prefix,
+            parts[1].hasPrefix(prefix), preferences.hidden.allows(parts[1]) else { return nil }
       return (LatinWordSuggestion(text: parts[1], language: parts[0]), count)
     }.sorted {
       if $0.1 != $1.1 { return $0.1 > $1.1 }
-      let left = languageBoosts[$0.0.language] ?? 0
-      let right = languageBoosts[$1.0.language] ?? 0
+      let left = boosts[$0.0.language] ?? 0
+      let right = boosts[$1.0.language] ?? 0
       return left == right ? $0.0.text < $1.0.text : left > right
     }
-    for item in learned.prefix(min(3, limit)) {
-      let suggestion = item.0
-      if seen.insert(suggestion.text.lowercased()).inserted {
-        result.append(LatinWordSuggestion(
-          text: LatinWordSuggestionPolicy.matchCapitalization(suggestion.text, typed: typed),
-          language: suggestion.language
-        ))
-      }
+    for (suggestion, _) in learned.prefix(3) {
+      if result.count >= limit { return result }
+      offer(suggestion.text, language: suggestion.language)
     }
     for choice in InformalNgramStore.shared.completions(
       for: typed, preferred: preferred, limit: min(3, limit)
-    ) where choice.text.lowercased() != typed.lowercased() {
-      if result.count == limit { return result }
-      if seen.insert(choice.text.lowercased()).inserted { result.append(choice) }
+    ) {
+      if result.count >= limit { return result }
+      offer(choice.text, language: choice.language)
     }
-    if result.count == limit { return result }
-    for code in codes where code == "en" || code == "de" {
-      let words = Self.commonWords[code] ?? []
-      // Spelling and segmentation run only in the deferred/full lookup.
-      let lexicon = code == "en"
-        ? SwipeWordLexicon.shared.prefixMatches(typed, limit: 10) : []
-      let prefixes = words.filter {
-        $0.lowercased().hasPrefix(typed.lowercased())
-          && $0.lowercased() != typed.lowercased()
-      }
-      for raw in lexicon + prefixes {
-        let text = LatinWordSuggestionPolicy.matchCapitalization(raw, typed: typed)
-        if seen.insert(text.lowercased()).inserted {
-          result.append(LatinWordSuggestion(text: text, language: code))
+    for code in codes where Self.commonWords[code] != nil {
+      if result.count >= limit && !includeChecker { return result }
+      if code == "en" {
+        for word in SwipeWordLexicon.shared.prefixMatches(typed, limit: 10) {
+          if result.count >= limit { break }
+          offer(word, language: code)
         }
-        if result.count >= limit { return result }
+      }
+      var matches = 0
+      for word in Self.commonWords[code] ?? [] where word.lowercased().hasPrefix(prefix) {
+        if result.count >= limit && (!includeChecker || matches >= 12) { break }
+        offer(word, language: code)
+        matches += 1
+      }
+    }
+    if includeChecker {
+      let range = NSRange(location: 0, length: typed.utf16.count)
+      for locale in Policy.checkerLocales(preferred: preferred, available: UITextChecker.availableLanguages) {
+        let words = checker.completions(forPartialWordRange: range, in: typed,
+                                        language: locale.identifier) ?? []
+        for word in words.prefix(12) { offer(word, language: locale.preference) }
       }
     }
     return result
@@ -91,49 +129,15 @@ final class LatinWordSuggestions {
   func choices(for typed: String, preferred: [String], context: String? = nil,
                limit: Int = 9, spellCheckEnabled: Bool = false) -> [LatinWordSuggestion] {
     guard limit > 0, (2...32).contains(typed.count) else { return [] }
-    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
+    let preferences = Preferences(defaults)
+    let collected = self.completions(for: typed, preferred: preferred, limit: limit,
+                                     spellCheckEnabled: spellCheckEnabled, includeChecker: true,
+                                     preferences: preferences)
     let languageBoosts = LanguagePriority.boosts(preferred)
-
-    let available = UITextChecker.availableLanguages
-    let installed = LatinWordSuggestionPolicy.checkerLocales(
-      preferred: preferred, available: available
-    )
-    let range = NSRange(location: 0, length: typed.utf16.count)
-    var collected = fastChoices(for: typed, preferred: preferred, limit: limit,
-                                spellCheckEnabled: spellCheckEnabled)
-    var seen = Set(collected.map { $0.text.lowercased() })
-
-    func collect(_ words: [String], code: String) {
-      for raw in words.prefix(12) {
-        guard (2...36).contains(raw.count),
-              !raw.contains("\n") else { continue }
-        let text = LatinWordSuggestionPolicy.matchCapitalization(raw, typed: typed)
-        let normalized = text.lowercased()
-        guard normalized != typed.lowercased(),
-              seen.insert(normalized).inserted else { continue }
-        collected.append(LatinWordSuggestion(text: text, language: code))
-      }
-    }
-
-    for code in codes {
-      if let locale = installed.first(where: { $0.preference == code })?.identifier {
-        let completions = checker.completions(
-          forPartialWordRange: range, in: typed, language: locale
-        ) ?? []
-        collect(completions, code: code)
-      }
-
-      if code == "en" || code == "de" {
-        collect(Self.commonWords[code]?.filter {
-          $0.lowercased().hasPrefix(typed.lowercased())
-        } ?? [], code: code)
-      }
-    }
-
     let weights = InformalNgramStore.shared.contextWeights(
       context: context, current: typed, preferred: preferred
     )
-    let counts = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
+    let counts = preferences.counts
     func score(_ candidate: LatinWordSuggestion) -> Int {
       let token = candidate.text.lowercased()
         .trimmingCharacters(in: CharacterSet(charactersIn: "."))
@@ -149,6 +153,7 @@ final class LatinWordSuggestions {
     var corrections = [LatinWordSuggestion]()
     if spellCheckEnabled && typed.count >= 3 {
       corrections = self.rankedCorrections(for: typed, preferred: preferred, context: context)
+        .filter { preferences.hidden.allows($0.candidate.text) }
         .prefix(min(6, limit)).map {
           LatinWordSuggestion(text: Policy.matchCapitalization($0.candidate.text, typed: typed),
                               language: $0.candidate.language)
@@ -156,7 +161,7 @@ final class LatinWordSuggestions {
     }
     var unique = Set<String>()
     return Array((corrections + ordinary).filter {
-      unique.insert($0.text.lowercased()).inserted
+      unique.insert(Learning.spelling($0.text)).inserted
     }.prefix(max(1, limit)))
   }
 
@@ -166,10 +171,15 @@ final class LatinWordSuggestions {
 
   private func rankedCorrections(for typed: String, preferred: [String], context: String?)
     -> [Policy.RankedCorrection] {
-    guard (3...32).contains(typed.count),
-          !self.recognizesWholeWord(typed, preferred: preferred) else { return [] }
     let codes = Policy.preferredCodes(preferred)
-    guard !codes.isEmpty else { return [] }
+    guard (3...32).contains(typed.count), !codes.isEmpty else { return [] }
+    if let word = Self.contractions.completion(for: typed, codes: codes) {
+      guard !Preferences(defaults).learned(typed.lowercased(), codes: codes) else { return [] }
+      return Policy.rankCorrections(for: typed, candidates: [
+        .init(text: word, language: "en", evidence: 55)
+      ], geometry: Policy.TypingGeometry(rows: SharedSettings().keyboardLetterArrangement.rows))
+    }
+    guard !self.recognizesWholeWord(typed, preferred: preferred) else { return [] }
     let arrangement = SharedSettings().keyboardLetterArrangement
     let contextHash = context.map { String($0.suffix(160)).hashValue }
     if let cached = self.correctionSnapshot, cached.typed == typed,
@@ -179,13 +189,6 @@ final class LatinWordSuggestions {
     let startedAt = ProcessInfo.processInfo.systemUptime
     let geometry = Policy.TypingGeometry(rows: arrangement.rows)
     let locales = Policy.checkerLocales(preferred: codes, available: UITextChecker.availableLanguages)
-    for locale in locales where locale.preference != "en" && locale.preference != "de" {
-      let range = NSRange(location: 0, length: typed.utf16.count)
-      if self.checker.rangeOfMisspelledWord(in: typed, range: range,
-          startingAt: 0, wrap: false, language: locale.identifier).location == NSNotFound {
-        return []
-      }
-    }
     let weights = InformalNgramStore.shared.contextWeights(context: context, current: typed, preferred: codes)
     let boosts = LanguagePriority.boosts(codes)
     func baseEvidence(_ word: String, code: String) -> Int {
@@ -312,32 +315,34 @@ final class LatinWordSuggestions {
     if correction == nil && !ranked.isEmpty {
       FeatureDiagnostics.record(.latinCorrection, .fallback)
     }
+    // Check the winner after ranking so a hidden guess cannot promote a weaker one.
+    guard let correction else { return nil }
+    guard self.canSuggest(correction) else {
+      FeatureDiagnostics.record(.latinCorrection, .blocked)
+      return nil
+    }
     return correction
   }
 
   func recognizesWholeWord(_ typed: String, preferred: [String]) -> Bool {
     guard (1...32).contains(typed.count) else { return false }
+    if Self.contractions.contains(typed) { return true }
     let lower = typed.lowercased()
     if InformalNgramStore.shared.hasTerm(typed, preferred: preferred) { return true }
-    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
-      .filter { $0 == "en" || $0 == "de" }
+    let codes = LanguagePriority.ordered(preferred)
     guard !codes.isEmpty else { return false }
-    let selected = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
-    if (selected["und|" + lower] ?? 0) > 0 ||
-       codes.contains(where: { (selected[$0 + "|" + lower] ?? 0) > 0 }) {
-      return true
-    }
+    if Preferences(defaults).learned(lower, codes: codes) { return true }
     if codes.contains("en") && (lower == "i" || lower == "a") { return true }
     if codes.contains("en") && SwipeWordLexicon.shared.contains(lower) { return true }
     for code in codes {
-      if Self.commonWords[code]?.contains(where: { $0.lowercased() == lower }) == true {
+      if Self.commonCorrectionWords[code]?[lower] != nil {
         return true
       }
     }
     let range = NSRange(location: 0, length: typed.utf16.count)
     for locale in LatinWordSuggestionPolicy.checkerLocales(
       preferred: preferred, available: UITextChecker.availableLanguages
-    ) where codes.contains(locale.preference) {
+    ) {
       let error = self.checker.rangeOfMisspelledWord(
         in: typed, range: range, startingAt: 0, wrap: false,
         language: locale.identifier
@@ -349,10 +354,11 @@ final class LatinWordSuggestions {
 
   func nextWords(after context: String?, preferred: [String], limit: Int = 6)
     -> [LatinWordSuggestion] {
+    let preferences = Preferences(defaults)
     let words = InformalNgramStore.shared.nextWords(
       after: context, preferred: preferred, limit: limit
-    )
-    let counts = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
+    ).filter { preferences.hidden.allows($0.text) }
+    let counts = preferences.counts
     return words.enumerated().sorted { a, b in
       let aCount = (counts[a.element.id] ?? 0)
         + (counts["und|" + a.element.text.lowercased()] ?? 0)
@@ -365,83 +371,72 @@ final class LatinWordSuggestions {
     }.map(\.element)
   }
 
-  func remember(_ suggestion: LatinWordSuggestion) {
-    guard ["en", "de", "yue", "und"].contains(suggestion.language) else { return }
+  @discardableResult
+  func remember(_ suggestion: LatinWordSuggestion) -> Bool {
+    guard let defaults,
+          suggestion.language == "und" || LanguagePriority.typingCodes([suggestion.language]).first == suggestion.language,
+          self.canSuggest(suggestion.text) else { return false }
     self.correctionSnapshot = nil
-    let counts = defaults?.dictionary(forKey: storageKey) as? [String: Int] ?? [:]
-    defaults?.set(
-      ConfirmedChoiceLearning.increment(
-        suggestion.id, in: counts, trimAt: 900, retain: 500
-      ),
-      forKey: storageKey
-    )
+    let counts = Learning.latinCounts(defaults: defaults)
+    defaults.set(Learning.increment(suggestion.id, in: counts, trimAt: 900, retain: 500),
+                 forKey: Learning.latinKey)
+    return true
   }
 
   func rememberSwipeAlternative(_ word: String, preferred: [String]) {
-    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
-      .filter { $0 == "en" || $0 == "de" }
+    let codes = Policy.preferredCodes(preferred)
     guard (2...32).contains(word.count), !codes.isEmpty,
           word.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { return }
     guard self.defaults != nil else {
       FeatureDiagnostics.record(.swipe, .unavailable)
       return
     }
-    let matching = codes.filter { code in
-      if code == "en" && (SwipeWordLexicon.shared.contains(word.lowercased())
-          || LatinSwipeDecoder.englishContractions.contains(where: {
-            LatinSwipeDecoder.surfaceKey($0) == LatinSwipeDecoder.surfaceKey(word)
-          })) {
-        return true
-      }
-      return Self.commonWords[code]?.contains(where: {
-        $0.caseInsensitiveCompare(word) == .orderedSame
-      }) == true
+    let spelling = Learning.spelling(word)
+    let language = self.selectionLanguage(for: spelling, codes: codes)
+    if remember(LatinWordSuggestion(text: spelling, language: language)) {
+      FeatureDiagnostics.record(.swipe, .selected)
     }
-    let selectedLanguage: String?
-    if matching.count == 1 { selectedLanguage = matching[0] }
-    else if codes.count == 1 { selectedLanguage = codes[0] }
-    else { selectedLanguage = "und" }
-    guard let selectedLanguage else { return }
-    remember(LatinWordSuggestion(text: LatinSwipeDecoder.surfaceKey(word), language: selectedLanguage))
-    FeatureDiagnostics.record(.swipe, .selected)
+  }
+
+  private func selectionLanguage(for word: String, codes: [String]) -> String {
+    if codes.count == 1 { return codes[0] }
+    let matching = codes.filter { code in
+      Self.commonCorrectionWords[code]?[word] != nil ||
+        (code == "en" && SwipeWordLexicon.shared.contains(word))
+    }
+    return matching.count == 1 ? matching[0] : "und"
   }
 
   @discardableResult
   func rememberCustom(_ word: String, preferred: [String]) -> Bool {
-    let cleaned = word.lowercased()
+    let cleaned = Learning.spelling(word)
     guard (3...32).contains(cleaned.count),
           let first = cleaned.first, let last = cleaned.last,
           first.isLetter, last.isLetter,
           cleaned.allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }),
           defaults != nil
     else { return false }
-    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred)
-      .filter { $0 == "en" || $0 == "de" }
+    let codes = Policy.preferredCodes(preferred)
     guard !codes.isEmpty else { return false }
-    let matching = codes.filter { code in
-      Self.commonWords[code]?.contains(where: {
-        $0.caseInsensitiveCompare(cleaned) == .orderedSame
-      }) == true
-    }
-    let language = matching.count == 1 ? matching[0] :
-      (codes.count == 1 ? codes[0] : "und")
-    self.remember(LatinWordSuggestion(text: cleaned, language: language))
-    return true
+    let language = self.selectionLanguage(for: cleaned, codes: codes)
+    return self.remember(LatinWordSuggestion(text: cleaned, language: language))
   }
 
   func swipeVocabulary(path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
                        width: Double, preferred: [String], context: String?)
     -> (words: [String], bonuses: [String: Double]) {
     typealias D = LatinSwipeDecoder
-    let codes = LatinWordSuggestionPolicy.preferredCodes(preferred).filter { $0 == "en" || $0 == "de" }
+    let codes = Policy.preferredCodes(preferred)
     let languages = codes.isEmpty ? ["en", "de"] : codes
     let preceding = InformalNgramPolicy.preceding(in: context)
     let weights = InformalNgramStore.shared.contextWeights(context: context, current: nil, preferred: languages)
+    let hidden = Learning.HiddenWords(defaults: defaults)
     let learned = self.learnedSwipeCounts(preferred: languages)
     var words = [String]()
     var bonuses = [String: Double]()
     func offer(_ word: String, code: String, frequency: Int64? = nil, common: Bool = false) {
       let key = D.surfaceKey(word)
+      guard !hidden.words.contains(key) else { return }
       let rank = languages.firstIndex(of: code) ?? 0
       let languageBonus = Double(max(0, languages.count - 1 - rank)) * 0.9
       let evidence = D.lexicalBonus(word: word, language: code, frequency: frequency,
@@ -453,7 +448,6 @@ final class LatinWordSuggestions {
     }
     for code in languages {
       if code == "en" {
-        for word in D.englishContractions { offer(word, code: code, common: true) }
         for word in D.englishFunctionWords.sorted() {
           offer(word, code: code, frequency: SwipeWordLexicon.shared.frequency(of: word), common: true)
         }
@@ -485,9 +479,9 @@ final class LatinWordSuggestions {
   }
 
   func learnedSwipeCounts(preferred: [String]) -> [String: Int] {
-    var permitted = Set(LatinWordSuggestionPolicy.preferredCodes(preferred))
-    if !permitted.isDisjoint(with: ["en", "de"]) { permitted.insert("und") }
-    let counts = self.defaults?.dictionary(forKey: self.storageKey) as? [String: Int] ?? [:]
+    var permitted = Set(LanguagePriority.ordered(preferred))
+    if !permitted.isEmpty { permitted.insert("und") }
+    let counts = Learning.latinCounts(defaults: defaults)
     var words = [String: Int]()
     for (entry, count) in counts where count > 0 {
       let pieces = entry.split(separator: "|", maxSplits: 1).map(String.init)
@@ -503,7 +497,7 @@ final class LatinWordSuggestions {
   static let commonWords: [String: [String]] = [
     "en": [
       "aite", "wanna", "gonna", "gotta", "kinda", "sorta", "lemme", "gimme",
-      "dunno", "ain't", "y'all", "nope", "yup", "nah", "bruh", "sus",
+      "dunno", "nope", "yup", "nah", "bruh", "sus",
       "lowkey", "highkey", "tho", "cuz", "tbh", "idk", "thinner",
       "chillin", "vibing", "awesome", "legit", "yikes", "yolo", "btw",
       "about", "above", "after", "again", "also", "always", "another", "answer",
@@ -522,9 +516,9 @@ final class LatinWordSuggestions {
       "penetrate", "penetration", "strange", "stranger", "strangely", "tight",
       "tightly", "triangle", "translate", "translation", "transcribe",
       "transcription", "technology", "technical", "testing", "testimony",
-      "temperature", "temporary", "important", "interesting", "interested",
-      "international", "information", "influence", "influential",
-      "difference", "different", "difficult", "difficulty", "development",
+      "temperature", "temporary", "interesting", "interested",
+      "international", "influence", "influential",
+      "difference", "difficult", "difficulty", "development",
       "developing", "developer", "deliver", "delivering", "delivery",
       "direction", "discussion", "discover", "discovery", "description",
       "communication", "community", "communicate", "connection",
@@ -536,18 +530,18 @@ final class LatinWordSuggestions {
       "necessary", "necessarily", "naturally", "natural", "nature",
       "experience", "experienced", "experiment", "experimental",
       "environment", "everything", "everywhere", "especially", "essential",
-      "expression", "expressing", "explain", "explanation", "example",
+      "expression", "expressing", "explain", "explanation",
       "forward", "following", "function", "functionality", "future",
       "generation", "generally", "government", "happening", "happiness",
       "hardship", "hardware", "hospital", "immediately", "improve",
       "improvement", "improving", "implementation", "implement",
       "individual", "independent", "investigate", "investigation",
-      "language", "languages", "learning", "learned", "listening",
+      "languages", "learning", "learned", "listening",
       "literally", "location", "managing", "management", "meaning",
       "meaningful", "measurement", "microphone", "movement",
       "paragraph", "parliament", "particular", "particularly",
       "performance", "performing", "permission", "personal", "personally",
-      "physical", "position", "possible", "possibly", "powerful",
+      "physical", "position", "possibly", "powerful",
       "practical", "practice", "problem", "problems", "processing",
       "production", "professional", "progress", "project", "projects",
       "quality", "quantity", "questioning", "recognition", "recognize",
@@ -558,18 +552,18 @@ final class LatinWordSuggestions {
       "something", "sometimes", "speaking", "specifically", "specific",
       "standard", "standing", "struggling", "structure", "successful",
       "sufficient", "sustainability", "system", "systematic", "systematically",
-      "some", "someone", "something", "start", "still", "story", "such",
-      "talk", "thank", "thanks", "that's", "that", "their", "there", "there's", "these", "thing", "think",
-      "to", "of", "in", "on", "it", "it's", "is", "at", "as", "be", "by", "we", "we're", "he",
-      "me", "my", "do", "don't", "can't", "I'm", "go", "so", "up", "us", "an", "am", "or", "if", "no", "hi",
+      "some", "someone", "start", "still", "story", "such",
+      "talk", "thank", "thanks", "that", "their", "there", "these", "thing", "think",
+      "to", "of", "in", "on", "it", "is", "at", "as", "be", "by", "we", "he",
+      "me", "my", "do", "go", "so", "up", "us", "an", "am", "or", "if", "no", "hi",
       "this", "those", "through", "time", "today", "tomorrow", "under",
       "you", "yourself", "younger", "young", "not", "note",
-      "actually", "actual", "perhaps", "people", "some", "someone",
+      "actually", "actual", "perhaps",
       "understand", "until", "very", "want", "water", "week", "well",
-      "what", "what's", "when", "where", "which", "while", "whole", "why",
+      "what", "when", "where", "which", "while", "whole", "why",
       "will", "with", "without", "word", "work", "world", "would",
       "write", "writing", "year", "yesterday", "your"
-    ],
+    ] + LatinSwipeDecoder.englishContractions,
     "de": [
       "naja", "joa", "jup", "nö", "krass", "Digga", "Diggi",
       "Alter", "boah", "Moin", "Jein", "Tschüss", "chillen",

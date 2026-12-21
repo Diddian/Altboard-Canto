@@ -2,12 +2,13 @@ import Foundation
 import SQLite3
 import CoreText
 
-struct ChineseShapeCandidate: Identifiable, Equatable {
+struct ChineseShapeCandidate: Identifiable, Equatable, ConfirmedChoiceLearning.RankedWord {
   let text: String
   let code: String
   let mode: ChineseInputMode
   let variant: Int
   let ambiguousVariant: Bool
+  var requiresSelection = false
 
   var id: String { "\(mode.rawValue)|\(code)|\(text)|\(variant)" }
 }
@@ -18,9 +19,9 @@ final class ChineseShapeDictionary {
 
   private var database: OpaquePointer?
   private let defaults = UserDefaults(suiteName: AppGroup.identifier)
-  private let generationKey = "canto.ime.shapeGenerationCounts.v1"
-  private let wordKey = "canto.ime.shapeWordCounts.v1"
-  private let strokePrefixKey = "canto.ime.strokePrefixSelections.v1"
+  private let generationKey = ConfirmedChoiceLearning.shapeGenerationKey
+  private let wordKey = ConfirmedChoiceLearning.shapeWordKey
+  private let strokePrefixKey = ConfirmedChoiceLearning.strokePrefixKey
 
   private init() {
     guard let url = Bundle.main.url(forResource: "chinese-shapes", withExtension: "sqlite3")
@@ -82,10 +83,12 @@ final class ChineseShapeDictionary {
         best[hit.word] = (candidate, score)
       }
     }
-    return Array(best.values.filter { Self.canDisplay($0.candidate.text) }.sorted {
+    var ordered = best.values.filter { Self.canDisplay($0.candidate.text) }.sorted {
       if $0.score != $1.score { return $0.score < $1.score }
       return $0.candidate.text < $1.candidate.text
-    }.prefix(maxLimit).map { $0.candidate })
+    }.map { $0.candidate }
+    ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults).filter(&ordered)
+    return Array(ordered.prefix(maxLimit))
   }
 
   func remember(_ candidate: ChineseShapeCandidate, typedCode: String) {

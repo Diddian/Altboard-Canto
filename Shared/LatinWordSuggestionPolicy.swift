@@ -1,13 +1,36 @@
 import Foundation
 
 enum LatinWordSuggestionPolicy {
+  struct Contractions {
+    private let spellings: Set<String>
+    private let missingApostrophe: [String: String]
+
+    init(_ words: [String]) {
+      spellings = Set(words.map { $0.lowercased() })
+      // Short forms can be ordinary words (cant, wont, were, well).
+      let negatives = words.filter { $0.hasSuffix("n't") && $0.count >= 6 }
+      missingApostrophe = Dictionary(negatives.map { ($0.filter { $0 != "'" }, $0) },
+                                     uniquingKeysWith: { first, _ in first })
+    }
+
+    func contains(_ word: String) -> Bool {
+      spellings.contains(word.lowercased().replacingOccurrences(of: "’", with: "'"))
+    }
+
+    func completion(for typed: String, codes: [String]) -> String? {
+      guard codes.contains("en"), !typed.dropFirst().contains(where: \.isUppercase),
+            let word = missingApostrophe[typed.lowercased()] else { return nil }
+      return LatinWordSuggestionPolicy.matchCapitalization(word, typed: typed)
+    }
+  }
+
   struct CheckerLocale: Equatable {
     let preference: String
     let identifier: String
   }
 
   static func preferredCodes(_ preferred: [String]) -> [String] {
-    LanguagePriority.ordered(preferred).filter { $0.count == 2 && $0 != "zh" }
+    LanguagePriority.typingCodes(preferred).filter { $0 != "zh" && $0 != "yue" }
   }
 
   static func checkerLocales(preferred: [String], available: [String]) -> [CheckerLocale] {

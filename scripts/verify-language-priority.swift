@@ -3,6 +3,8 @@ import Foundation
 @main
 enum VerifyLanguagePriority {
   static func main() {
+    precondition(LanguagePriority.typingCodes(["yue", "zh-HK", "de-DE", "fr_CA", "haw", "nb",
+                                               "und", "invalid", "12", "DE"]) == ["yue", "de", "fr", "haw", "nb"])
     precondition(LanguagePriority.ordered(["zh", "yue", "en", "de"]) == ["zh", "yue", "en", "de"])
     precondition(LanguagePriority.ordered(["de-DE", "ja-JP", "en_US", "de"]) == ["de", "ja", "en"])
     precondition(LanguagePriority.ordered(["cmn-Hant", "yue-HK"]) == ["zh", "yue"])

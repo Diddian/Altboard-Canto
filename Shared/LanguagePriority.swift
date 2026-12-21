@@ -15,6 +15,13 @@ enum LanguagePriority {
     }
   }
 
+  static func typingCodes(_ values: [String]) -> [String] {
+    ordered(values).filter { code in
+      code != "und" && (2...3).contains(code.count)
+        && code.allSatisfy { $0.isASCII && $0.isLetter }
+    }
+  }
+
   static func boosts(_ preferred: [String]) -> [String: Int] {
     Dictionary(uniqueKeysWithValues: self.ordered(preferred).enumerated().map {
       ($0.element, max(0, 6 - $0.offset) * 3)

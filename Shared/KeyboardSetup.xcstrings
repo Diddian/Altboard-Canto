@@ -89,28 +89,6 @@
         }
       }
     },
-    "Use more than one if you mix languages. This does not change the app language or voice languages.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use more than one if you mix languages. This does not change the app language or voice languages."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "中英德混寫可以揀多種語言。呢度唔會改動介面語言或者口述語言。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle mehrere Sprachen, wenn du sie beim Schreiben mischst. Die App-Sprache und die Diktatsprachen bleiben unverändert."
-          }
-        }
-      }
-    },
     "How do you type Chinese?": {
       "localizations": {
         "en": {
@@ -151,28 +129,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick und Cangjie unterstützen Codes der dritten und fünften Generation. Du musst keine Generation auswählen."
-          }
-        }
-      }
-    },
-    "Change these choices later in Settings → Keyboard → Typing languages and methods. The keyboard's input-method button also switches Chinese methods.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change these choices later in Settings → Keyboard → Typing languages and methods. The keyboard's input-method button also switches Chinese methods."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "日後可去「設定 → 鍵盤 → 打字語言及輸入法」更改。鍵盤上嘅輸入法掣亦可以切換中文打法。"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Du kannst dies später unter Einstellungen → Tastatur → Tipp-Sprachen und Eingabemethoden ändern. Die Eingabemethoden-Taste wechselt ebenfalls die chinesische Eingabe."
           }
         }
       }
@@ -507,24 +463,530 @@
         }
       }
     },
-    "Tap preview keys to test haptics. The Emoji key opens Altboard's emoji page. Use the separate Globe key to switch iOS keyboards; iOS may require it even when Extra Globe is off.": {
+    "Tap preview keys to test haptics.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap preview keys to test haptics. The Emoji key opens Altboard's emoji page. Use the separate Globe key to switch iOS keyboards; iOS may require it even when Extra Globe is off."
+            "value": "Tap preview keys to test haptics."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "撳預覽鍵可以試震動。Emoji 掣會開 Altboard 自家 Emoji 頁；另一個地球掣用嚟切換 iOS 鍵盤。即使關咗「額外地球掣」，iOS 仍可能要求顯示。"
+            "value": "撳預覽鍵試吓震動。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tippe auf Vorschautasten, um die Haptik zu testen. Die Emoji-Taste öffnet Altboards Emoji-Seite. Mit der separaten Globus-Taste wechselst du iOS-Tastaturen. iOS kann sie auch verlangen, wenn der zusätzliche Globus ausgeschaltet ist."
+            "value": "Tippe auf die Vorschautasten, um die Haptik zu testen."
+          }
+        }
+      }
+    },
+    "Word Suggestions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Word Suggestions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候選字詞"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wortvorschläge"
+          }
+        }
+      }
+    },
+    "Search words": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search words"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋字詞"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wörter suchen"
+          }
+        }
+      }
+    },
+    "Keyboard data is unavailable.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keyboard data is unavailable."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時讀唔到鍵盤資料。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tastaturdaten sind nicht verfügbar."
+          }
+        }
+      }
+    },
+    "Couldn’t update word suggestions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t update word suggestions."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能更新候選字詞。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wortvorschläge konnten nicht aktualisiert werden."
+          }
+        }
+      }
+    },
+    "Reset Learned Suggestions?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Learned Suggestions?"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要重設已學習嘅字詞？"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelernte Vorschläge zurücksetzen?"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzen"
+          }
+        }
+      }
+    },
+    "Clears learned and hidden words, typing preferences and touch calibration. Keeps speech corrections.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clears learned and hidden words, typing preferences and touch calibration. Keeps speech corrections."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會清除已學習同已隱藏嘅字詞、輸入偏好同觸控校準，並保留語音修正。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelernte und ausgeblendete Wörter, Tipppräferenzen und Touch-Kalibrierung werden gelöscht. Sprachkorrekturen bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Hide “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide “%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏「%@」"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ ausblenden"
+          }
+        }
+      }
+    },
+    "Show": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消隱藏"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einblenden"
+          }
+        }
+      }
+    },
+    "Show “%@”": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show “%@”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消隱藏「%@」"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ einblenden"
+          }
+        }
+      }
+    },
+    "Hidden Words": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden Words"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隱藏嘅字詞"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeblendete Wörter"
+          }
+        }
+      }
+    },
+    "No learned words found.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No learned words found."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搵唔到已學習嘅字詞。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine gelernten Wörter gefunden."
+          }
+        }
+      }
+    },
+    "Learned Suggestions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learned Suggestions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已學習嘅字詞"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelernte Vorschläge"
+          }
+        }
+      }
+    },
+    "Forget removes a learned entry. Hide blocks the word across all typing languages.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget removes a learned entry. Hide blocks the word across all typing languages."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「忘記」會刪除一項學習紀錄。「隱藏」會喺所有輸入語言停用呢個候選字詞。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Vergessen“ löscht einen gelernten Eintrag. „Ausblenden“ sperrt das Wort für alle Eingabesprachen."
+          }
+        }
+      }
+    },
+    "Hide": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausblenden"
+          }
+        }
+      }
+    },
+    "Forget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Forget"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘記"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergessen"
+          }
+        }
+      }
+    },
+    "Shared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsam"
+          }
+        }
+      }
+    },
+    "Export Corrections & Suggestions (JSON)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Corrections & Suggestions (JSON)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出修正同候選字詞（JSON）"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Korrekturen und Vorschläge exportieren (JSON)"
+          }
+        }
+      }
+    },
+    "Reset Learned Suggestions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Learned Suggestions"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設已學習嘅字詞"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelernte Vorschläge zurücksetzen"
+          }
+        }
+      }
+    },
+    "Your Data": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Data"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你嘅資料"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deine Daten"
+          }
+        }
+      }
+    },
+    "Exports include learned and hidden words and speech corrections.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exports include learned and hidden words and speech corrections."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出內容包括已學習同已隱藏嘅字詞，以及語音修正。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Export enthält gelernte und ausgeblendete Wörter sowie Sprachkorrekturen."
+          }
+        }
+      }
+    },
+    "More spelling dictionaries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More spelling dictionaries"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他拼字詞典"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitere Rechtschreibwörterbücher"
+          }
+        }
+      }
+    },
+    "Show a hidden word before hiding another.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show a hidden word before hiding another."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏清單已滿，請先取消隱藏一個字詞。"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blende zuerst ein Wort wieder ein, um ein anderes auszublenden."
           }
         }
       }

@@ -217,10 +217,10 @@ struct SharedSettings {
     get {
       guard let stored = defaults.stringArray(forKey: SharedKey.preferredTypingLanguages)
       else { return self.preferredSpokenLanguages }
-      return PreferredVoiceLanguages.normalized(stored)
+      return LanguagePriority.typingCodes(stored)
     }
     nonmutating set {
-      defaults.set(PreferredVoiceLanguages.normalized(newValue), forKey: SharedKey.preferredTypingLanguages)
+      defaults.set(LanguagePriority.typingCodes(newValue), forKey: SharedKey.preferredTypingLanguages)
     }
   }
 

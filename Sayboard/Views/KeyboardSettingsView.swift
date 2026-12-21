@@ -91,6 +91,15 @@ struct KeyboardSettingsView: View {
       } label: {
         Label("Keyboard Customization", systemImage: "slider.horizontal.3")
       }
+      NavigationLink {
+        LearningDataSettingsView()
+      } label: {
+        Label {
+          Text("Word Suggestions", tableName: "KeyboardSetup")
+        } icon: {
+          Image(systemName: "text.magnifyingglass")
+        }
+      }
       KeyboardTestPreview(
         kind: self.selectedKind,
         microphoneLayout: MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw)
@@ -103,7 +112,7 @@ struct KeyboardSettingsView: View {
         showAIButton: self.showAIButton
       )
       .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
-      Text("Tap preview keys to test haptics. The Emoji key opens Altboard's emoji page. Use the separate Globe key to switch iOS keyboards; iOS may require it even when Extra Globe is off.", tableName: "KeyboardSetup")
+      Text("Tap preview keys to test haptics.", tableName: "KeyboardSetup")
         .font(.footnote)
         .foregroundStyle(.secondary)
     } header: {

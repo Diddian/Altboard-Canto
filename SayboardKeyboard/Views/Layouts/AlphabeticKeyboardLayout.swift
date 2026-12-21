@@ -519,6 +519,7 @@ struct AlphabeticKeyboardLayout: View {
   private var learnableLatinWord: String? {
     guard self.isLatinGrid, let word = self.activeLatinWord,
           (3...32).contains(word.count),
+          LatinWordSuggestions.shared.canSuggest(word),
           !LatinWordSuggestions.shared.recognizesWholeWord(
             word, preferred: SharedSettings().preferredTypingLanguages
           ) else { return nil }
@@ -543,6 +544,7 @@ struct AlphabeticKeyboardLayout: View {
 
   private func acceptSwipeAlternative(_ value: String) {
     guard self.swipeAlternatives.contains(value),
+          self.canSelectSuggestion(value),
           let current = self.swipeAlternatives.first,
           let host = self.proxy.documentContextBeforeInput(),
           host.hasSuffix(current + " ") else {
@@ -602,8 +604,18 @@ struct AlphabeticKeyboardLayout: View {
     .frame(height: KeyboardChromeMetrics.keyHeight)
   }
 
+  private func canSelectSuggestion(_ word: String) -> Bool {
+    let hidden = ConfirmedChoiceLearning.HiddenWords(defaults: AppGroup.sharedDefaults)
+    guard hidden.allows(word) else {
+      FeatureDiagnostics.record(.wordSuggestions, .blocked)
+      self.updateCandidates()
+      return false
+    }
+    return true
+  }
+
   private func chooseContinuation(_ text: String) {
-    guard let anchor = self.predictionAnchor,
+    guard self.canSelectSuggestion(text), let anchor = self.predictionAnchor,
           self.proxy.documentContextBeforeInput()?.hasSuffix(anchor) == true else {
       self.nextCantoneseWords.removeAll()
       self.predictionAnchor = nil
@@ -715,7 +727,7 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          if let corrected {
+          if let corrected, LatinWordSuggestions.shared.canSuggest(corrected) {
             self.suggestionCell(corrected, width: width, showDivider: true) {
               self.chooseLatinSuggestion(corrected)
             }
@@ -740,7 +752,8 @@ struct AlphabeticKeyboardLayout: View {
             ForEach(Array(self.latinSuggestions.enumerated()), id: \.offset) { _, suggestion in
               self.suggestionCell(suggestion.text, width: width, showDivider: true) {
                 if self.usesShapeMode {
-                  if self.commitShapeLatin(suggestion.text, addSpace: false) {
+                  if self.canSelectSuggestion(suggestion.text),
+                     self.commitShapeLatin(suggestion.text, addSpace: false) {
                     LatinWordSuggestions.shared.remember(suggestion)
                   }
                 } else {
@@ -1225,6 +1238,7 @@ struct AlphabeticKeyboardLayout: View {
         guard !Task.isCancelled, self.composition.buffer == prefix else { return }
         let compact = Array(ranked.prefix(12))
         let exactPhrase = (compact.first?.text.count ?? 0) >= 2
+          && compact.first?.requiresSelection == false
           && compact.first?.isPronunciationMatch == false
           && JyutpingDictionary.shared.hasExactEntry(for: prefix)
         let recognizedLatin = exactPhrase
@@ -1410,6 +1424,7 @@ struct AlphabeticKeyboardLayout: View {
   private func chooseLatinSuggestion(
     _ text: String, learnedSuggestion: LatinWordSuggestion? = nil
   ) -> Bool {
+    guard self.canSelectSuggestion(text) else { return false }
     let typed = self.currentLiteral
     guard LatinWordSuggestionPolicy.canReplace(
       typed, in: self.proxy.documentContextBeforeInput()
@@ -1435,6 +1450,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func choose(_ candidate: JyutpingCandidate) {
+    guard self.canSelectSuggestion(candidate.text) else { return }
     guard self.candidateLookupSpelling == self.composition.buffer else {
       FeatureDiagnostics.record(.chineseInput, .rejected)
       return
@@ -1544,6 +1560,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func chooseShape(_ candidate: ChineseShapeCandidate) {
+    guard self.canSelectSuggestion(candidate.text) else { return }
     guard self.usesShapeMode, !self.shapeBuffer.isEmpty,
           candidate.mode == self.chineseMode else { return }
     guard self.shapeHostAnchor == self.proxy.documentContextBeforeInput() else {
@@ -1564,22 +1581,28 @@ struct AlphabeticKeyboardLayout: View {
     self.updateCandidates()
   }
 
+  private func commitShapeBoundary(addSpace: Bool) -> Bool {
+    let first = self.shapeCandidates.first
+    if self.chineseMode != .stroke,
+       first?.requiresSelection == true || LatinWordSuggestions.shared.recognizesWholeWord(
+         self.shapeLatinBuffer, preferred: SharedSettings().preferredTypingLanguages
+       ) {
+      return self.commitShapeLatin(self.shapeLatinBuffer, addSpace: addSpace)
+    }
+    if let first {
+      guard !first.requiresSelection else { return false }
+      self.chooseShape(first)
+    } else {
+      self.clearShapeComposition()
+      self.updateCandidates()
+    }
+    return true
+  }
+
   private func handleSpace() {
     KeyboardTouchLearning.shared.invalidate()
     if self.usesShapeMode && !self.shapeBuffer.isEmpty {
-      let isLatin = self.chineseMode != .stroke
-        && LatinWordSuggestions.shared.recognizesWholeWord(
-          self.shapeLatinBuffer,
-          preferred: SharedSettings().preferredTypingLanguages
-        )
-      if isLatin {
-        self.commitShapeLatin(self.shapeLatinBuffer, addSpace: true)
-      } else if let first = self.shapeCandidates.first {
-        self.chooseShape(first)
-      } else {
-        self.clearShapeComposition()
-        self.updateCandidates()
-      }
+      _ = self.commitShapeBoundary(addSpace: true)
       return
     }
     if self.offersCantonese && !self.usesShapeMode && !self.composition.isEmpty {
@@ -1588,6 +1611,7 @@ struct AlphabeticKeyboardLayout: View {
         ? self.candidates : JyutpingDictionary.shared.candidates(for: spelling)
       if let first = available.first,
          first.text.count >= 2,
+         !first.requiresSelection,
          !first.isPronunciationMatch,
          !JyutpingDictionary.shared.requiresExplicitSelection(for: first.text),
          CantonesePhraseCommitPolicy.commitsFirstOnSpace(
@@ -1649,19 +1673,8 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func handleReturn() {
-    if self.usesShapeMode && !self.shapeBuffer.isEmpty {
-      if self.chineseMode != .stroke
-        && LatinWordSuggestions.shared.recognizesWholeWord(
-          self.shapeLatinBuffer,
-          preferred: SharedSettings().preferredTypingLanguages
-        ) {
-        self.commitShapeLatin(self.shapeLatinBuffer, addSpace: false)
-      } else if let first = self.shapeCandidates.first {
-        self.chooseShape(first)
-      } else {
-        self.clearShapeComposition()
-      }
-    }
+    if self.usesShapeMode && !self.shapeBuffer.isEmpty,
+       !self.commitShapeBoundary(addSpace: false) { return }
     self.applyAutomaticLatinCorrection()
     self.swipeAlternatives.removeAll()
     self.nextCantoneseWords.removeAll()

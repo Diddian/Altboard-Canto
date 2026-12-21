@@ -9,6 +9,11 @@ struct VerifyLatinSuggestions {
     )
     precondition(choices.map(\.preference) == ["en", "de"])
     precondition(choices.map(\.identifier) == ["en_GB", "de_DE"])
+    let installed = LatinWordSuggestionPolicy.checkerLocales(
+      preferred: ["fr-CA", "es", "yue", "zh", "haw", "fr"],
+      available: ["es_ES", "fr_FR", "haw_US", "zh_HK"]
+    )
+    precondition(installed.map(\.preference) == ["fr", "es", "haw"])
     precondition(LatinWordSuggestionPolicy.trailingWord(in: "Hello schöne") == "schöne")
     precondition(LatinWordSuggestionPolicy.trailingWord(in: "Hallo ") == nil)
     precondition(LatinWordSuggestionPolicy.swipeLeadingSeparator(in: "I") == " ")

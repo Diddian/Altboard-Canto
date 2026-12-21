@@ -11,6 +11,7 @@ enum PersonalVocabularyExport {
     let schemaVersion: Int
     let cantoneseSelections: [String: Int]
     let latinSelections: [String: Int]
+    let hiddenSuggestions: [String]
     let romanizationPreferenceCounts: [String: Int]
     let confirmedChineseWords: [String: Int]
     let shapeSelections: [String: Int]
@@ -19,7 +20,7 @@ enum PersonalVocabularyExport {
     let manualSpeechCorrections: [CorrectionEntry]
   }
 
-  static func encode(cantonese: [String: Int], latin: [String: Int],
+  static func encode(cantonese: [String: Int], latin: [String: Int], hiddenWords: [String] = [],
                      romanization: [String: Int], confirmedChinese: [String: Int] = [:],
                      shapes: [String: Int] = [:], shapeGenerations: [String: Int] = [:],
                      strokePrefixes: [String: Int] = [:],
@@ -38,6 +39,7 @@ enum PersonalVocabularyExport {
     }.prefix(90))
     let payload = Payload(schemaVersion: 3, cantoneseSelections: bounded(cantonese),
                           latinSelections: bounded(latin),
+                          hiddenSuggestions: hiddenWords,
                           romanizationPreferenceCounts: bounded(romanization),
                           confirmedChineseWords: bounded(confirmedChinese),
                           shapeSelections: bounded(shapes),

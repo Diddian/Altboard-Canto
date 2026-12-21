@@ -5,6 +5,24 @@ struct VerifyTypos {
     typealias P = LatinWordSuggestionPolicy
     let rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"].map { $0.map(String.init) }
     let geometry = P.TypingGeometry(rows: rows)
+    let contractions = P.Contractions(LatinSwipeDecoder.englishContractions)
+    for word in ["didn't", "Didn’t", "DIDN'T", "couldn’t", "we’re"] {
+      precondition(contractions.contains(word))
+      precondition(P.trailingWord(in: "I " + word) == word)
+      precondition(contractions.completion(for: word, codes: ["en", "de"]) == nil)
+    }
+    for (input, expected) in [("didnt", "didn't"), ("Didnt", "Didn't"), ("wouldnt", "wouldn't")] {
+      let word = contractions.completion(for: input, codes: ["de", "en"])
+      precondition(word == expected)
+      let ranked = P.rankCorrections(for: input, candidates: [
+        .init(text: word!, language: "en", evidence: 55)
+      ], geometry: geometry)
+      precondition(P.confidentCorrection(ranked, typed: input) == expected)
+    }
+    for word in ["dient", "deient", "were", "well", "ill", "wont", "cant", "DIDNT", "diDnt"] {
+      precondition(contractions.completion(for: word, codes: ["en"]) == nil)
+    }
+    precondition(contractions.completion(for: "didnt", codes: ["de"]) == nil)
     let cases: [(String,String)] = [("chexk","check"), ("ajd","and"), ("spelk","spell"), ("chrck","check"), ("possobky","possibly"), ("missspells","misspells"), ("clrrectin","correction"), ("transpsoeing","transposing"), ("connectedwords","connected words"), ("connectonedwords","connected words"), ("somepeolpe","some people"), ("schriben","schreiben"), ("verfugbar","verfügbar")]
     for (typed, correct) in cases {
       let ranked = P.rankCorrections(for: typed, candidates: [

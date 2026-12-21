@@ -70,7 +70,8 @@ enum LocalUserDataStore {
     ConfirmedChoiceLearning.shapeWordKey,
     ConfirmedChoiceLearning.shapeGenerationKey,
     ConfirmedChoiceLearning.strokePrefixKey,
-    ConfirmedChoiceLearning.latinKey
+    ConfirmedChoiceLearning.latinKey,
+    ConfirmedChoiceLearning.hiddenKey
   ]
 
   static func resetLearning() {
@@ -99,7 +100,8 @@ enum LocalUserDataStore {
     }
     return try PersonalVocabularyExport.encode(
       cantonese: counts(for: CantoneseSchemePreference.candidateStorageKey),
-      latin: counts(for: ConfirmedChoiceLearning.latinKey),
+      latin: ConfirmedChoiceLearning.latinCounts(defaults: defaults),
+      hiddenWords: ConfirmedChoiceLearning.HiddenWords(defaults: defaults).words.sorted(),
       romanization: counts(for: CantoneseSchemePreference.preferenceStorageKey),
       confirmedChinese: ConfirmedChoiceLearning.chineseCounts(defaults: defaults),
       shapes: counts(for: ConfirmedChoiceLearning.shapeWordKey),

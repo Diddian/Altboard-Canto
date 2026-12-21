@@ -101,7 +101,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("lexicalBonuses: vocabulary.bonuses", row)
         self.assertIn("InformalNgramStore.shared.contextWeights(context: context, current: nil", suggestions)
         self.assertIn("frequency: entry.frequency", suggestions)
-        self.assertIn("for word in D.englishContractions", suggestions)
+        self.assertIn("] + LatinSwipeDecoder.englishContractions", suggestions)
+        self.assertIn("for word in Self.commonWords[code]", suggestions)
         self.assertIn("D.englishFunctionWords.sorted()", suggestions)
         self.assertIn("-> [(word: String, frequency: Int64)]", lexicon)
         self.assertIn("seen.insert(surface).inserted", decoder)
@@ -1161,7 +1162,7 @@ class SettingsContractTests(unittest.TestCase):
             for title in titles:
                 with self.subTest(path=path, section=title):
                     self.assertNotIn('Section("' + title + '") {', source)
-                    self.assertIn('Text("' + title + '")', source)
+                    self.assertIn('Text("' + title + '"', source)
                     self.assertIn('} header: {', source)
                     self.assertIn('} footer: {', source)
 
@@ -1405,6 +1406,51 @@ class SettingsContractTests(unittest.TestCase):
                       suggestions)
         self.assertIn("let learnable = self.learnableLatinWord", keyboard)
         self.assertIn("expandedLatinCandidateGrid", keyboard)
+
+    def test_suggestion_library_uses_keyboard_data_and_metadata_only_events(self):
+        screen = read("Sayboard/Views/LearningDataSettingsView.swift")
+        settings = read("Sayboard/Views/KeyboardSettingsView.swift")
+        engine = read("SayboardKeyboard/LatinWordSuggestions.swift")
+        store = read("Sayboard/Services/LocalUserDataStore.swift")
+        self.assertEqual(settings.count("LearningDataSettingsView()"), 1)
+        self.assertIn(".searchable(", screen)
+        self.assertIn(".autocorrectionDisabled()", screen)
+        self.assertIn("Learning.forget(", screen)
+        self.assertIn("Learning.HiddenWords.setHidden(", screen)
+        self.assertIn("ConfirmedChoiceLearning.hiddenKey", store)
+        self.assertNotIn("canto.latin.selectedSuggestions", engine)
+        self.assertIn("forKey: Learning.latinKey", engine)
+        self.assertIn("Self.contractions.contains(typed)", engine)
+        self.assertIn("preferences.hidden.allows($0.candidate.text)", engine)
+        self.assertIn("preferences.hidden.allows($0.text)", engine)
+        self.assertIn("!hidden.words.contains(key)", engine)
+        automatic = engine.split("func automaticCorrection(", 1)[1].split("func recognizesWholeWord(", 1)[0]
+        self.assertLess(automatic.index("Policy.confidentCorrection"), automatic.index("self.canSuggest(correction)"))
+        for event in ("started", "deleted", "failed", "unavailable", "blocked", "resumed"):
+            self.assertIn("." + event, screen)
+        for line in screen.splitlines():
+            if "FeatureDiagnostics.record(" in line:
+                self.assertNotRegex(line, r"query|\.text|word,|\.id|\.count|error")
+
+    def test_suggestion_visibility_applies_before_chinese_display_and_commit(self):
+        phonetic = read("SayboardKeyboard/JyutpingDictionary.swift")
+        shapes = read("SayboardKeyboard/ChineseShapeDictionary.swift")
+        layout = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        for source in (phonetic, shapes):
+            self.assertLess(source.index(".filter(&ordered)"), source.index("Array(ordered.prefix("))
+        self.assertIn("hidden.allows(value)", phonetic)
+        self.assertIn("compact.first?.requiresSelection == false", layout)
+        self.assertIn("!first.requiresSelection", layout.split("private func handleSpace()", 1)[1])
+        self.assertIn("guard !first.requiresSelection", layout.split("private func commitShapeBoundary", 1)[1])
+        self.assertEqual(layout.count("self.commitShapeBoundary(addSpace:"), 2)
+
+    def test_typing_dictionaries_are_independent_of_voice_models(self):
+        setup = read("Sayboard/Views/Onboarding/OnboardingInputMethodView.swift")
+        settings = read("Shared/SharedSettings.swift").split("var preferredTypingLanguages:", 1)[1]
+        self.assertIn("UITextChecker.availableLanguages", setup)
+        self.assertIn("LanguagePriority.typingCodes(stored)", settings)
+        self.assertIn("LanguagePriority.typingCodes(newValue)", settings)
+        self.assertIn("else { return self.preferredSpokenLanguages }", settings)
 
 
 if __name__ == "__main__":

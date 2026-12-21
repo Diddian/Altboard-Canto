@@ -6,6 +6,134 @@ enum ConfirmedChoiceLearning {
   static let shapeGenerationKey = "canto.ime.shapeGenerationCounts.v1"
   static let strokePrefixKey = "canto.ime.strokePrefixSelections.v1"
   static let latinKey = "canto.latin.selectedSuggestions"
+  static let hiddenKey = "canto.keyboard.hiddenSuggestions.v1"
+
+  static func latinCounts(defaults: UserDefaults?) -> [String: Int] {
+    defaults?.dictionary(forKey: latinKey) as? [String: Int] ?? [:]
+  }
+
+  static func spelling(_ word: String) -> String {
+    word.lowercased().replacingOccurrences(of: "’", with: "'")
+  }
+
+  struct Word: Identifiable {
+    let id: String
+    let text: String
+    let language: String?
+    let count: Int
+  }
+
+  static func words(defaults: UserDefaults?, cantoneseKey: String) -> [Word] {
+    var words = latinCounts(defaults: defaults).compactMap { key, count -> Word? in
+      let parts = key.split(separator: "|", maxSplits: 1)
+      guard count > 0, parts.count == 2 else { return nil }
+      return Word(id: key, text: String(parts[1]), language: String(parts[0]), count: count)
+    }
+    // The same choice can appear in both a method index and the shared counts.
+    var chinese = chineseCounts(defaults: defaults)
+    for key in [cantoneseKey, shapeWordKey, strokePrefixKey] {
+      let counts = defaults?.dictionary(forKey: key) as? [String: Int] ?? [:]
+      for (entry, count) in counts where count > 0 {
+        let parts = entry.split(separator: "|", maxSplits: 1)
+        guard parts.count == 2 else { continue }
+        let word = String(parts[key == cantoneseKey ? 0 : 1])
+        chinese[word] = max(chinese[word] ?? 0, count)
+      }
+    }
+    for (word, count) in chinese where count > 0 {
+      words.append(Word(id: word, text: word, language: nil, count: count))
+    }
+    return words.sorted {
+      $0.count == $1.count ? $0.id < $1.id : $0.count > $1.count
+    }
+  }
+
+  struct Search {
+    private let needle: String
+
+    init(_ query: String) {
+      needle = spelling(query).replacingOccurrences(of: "'", with: "")
+    }
+
+    func matches(_ word: String) -> Bool {
+      needle.isEmpty || spelling(word).replacingOccurrences(of: "'", with: "").contains(needle)
+    }
+  }
+
+  static func forget(_ word: Word, defaults: UserDefaults?, cantoneseKey: String) -> Bool {
+    guard let defaults else { return false }
+    func remove(from key: String, matching matches: (String) -> Bool) {
+      guard let counts = defaults.dictionary(forKey: key) else { return }
+      let kept = counts.filter { !matches($0.key) }
+      if kept.count != counts.count { defaults.set(kept, forKey: key) }
+    }
+    if word.language != nil {
+      remove(from: latinKey) { $0 == word.id }
+      return latinCounts(defaults: defaults)[word.id] == nil
+    }
+    remove(from: chineseKey) { $0 == word.text }
+    remove(from: cantoneseKey) { $0.hasPrefix(word.text + "|") }
+    for key in [shapeWordKey, strokePrefixKey] {
+      remove(from: key) { $0.hasSuffix("|" + word.text) }
+    }
+    return chineseCounts(defaults: defaults)[word.text] == nil
+  }
+
+  protocol RankedWord {
+    var text: String { get }
+    var requiresSelection: Bool { get set }
+  }
+
+  struct HiddenWords {
+    static let limit = 512
+    let words: Set<String>
+
+    init(defaults: UserDefaults?) {
+      words = Set(defaults?.stringArray(forKey: hiddenKey) ?? [])
+    }
+
+    static func canHide(_ word: String) -> Bool {
+      guard word.utf8.count <= 384, (1...96).contains(word.count),
+            let first = word.unicodeScalars.first, CharacterSet.letters.contains(first)
+      else { return false }
+      let parts = word.split(separator: " ")
+      return parts.count <= 3 && parts.joined(separator: " ") == word
+        && word.unicodeScalars.allSatisfy {
+          CharacterSet.alphanumerics.contains($0) || CharacterSet.nonBaseCharacters.contains($0)
+            || " '’.-\u{200C}\u{200D}".unicodeScalars.contains($0)
+        }
+    }
+
+    func allows(_ word: String) -> Bool {
+      guard !words.isEmpty else { return true }
+      let key = spelling(word)
+      if words.contains(key) { return false }
+      return !key.contains(" ") || !key.split(separator: " ").contains { words.contains(String($0)) }
+    }
+
+    func filter<C: RankedWord>(_ candidates: inout [C]) {
+      guard !words.isEmpty, let first = candidates.first else { return }
+      candidates.removeAll { !allows($0.text) }
+      // Hiding the original winner must not silently commit a different word.
+      if !candidates.isEmpty, candidates[0].text != first.text {
+        candidates[0].requiresSelection = true
+      }
+    }
+
+    static func setHidden(_ hidden: Bool, word: String, defaults: UserDefaults?) -> Bool {
+      guard let defaults else { return false }
+      var current = Self(defaults: defaults).words
+      let key = spelling(word)
+      if hidden {
+        guard canHide(key), current.count < limit || current.contains(key) else { return false }
+        current.insert(key)
+      } else {
+        current.remove(key)
+      }
+      defaults.set(current.sorted(), forKey: hiddenKey)
+      return Self(defaults: defaults).words.contains(key) == hidden
+    }
+  }
 
   static func increment(
     _ key: String, in previous: [String: Int],

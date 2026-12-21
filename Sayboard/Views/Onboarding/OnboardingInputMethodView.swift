@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct OnboardingInputMethodView: View {
   let onContinue: () -> Void
@@ -73,20 +74,30 @@ private struct KeyboardInputSetupSelection: Equatable {
 
 private struct KeyboardInputSetupOptions: View {
   @Binding var selection: KeyboardInputSetupSelection
+  @Environment(\.locale) private var locale
+
+  private var otherDictionaries: [String] {
+    let codes = LatinWordSuggestionPolicy.preferredCodes(UITextChecker.availableLanguages)
+    return LanguagePriority.typingCodes(codes + self.selection.languages)
+      .filter { !KeyboardSetupPolicy.coreLanguages.contains($0) }
+      .sorted { self.languageName($0) < self.languageName($1) }
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
       OnboardingCard {
         VStack(alignment: .leading, spacing: 12) {
           Text("Typing languages", tableName: "KeyboardSetup").font(.headline)
-          Text("Use more than one if you mix languages. This does not change the app language or voice languages.", tableName: "KeyboardSetup")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
           ForEach(KeyboardSetupPolicy.coreLanguages, id: \.self) { language in
-            Toggle(isOn: self.binding(for: language)) {
-              Text(verbatim: self.languageName(language))
+            self.languageToggle(language)
+          }
+          let others = self.otherDictionaries
+          if !others.isEmpty {
+            DisclosureGroup {
+              ForEach(others, id: \.self) { self.languageToggle($0) }
+            } label: {
+              Text("More spelling dictionaries", tableName: "KeyboardSetup")
             }
-            .disabled(self.selection.languages == [language])
           }
         }
         .padding(16)
@@ -116,9 +127,6 @@ private struct KeyboardInputSetupOptions: View {
             Text("Key Order")
           }
           .pickerStyle(.menu)
-          Text("Change these choices later in Settings → Keyboard → Typing languages and methods. The keyboard's input-method button also switches Chinese methods.", tableName: "KeyboardSetup")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
         }
         .padding(16)
       }
@@ -202,11 +210,19 @@ private struct KeyboardInputSetupOptions: View {
     )
   }
 
+  private func languageToggle(_ language: String) -> some View {
+    Toggle(isOn: self.binding(for: language)) {
+      Text(verbatim: self.languageName(language))
+    }
+    .disabled(self.selection.languages == [language])
+  }
+
   private func languageName(_ language: String) -> String {
     switch language {
     case "yue": "廣東話 · 香港繁體"
     case "de": "Deutsch"
-    default: "English"
+    case "en": "English"
+    default: self.locale.localizedString(forLanguageCode: language) ?? language.uppercased()
     }
   }
 
