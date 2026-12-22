@@ -96,8 +96,7 @@ struct MeetingRecordsView: View {
         self.recordButton
         Spacer(minLength: 0)
       }
-      .padding(.vertical, 12)
-      .background(.ultraThinMaterial)
+      .padding(.vertical, HostChrome.dockInset)
     }
     .onAppear { self.recorder.reloadRecords() }
     .onDisappear { self.playback.stop() }
@@ -345,18 +344,7 @@ struct MeetingRecordsView: View {
     Button {
       self.recordAction()
     } label: {
-      ZStack {
-        Circle()
-          .fill(Color(uiColor: .tertiarySystemBackground))
-          .frame(width: 78, height: 78)
-        Circle()
-          .fill(Color.red)
-          .frame(width: 64, height: 64)
-        if self.recorder.isRecording {
-          RoundedRectangle(cornerRadius: 5)
-            .fill(.white).frame(width: 24, height: 24)
-        }
-      }
+      HostRecordingControlLabel(recording: self.recorder.isRecording)
     }
     .buttonStyle(.plain)
     .disabled(self.recorder.isFinalizing || self.recorder.translatingRecordID != nil)

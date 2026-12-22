@@ -115,8 +115,10 @@ struct MainTabView: View {
 
   private var tabsWithHandlers: some View {
     Group {
-      if #available(iOS 18.0, *) {
-        self.liquidGlassTabs
+      if #available(iOS 26.0, *) {
+        self.systemTabs.tabBarMinimizeBehavior(.never)
+      } else if #available(iOS 18.0, *) {
+        self.systemTabs
       } else {
         self.legacyTabs
       }
@@ -141,9 +143,9 @@ struct MainTabView: View {
   }
 
   @available(iOS 18.0, *)
-  private var liquidGlassTabs: some View {
+  private var systemTabs: some View {
     TabView(selection: self.$selectedTab) {
-      Tab("History", image: "tab-history", value: TabID.history.rawValue) {
+      Tab("History", systemImage: "waveform", value: TabID.history.rawValue) {
         NavigationStack(path: self.$historyPath) {
           HistoryListView()
         }
@@ -162,7 +164,7 @@ struct MainTabView: View {
         }
       }
 
-      Tab("Settings", image: "tab-settings", value: TabID.settings.rawValue) {
+      Tab("Settings", systemImage: "gearshape", value: TabID.settings.rawValue) {
         NavigationStack(path: self.$settingsPath) {
           SettingsView()
             .navigationDestination(for: SettingsRoute.self) { route in
@@ -182,7 +184,7 @@ struct MainTabView: View {
         HistoryListView()
       }
       .tabItem {
-        Label("History", image: "tab-history")
+        Label("History", systemImage: "waveform")
       }
       .tag(TabID.history.rawValue)
 
@@ -213,7 +215,7 @@ struct MainTabView: View {
       }
       .id(self.settingsStackID)
       .tabItem {
-        Label("Settings", image: "tab-settings")
+        Label("Settings", systemImage: "gearshape")
       }
       .tag(TabID.settings.rawValue)
     }

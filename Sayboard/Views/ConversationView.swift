@@ -76,9 +76,9 @@ struct ConversationView: View {
       .disabled(self.conversation.turns.isEmpty
         || self.conversation.recordingSide != nil || self.conversation.processing)
     } label: {
-      Image(systemName: "ellipsis.circle")
-        .frame(minWidth: 44, minHeight: 44)
-        .contentShape(Rectangle())
+      Image(systemName: "ellipsis")
+        .font(.body.weight(.semibold))
+        .hostCircularControl()
     }
     .accessibilityLabel("Conversation options")
   }
@@ -192,19 +192,7 @@ struct ConversationView: View {
           options: self.output(for: side))
       }
     } label: {
-      ZStack {
-        Circle()
-          .fill(Color(uiColor: .tertiarySystemBackground))
-          .frame(width: 70, height: 70)
-        Circle()
-          .fill(Color.red)
-          .frame(width: 58, height: 58)
-        if recording {
-          RoundedRectangle(cornerRadius: 5)
-            .fill(.white)
-            .frame(width: 22, height: 22)
-        }
-      }
+      HostRecordingControlLabel(recording: recording)
     }
     .buttonStyle(.plain)
     .disabled(self.conversation.processing ||

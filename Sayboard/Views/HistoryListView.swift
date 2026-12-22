@@ -9,13 +9,13 @@ struct HistoryListView: View {
         if self.editingRecordID == nil {
           HistoryKeyboardPracticeField()
             .frame(maxWidth: Self.maxContentWidth)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .padding(.horizontal, HostChrome.pageInset)
+            .padding(.vertical, HostChrome.dockInset)
             .frame(maxWidth: .infinity)
-            .background(Color(uiColor: .systemGroupedBackground))
         }
       }
       .navigationTitle("History")
+      .navigationBarTitleDisplayMode(.large)
       .onAppear { self.loadRecordsIfChanged() }
       .onChange(of: self.setupChecklist) { OnboardingRecordStore().forgetFinishedPostponements(self.setupChecklist) }
       .onChange(of: self.speechService.historySaveGeneration) {
@@ -200,8 +200,6 @@ private struct HistoryKeyboardPracticeField: View {
   @EnvironmentObject private var permissionService: PermissionService
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @FocusState private var isKeyboardTestFocused: Bool
   @State private var keyboardTestingText = ""
   @State private var practiceToken: String?
@@ -235,7 +233,7 @@ private struct HistoryKeyboardPracticeField: View {
 
         if self.practiceToken != nil, self.speechService.isStopping {
           ProgressView()
-            .frame(width: 44, height: 44)
+            .frame(width: HostChrome.touchTarget, height: HostChrome.touchTarget)
             .accessibilityLabel("Transcribing microphone test")
         } else {
           Button(action: self.microphoneTapped) {
@@ -247,8 +245,10 @@ private struct HistoryKeyboardPracticeField: View {
             ? Text("Test AltCanto microphone") : Text("Stop microphone test"))
         }
       }
-      .padding(.leading, 12)
-      .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+      .padding(.leading, HostChrome.pageInset)
+      .padding(.trailing, 4)
+      .padding(.vertical, 4)
+      .hostFloatingSurface(in: RoundedRectangle(cornerRadius: 24))
 
       if let failure = self.failure {
         Text(failure)
@@ -288,11 +288,8 @@ private struct HistoryKeyboardPracticeField: View {
     Image(systemName: self.practiceToken == nil ? "mic.fill" : "stop.fill")
       .font(.body.weight(.medium))
       .foregroundStyle(self.practiceToken == nil ? Color.accentColor : Color.red)
-      .frame(width: 44, height: 44)
+      .frame(width: HostChrome.touchTarget, height: HostChrome.touchTarget)
       .contentShape(Circle())
-      .modifier(HistoryMicrophoneGlass(
-        reduceTransparency: self.reduceTransparency, reduceMotion: self.reduceMotion
-      ))
   }
 
   private func microphoneTapped() {
@@ -361,19 +358,5 @@ extension View {
       .background(Color(uiColor: .secondarySystemGroupedBackground),
                   in: RoundedRectangle(cornerRadius: 16, style: .continuous))
       .padding(.horizontal, 16)
-  }
-}
-
-
-private struct HistoryMicrophoneGlass: ViewModifier {
-  let reduceTransparency: Bool
-  let reduceMotion: Bool
-
-  @ViewBuilder func body(content: Content) -> some View {
-    if #available(iOS 26.0, *), !self.reduceTransparency {
-      content.glassEffect(self.reduceMotion ? .regular : .regular.interactive(), in: .circle)
-    } else {
-      content.background(Color(uiColor: .tertiarySystemGroupedBackground), in: Circle())
-    }
   }
 }

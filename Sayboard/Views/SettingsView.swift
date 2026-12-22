@@ -148,6 +148,7 @@ struct SettingsView: View {
       }
     }
     .navigationTitle("Settings")
+    .navigationBarTitleDisplayMode(.large)
     .navigationDestination(for: Route.self) { _ in SetupView() }
     .onAppear {
       self.showsLowStorageWarning = DiskSpace.isLow()
