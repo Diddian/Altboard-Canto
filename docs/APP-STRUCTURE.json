@@ -443,7 +443,7 @@
                   "label": "Auto-capitalization",
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.keyboardAutoCapitalizationEnabled",
-                  "source_anchor": "Toggle(\"Auto-capitalization\"",
+                  "source_anchor": "Label(\"Auto-capitalization\"",
                   "id": "settings.keyboard.customization.auto-capitalization",
                   "condition": "Alphabet keyboard"
                 },
@@ -451,7 +451,7 @@
                   "label": "Auto-Correction",
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.keyboardAutoCorrectionEnabled",
-                  "source_anchor": "Toggle(\"Auto-Correction\"",
+                  "source_anchor": "Label(\"Auto-Correction\"",
                   "id": "settings.keyboard.customization.auto-correction",
                   "condition": "Alphabet keyboard"
                 },
@@ -459,7 +459,7 @@
                   "label": "Spell Check",
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.keyboardSpellCheckingEnabled",
-                  "source_anchor": "Toggle(\"Spell Check\"",
+                  "source_anchor": "Label(\"Spell Check\"",
                   "id": "settings.keyboard.customization.spell-check",
                   "condition": "Alphabet keyboard"
                 },
@@ -467,7 +467,7 @@
                   "label": "Double-Space Period",
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.periodShortcutEnabled",
-                  "source_anchor": "Toggle(\"Double-Space Period\"",
+                  "source_anchor": "Label(\"Double-Space Period\"",
                   "id": "settings.keyboard.customization.double-space-period",
                   "condition": "Alphabet keyboard"
                 },
@@ -475,7 +475,7 @@
                   "label": "Learn Touch Boundaries",
                   "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
                   "setting": "SharedKey.keyboardAdaptiveTouchEnabled",
-                  "source_anchor": "Toggle(\"Learn Touch Boundaries\"",
+                  "source_anchor": "Label(\"Learn Touch Boundaries\"",
                   "id": "settings.keyboard.customization.learn-touch-boundaries",
                   "condition": "Alphabet keyboard"
                 },
