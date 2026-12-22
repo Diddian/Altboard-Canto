@@ -158,6 +158,23 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn("--latest=false", args)
         self.assertIn("github.event_name != 'pull_request'", WORKFLOW)
 
+    def test_polish_preview_is_exactly_scoped_and_distinct(self):
+        ref = "refs/heads/polish/companion-appearance-20261222"
+        self.env["GITHUB_REF"] = ref
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-UI-Preview-260-1.ipa")
+        self.run_step("Publish direct development IPA download")
+        args = json.loads((self.root / "gh.jsonl").read_text())
+        self.assertEqual(args[:4], ["release", "create", "altboard-canto-ui-preview-260-1",
+                                   outputs["ipa_path"]])
+        self.assertEqual(args[args.index("--target") + 1], SHA)
+        self.assertIn("UI Preview", args[args.index("--title") + 1])
+        self.assertIn("--prerelease", args)
+        self.assertIn("--latest=false", args)
+        self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')",
+                      WORKFLOW)
+
     def test_missing_artifact_url_is_not_advertised(self):
         self.env["ARTIFACT_URL"] = ""
         self.run_step("Link the Actions download", succeeds=False)

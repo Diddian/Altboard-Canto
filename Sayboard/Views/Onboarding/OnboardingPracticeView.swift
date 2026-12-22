@@ -155,6 +155,7 @@ private struct OnboardingPracticeFieldView: View {
   private static let focusDelay = Duration.milliseconds(400)
 
   @EnvironmentObject private var speechService: SpeechRecognitionService
+  @Environment(\.colorSchemeContrast) private var contrast
   @State private var screenHeight = CGFloat.infinity
   @State private var text = ""
   @State private var awaitsDictatedText = false
@@ -208,6 +209,7 @@ private struct OnboardingPracticeFieldView: View {
 
   private var field: some View {
     TextField("Your words will appear here", text: self.$text, axis: .vertical)
+      .font(.body)
       .focused(self.$isFieldFocused)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .padding(Self.fieldPadding)
@@ -219,7 +221,12 @@ private struct OnboardingPracticeFieldView: View {
       )
       .overlay {
         RoundedRectangle(cornerRadius: Self.fieldCornerRadius, style: .continuous)
-          .strokeBorder(Color.accentColor, lineWidth: self.isFieldFocused ? Self.focusedBorderWidth : 0)
+          .strokeBorder(
+            self.isFieldFocused ? Color.accentColor : Color(uiColor: .separator),
+            lineWidth: self.isFieldFocused || self.contrast == .increased ? Self.focusedBorderWidth : 1,
+          )
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
       }
   }
 

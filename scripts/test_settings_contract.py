@@ -2,6 +2,7 @@
 """Source-level contracts for user-facing settings and keyboard flows."""
 from pathlib import Path
 import math
+import re
 import struct
 import unittest
 import wave
@@ -234,8 +235,8 @@ class SettingsContractTests(unittest.TestCase):
         haptics = read("Shared/KeyboardHaptics.swift")
         latin = read("SayboardKeyboard/LatinWordSuggestions.swift")
         layout = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
-        self.assertIn('Toggle("Auto-Correction", isOn: self.$autoCorrectionEnabled)', settings)
-        self.assertIn('Toggle("Spell Check", isOn: self.$spellCheckingEnabled)', settings)
+        self.assertRegex(settings, r'Toggle\(isOn: self\.\$autoCorrectionEnabled\) \{\s+Label\("Auto-Correction",')
+        self.assertRegex(settings, r'Toggle\(isOn: self\.\$spellCheckingEnabled\) \{\s+Label\("Spell Check",')
         self.assertIn('private var autoCorrectionEnabled = false', settings)
         self.assertIn('private var spellCheckingEnabled = false', settings)
         self.assertIn('var keyboardAutoCorrectionEnabled: Bool', shared)
@@ -1086,6 +1087,19 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("Original-History-Index.json", export)
         self.assertIn("fm.copyItem(at: audio, to: notes.appendingPathComponent", export)
 
+    def test_practice_composer_chrome_does_not_intercept_input(self):
+        for path, focus, tint_limb in (
+            ("Sayboard/Views/HistoryListView.swift", "$isKeyboardTestFocused", "self.keyboardTestFieldSurface"),
+            ("Sayboard/Views/Onboarding/OnboardingPracticeView.swift", "$isFieldFocused", ".strokeBorder("),
+        ):
+            source = read(path)
+            self.assertIn(f".focused(self.{focus})", source)
+            self.assertIn(".font(.body)", source.split(f".focused(self.{focus})", 1)[0].split("TextField(", 1)[-1])
+            chrome = source.split(tint_limb, 1)[1]
+            self.assertIn(".allowsHitTesting(false)", chrome)
+            self.assertIn(".accessibilityHidden(true)", chrome)
+            self.assertIn("self.contrast == .increased", source)
+
     def test_history_empty_state_does_not_block_keyboard_test_field(self):
         history = read("Sayboard/Views/HistoryListView.swift")
         overlay = history.split(".overlay {", 1)[1].split(".navigationTitle", 1)[0]
@@ -1209,10 +1223,21 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("Toggle(", layout)
         self.assertNotIn("Applies to custom key holds", layout)
         self.assertIn('Button("Reset long-press delay")', layout)
-        for control in ("Auto-capitalization", "Auto-Correction", "Spell Check",
-                        "Double-Space Period", "Learn Touch Boundaries", "Extra Globe Key",
-                        "Settings Key", "Output Key", "AI Key"):
-            self.assertIn(f'Toggle("{control}"', custom)
+        expected_controls = (
+            ("autoCapitalize", "Auto-capitalization"),
+            ("autoCorrectionEnabled", "Auto-Correction"),
+            ("spellCheckingEnabled", "Spell Check"),
+            ("periodShortcut", "Double-Space Period"),
+            ("adaptiveTouchEnabled", "Learn Touch Boundaries"),
+            ("showGlobe", "Extra Globe Key"),
+            ("showSettingsKey", "Settings Key"),
+            ("showOutputButton", "Output Key"),
+            ("showAIButton", "AI Key"),
+        )
+        self.assertEqual(re.findall(
+            r'Toggle\(isOn: self\.\$(\w+)\) \{\s+Label\("([^"]+)", systemImage: "[^"]+"\)',
+            custom,
+        ), list(expected_controls))
         self.assertNotIn('.disabled(!self.aiEnabled)', custom)
         self.assertEqual(layout.count('Label("Keyboard Preview"'), 1)
         self.assertEqual(layout.count('if self.systemSwitchRequired && !self.showExtraGlobeKey'), 1)
@@ -1247,7 +1272,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("self.showGlobeKey = self.settings.keyboardShowGlobeKey", state)
         self.assertIn('@Binding var showGlobe: Bool', custom)
         self.assertIn('showGlobe: self.$showExtraGlobeKey', preview)
-        self.assertIn('Toggle("Extra Globe Key", isOn: self.$showGlobe)', custom)
+        self.assertRegex(custom, r'Toggle\(isOn: self\.\$showGlobe\) \{\s+Label\("Extra Globe Key",')
         self.assertIn("var showsGlobeButton: Bool", keyboard)
         self.assertIn("self.needsInputModeSwitchKey && !self.showGlobeKey", keyboard)
         self.assertIn("var needsInputModeSwitchKey: Bool", config)
