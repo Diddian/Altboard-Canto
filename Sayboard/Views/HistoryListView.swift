@@ -49,6 +49,7 @@ struct HistoryListView: View {
   @State private var keyboardTestingText = ""
   @FocusState private var isKeyboardTestFocused: Bool
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.colorSchemeContrast) private var contrast
 
   private let store = HistoryStore.shared
 
@@ -85,10 +86,13 @@ struct HistoryListView: View {
   }
 
   private var privacyHeader: some View {
-    HStack(spacing: 10) {
+    HStack(alignment: .top, spacing: 12) {
       Image(systemName: "lock.fill")
-        .font(.title3)
-        .foregroundStyle(.green)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(Color(uiColor: .label))
+        .padding(9)
+        .background(Color.teal.opacity(0.16), in: Circle())
+        .accessibilityHidden(true)
       Text(
         """
         Your voice data never leaves your device — \
@@ -97,12 +101,16 @@ struct HistoryListView: View {
         Made to keep 100% of your data on your device.
         """
       )
-      .font(.subheadline.weight(.medium))
+      .font(.subheadline)
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(12)
-    .background(Color.green.opacity(0.12))
-    .clipShape(RoundedRectangle(cornerRadius: 10))
+    .padding(14)
+    .background(
+      Color(uiColor: .secondarySystemGroupedBackground),
+      in: RoundedRectangle(cornerRadius: 16, style: .continuous),
+    )
     .padding(.horizontal)
     .padding(.top, 12)
     .padding(.bottom, 4)
@@ -111,9 +119,11 @@ struct HistoryListView: View {
   private var keyboardTestingField: some View {
     HStack(spacing: 10) {
       Image(systemName: "keyboard")
+        .fontWeight(.semibold)
         .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
       TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
-        .font(.system(size: 18))
+        .font(.body)
         .lineLimit(1...4)
         .frame(minHeight: 52, alignment: .leading)
         .focused(self.$isKeyboardTestFocused)
@@ -135,10 +145,29 @@ struct HistoryListView: View {
     .padding(.vertical, 10)
     .frame(minHeight: 76)
     .background {
+      self.keyboardTestFieldSurface
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    .background {
       Color(uiColor: KeyboardPalette.backdrop)
         .ignoresSafeArea(edges: .bottom)
     }
     .overlay(alignment: .top) { Divider() }
+  }
+
+  private var keyboardTestFieldSurface: some View {
+    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    return shape
+      .fill(Color(uiColor: .secondarySystemGroupedBackground))
+      .overlay {
+        shape.strokeBorder(
+          self.isKeyboardTestFocused ? Color.accentColor : Color(uiColor: .separator),
+          lineWidth: self.isKeyboardTestFocused || self.contrast == .increased ? 2 : 1,
+        )
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 5)
   }
 
   private var recordsList: some View {

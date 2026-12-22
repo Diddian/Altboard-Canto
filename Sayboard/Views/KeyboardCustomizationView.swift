@@ -20,16 +20,34 @@ struct KeyboardCustomizationView: View {
 
   var body: some View {
     if self.showsTypingOptions {
-      Toggle("Auto-capitalization", isOn: self.$autoCapitalize)
-      Toggle("Auto-Correction", isOn: self.$autoCorrectionEnabled)
-      Toggle("Spell Check", isOn: self.$spellCheckingEnabled)
-      Toggle("Double-Space Period", isOn: self.$periodShortcut)
-      Toggle("Learn Touch Boundaries", isOn: self.$adaptiveTouchEnabled)
+      Toggle(isOn: self.$autoCapitalize) {
+        Label("Auto-capitalization", systemImage: "textformat")
+      }
+      Toggle(isOn: self.$autoCorrectionEnabled) {
+        Label("Auto-Correction", systemImage: "pencil")
+      }
+      Toggle(isOn: self.$spellCheckingEnabled) {
+        Label("Spell Check", systemImage: "checkmark.circle")
+      }
+      Toggle(isOn: self.$periodShortcut) {
+        Label("Double-Space Period", systemImage: "space")
+      }
+      Toggle(isOn: self.$adaptiveTouchEnabled) {
+        Label("Learn Touch Boundaries", systemImage: "hand.tap")
+      }
     }
-    Toggle("Extra Globe Key", isOn: self.$showGlobe)
-      .accessibilityHint("Optional keyboard switch at the far left of the action row")
-    Toggle("Settings Key", isOn: self.$showSettingsKey)
-    Toggle("Output Key", isOn: self.$showOutputButton)
-    Toggle("AI Key", isOn: self.$showAIButton)
+    Toggle(isOn: self.$showGlobe) {
+      Label("Extra Globe Key", systemImage: "globe")
+    }
+    .accessibilityHint("Optional keyboard switch at the far left of the action row")
+    Toggle(isOn: self.$showSettingsKey) {
+      Label("Settings Key", systemImage: "gearshape")
+    }
+    Toggle(isOn: self.$showOutputButton) {
+      Label("Output Key", systemImage: "character.bubble")
+    }
+    Toggle(isOn: self.$showAIButton) {
+      Label("AI Key", systemImage: "sparkles")
+    }
   }
 }
