@@ -59,6 +59,16 @@ struct SettingsView: View {
         }
       }
 
+      CompanionInstrumentHeader(
+        eyebrow: "Keyboard",
+        title: Text(LocalizedStringKey(self.selectedKeyboardKind.displayNameKey)),
+        symbol: "slider.horizontal.3",
+        isCompact: true,
+      )
+      .listRowInsets(EdgeInsets())
+      .listRowBackground(Color.clear)
+      .listRowSeparator(.hidden)
+
       #if APPSTORE
       PurchaseSection()
       #endif
