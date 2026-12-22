@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - work/altcanto-board-suggestions
+      - polish/companion-appearance-20261222
   workflow_dispatch:
   pull_request:
     branches:
@@ -51,7 +52,9 @@ jobs:
     name: Unsigned iOS development build
     if: >-
       github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions')
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/polish/companion-appearance-20261222' &&
+      startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')))
     permissions:
       contents: write
     runs-on: macos-15-intel
@@ -643,6 +646,9 @@ jobs:
         run: |
           set -euo pipefail
           IPA_NAME="AltCanto-Board-Development-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
+          if [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
+            IPA_NAME="AltCanto-Board-UI-Preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
+          fi
           IPA="dist/$IPA_NAME"
           cp dist/Altboard-Canto-SideStore.ipa "$IPA"
           test -s "$IPA"
@@ -685,6 +691,9 @@ jobs:
           TRACK="Development"
           if [[ "${GITHUB_REF:-}" == "refs/heads/work/altcanto-board-suggestions" ]]; then
             TRACK="PR 15 Preview"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
+            TRACK="UI Preview"
+            TAG="altboard-canto-ui-preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           fi
           NOTES_FILE="$RUNNER_TEMP/development-release.md"
           {
@@ -703,7 +712,7 @@ jobs:
           DIRECT="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$IPA_NAME"
           {
             echo "### Direct IPA download"
-            echo "[Download AltCanto Board Development #$GITHUB_RUN_NUMBER]($DIRECT)"
+            echo "[Download AltCanto Board $TRACK #$GITHUB_RUN_NUMBER]($DIRECT)"
             echo "[Build downloads](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)"
             echo "IPA SHA-256: \`$IPA_SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"
