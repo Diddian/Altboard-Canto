@@ -13,9 +13,9 @@
 
 A green Action confirms compilation and packaging, not iPhone input behavior.
 
-1. Install with SideStore. Enable Altboard and Apple's Emoji keyboard under
-   Settings > General > Keyboard > Keyboards. Hold the Globe key to choose
-   system Emoji (no more Altboard-specific Emoji view).
+1. Install with SideStore and enable Altboard under Settings > General >
+   Keyboard > Keyboards. Open Altboard in a text field and tap its Emoji key
+   to open the built-in chooser. Tap **ABC** to return to letters.
 2. **Numbers/Symbols P0 regression:** open 123 and #+= in both Alphabet and
    Symbols layouts. Confirm every key caption is visible: 0–9, - / : ; ( ),
    《》【】「」『』, . , ? ! ', £ € ¥ •. Type at least one character from
@@ -30,18 +30,20 @@ A green Action confirms compilation and packaging, not iPhone input behavior.
 6. Log build SHA, iOS version, expected vs actual, and screenshot in
    `docs/IPA-DEVICE-TEST-REPORT.md`.
 
-The system input-mode switch does not guarantee jumping directly to Emoji;
-choose it from the native keyboard menu.
+The Globe, when shown, opens the iOS keyboard menu. To use Apple’s Emoji
+keyboard instead, enable it in iOS Settings and select it from that menu.
 
-## Altboard-Canto: direct iPhone IPA
+## Altboard-Canto: iPhone development IPA
 
-**[Download the latest Altboard-Canto IPA](https://github.com/Diddian/Altboard-Canto/releases/download/altboard-canto-dev/Altboard-Canto-SideStore.ipa)**
+**[Browse Altboard-Canto development builds](https://github.com/Diddian/Altboard-Canto/releases)**
+
+Choose the newest numbered development build, open **Assets**, and download `Altboard-Canto-Development-<build>-<attempt>.ipa`. Earlier builds are still available on the same page.
 
 This fork's development IPA is an unsigned build for SideStore. It contains the iPhone app and the custom keyboard extension. SideStore must re-sign it before installation; it is not an App Store-signed IPA. GitHub Actions uses `actions/upload-artifact@v7` with `archive: false`, so the run's artifact is also a direct `.ipa`, not another ZIP wrapper.
 
 The **Alphabet** keyboard always accepts Latin typing. If Cantonese appears in Preferred Languages, it additionally suggests traditional Chinese candidates using offline **Jyutping / Yale / Sidney Lau** lookup without a separate EN/粵 key. The History tab contains a keyboard testing field; Settings > Diagnostics records privacy-safe haptic request traces.
 
-[Build workflow](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml) · [Current release](https://github.com/Diddian/Altboard-Canto/releases/tag/altboard-canto-dev) · [Development task tracker](docs/TASKS.md)
+[Build workflow](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml) · [Release history](https://github.com/Diddian/Altboard-Canto/releases) · [Development task tracker](docs/TASKS.md)
 
 
 <p align="center">
@@ -172,8 +174,8 @@ We are publishing the source code in good faith, with transparency being the mai
 
 The development branch adds a QWERTZ/QWERTY English keyboard with optional 粵拼 candidate input, an offline bundled indexed lexicon, per-key haptic strength and iOS-style key metrics. Microphone dictation remains available.
 
-- [Direct unsigned IPA for SideStore](https://github.com/Diddian/Altboard-Canto/releases/download/altboard-canto-dev/Altboard-Canto-SideStore.ipa). SideStore must re-sign the IPA before installing.
-- [Build runs and downloadable IPA artifacts](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml). Choose a successful run and download Altboard-Canto-Unsigned-IPA.
+- [Development IPAs for SideStore](https://github.com/Diddian/Altboard-Canto/releases). Open **Assets** on a numbered release. SideStore must re-sign the IPA before installing.
+- [Build runs and downloadable IPA artifacts](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml). Open a successful run and use **Download IPA from this run** in its summary while the artifact is available. GitHub sign-in is required.
 - [Jyutping implementation and remaining parity plan](docs/jyutping-ime-integration.md).
 
 To build locally, run python3 scripts/build-jyutping-lexicon.py before xcodegen generate to bundle the offline dictionary.
