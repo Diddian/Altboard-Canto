@@ -7,12 +7,6 @@ struct HistoryListView: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         self.keyboardTestingField
       }
-      .overlay {
-        if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer {
-          self.emptyState
-            .allowsHitTesting(false)
-        }
-      }
       .navigationTitle("History")
       .onAppear {
         self.loadRecordsIfChanged()
@@ -35,6 +29,8 @@ struct HistoryListView: View {
       .onChange(of: self.hasTextModel, initial: true) { if self.hasTextModel { self.isAIOfferClosed = true } }
   }
 
+  private static let maxContentWidth: CGFloat = 680
+
   @EnvironmentObject private var playerService: AudioPlayerService
   @EnvironmentObject private var speechService: SpeechRecognitionService
   @EnvironmentObject private var permissionService: PermissionService
@@ -50,6 +46,8 @@ struct HistoryListView: View {
   @FocusState private var isKeyboardTestFocused: Bool
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private let store = HistoryStore.shared
 
@@ -76,9 +74,8 @@ struct HistoryListView: View {
       Label {
         Text("No recordings yet")
       } icon: {
-        Image("tab-history")
-          .resizable()
-          .frame(width: 48, height: 48)
+        Image(systemName: "waveform")
+          .accessibilityHidden(true)
       }
     } description: {
       Text("Your transcriptions will appear here.")
@@ -112,45 +109,54 @@ struct HistoryListView: View {
       in: RoundedRectangle(cornerRadius: 16, style: .continuous),
     )
     .padding(.horizontal)
-    .padding(.top, 12)
-    .padding(.bottom, 4)
   }
 
   private var keyboardTestingField: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "keyboard")
-        .fontWeight(.semibold)
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
-      TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
-        .font(.body)
-        .lineLimit(1...4)
-        .frame(minHeight: 52, alignment: .leading)
-        .focused(self.$isKeyboardTestFocused)
-        .textInputAutocapitalization(.sentences)
-        .accessibilityLabel("Keyboard test input")
-      Button {
-        self.isKeyboardTestFocused = false
-        self.keyboardTestingText = ""
-      } label: {
-        Image(systemName: "xmark.circle.fill")
+    VStack(alignment: .leading, spacing: 5) {
+      if !self.dynamicTypeSize.isAccessibilitySize {
+        Label("Keyboard", systemImage: "keyboard")
+          .font(.subheadline.weight(.semibold))
           .foregroundStyle(.secondary)
-          .frame(width: 32, height: 44)
-          .contentShape(Rectangle())
+          .accessibilityHidden(true)
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Close test keyboard and clear test text")
+
+      HStack(spacing: 8) {
+        TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
+          .font(.body)
+          .lineLimit(1...(self.dynamicTypeSize.isAccessibilitySize ? 2 : 4))
+          .frame(minHeight: 44, alignment: .leading)
+          .focused(self.$isKeyboardTestFocused)
+          .textInputAutocapitalization(.sentences)
+          .accessibilityLabel("Keyboard test input")
+
+        Button {
+          self.isKeyboardTestFocused = false
+          self.keyboardTestingText = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.title3)
+            .foregroundStyle(.secondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close test keyboard and clear test text")
+      }
+      .padding(.leading, 14)
+      .padding(.trailing, 4)
+      .padding(.vertical, 4)
+      .background {
+        self.keyboardTestFieldSurface
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
     }
     .padding(.horizontal, 16)
-    .padding(.vertical, 10)
-    .frame(minHeight: 76)
+    .padding(.vertical, 8)
+    .frame(maxWidth: Self.maxContentWidth)
+    .frame(maxWidth: .infinity)
     .background {
-      self.keyboardTestFieldSurface
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-    .background {
-      Color(uiColor: KeyboardPalette.backdrop)
+      Color(uiColor: .systemGroupedBackground)
         .ignoresSafeArea(edges: .bottom)
     }
     .overlay(alignment: .top) { Divider() }
@@ -166,46 +172,46 @@ struct HistoryListView: View {
           lineWidth: self.isKeyboardTestFocused || self.contrast == .increased ? 2 : 1,
         )
       }
-      .padding(.horizontal, 8)
-      .padding(.vertical, 5)
   }
 
   private var recordsList: some View {
     ScrollView {
-      LazyVStack(spacing: 0) {
+      LazyVStack(spacing: 12) {
         if self.showsSetupCard {
           SetupCardView(checklist: self.setupChecklist)
             .historyCard()
         }
         if self.showsAIOffer {
           AIButtonOfferCard {
-            withAnimation { self.isAIOfferClosed = true }
+            withAnimation(self.reduceMotion ? nil : .default) { self.isAIOfferClosed = true }
           }
           .historyCard()
         }
-        self.privacyHeader
-        ForEach(self.records) { record in
-          VStack(spacing: 0) {
-            if record.id != self.records.first?.id {
-              Divider()
-            }
-            HistoryRowView(
-              record: record,
-              onDelete: { self.deleteRecord(id: record.id) },
-              onCorrection: { corrected in
-                let saved = self.store.saveCorrectedTranscript(
-                  id: record.id, corrected: corrected
-                )
-                if saved { self.loadRecords() }
-                return saved
-              }
-            )
-            .padding(.horizontal)
-            .padding(.vertical, 18)
-          }
+        if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer {
+          self.emptyState
+            .historyCard()
         }
+        ForEach(self.records) { record in
+          HistoryRowView(
+            record: record,
+            onDelete: { self.deleteRecord(id: record.id) },
+            onCorrection: { corrected in
+              let saved = self.store.saveCorrectedTranscript(
+                id: record.id, corrected: corrected
+              )
+              if saved { self.loadRecords() }
+              return saved
+            }
+          )
+          .historyCard()
+        }
+        self.privacyHeader
       }
+      .frame(maxWidth: Self.maxContentWidth)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 12)
     }
+    .background(Color(uiColor: .systemGroupedBackground))
     .scrollDismissesKeyboard(.interactively)
     .simultaneousGesture(
       TapGesture().onEnded {
@@ -229,7 +235,7 @@ struct HistoryListView: View {
   private func deleteRecord(id: UUID) {
     self.playerService.stop()
     self.store.deleteRecord(id: id)
-    withAnimation(.easeInOut(duration: 0.35)) {
+    withAnimation(self.reduceMotion ? nil : .easeInOut(duration: 0.35)) {
       self.records.removeAll { $0.id == id }
     }
   }
@@ -241,8 +247,8 @@ extension View {
     self
       .padding(.horizontal, 16)
       .padding(.vertical, 14)
-      .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-      .padding(.horizontal)
-      .padding(.top, 12)
+      .background(Color(uiColor: .secondarySystemGroupedBackground),
+                  in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .padding(.horizontal, 16)
   }
 }

@@ -28,6 +28,7 @@
     "Sayboard/Views/DiagnosticsView.swift": "tracked",
     "Sayboard/Views/FeedbackSection.swift": "tracked",
     "Sayboard/Views/HistoryListView.swift": "tracked",
+    "Sayboard/Views/HistoryRowView.swift": "tracked",
     "Sayboard/Views/KeyboardCustomizationView.swift": "tracked",
     "Sayboard/Views/KeyboardSettingsView.swift": "tracked",
     "Sayboard/Views/LLMModelsSection.swift": "tracked",
@@ -190,6 +191,125 @@
           "owner": "Sayboard/Views/SettingsView.swift",
           "condition": "APPSTORE configuration only",
           "id": "settings.purchase-section"
+        },
+        {
+          "label": "Keyboard",
+          "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+          "children": [
+            {
+              "label": "Keyboard Type",
+              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+              "condition": "Microphone Only / Symbols / Alphabet",
+              "id": "settings.keyboard.keyboard-type"
+            },
+            {
+              "label": "Microphone Layout",
+              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+              "condition": "Microphone Only; Default / Compact",
+              "id": "settings.keyboard.microphone-layout"
+            },
+            {
+              "label": "Key Order",
+              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+              "condition": "Alphabet; QWERTY (English) / QWERTZ / German (Ä Ö Ü ß)",
+              "id": "settings.keyboard.key-order"
+            },
+            {
+              "label": "Long-press delay / Reset long-press delay",
+              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+              "setting": "SharedKey.keyboardHoldMilliseconds",
+              "source_anchor": "LabeledContent(\"Long-press delay\"",
+              "id": "settings.keyboard.hold-delay"
+            },
+            {
+              "label": "Keyboard Customization",
+              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+              "children": [
+                {
+                  "label": "Auto-capitalization",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardAutoCapitalizationEnabled",
+                  "source_anchor": "Label(\"Auto-capitalization\"",
+                  "id": "settings.keyboard.customization.auto-capitalization",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Auto-Correction",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardAutoCorrectionEnabled",
+                  "source_anchor": "Label(\"Auto-Correction\"",
+                  "id": "settings.keyboard.customization.auto-correction",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Spell Check",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardSpellCheckingEnabled",
+                  "source_anchor": "Label(\"Spell Check\"",
+                  "id": "settings.keyboard.customization.spell-check",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Double-Space Period",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.periodShortcutEnabled",
+                  "source_anchor": "Label(\"Double-Space Period\"",
+                  "id": "settings.keyboard.customization.double-space-period",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Learn Touch Boundaries",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardAdaptiveTouchEnabled",
+                  "source_anchor": "Label(\"Learn Touch Boundaries\"",
+                  "id": "settings.keyboard.customization.learn-touch-boundaries",
+                  "condition": "Alphabet keyboard"
+                },
+                {
+                  "label": "Extra Globe Key",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardShowGlobeKey",
+                  "source_anchor": "\"Extra Globe Key\"",
+                  "id": "settings.keyboard.customization.extra-globe-key",
+                  "condition": "off by default"
+                },
+                {
+                  "label": "Settings Key",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardShowSettingsKey",
+                  "source_anchor": "\"Settings Key\"",
+                  "id": "settings.keyboard.customization.settings-key"
+                },
+                {
+                  "label": "Output Key",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardShowOutputLanguageButton",
+                  "source_anchor": "\"Output Key\"",
+                  "id": "settings.keyboard.customization.output-key"
+                },
+                {
+                  "label": "AI Key",
+                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
+                  "setting": "SharedKey.keyboardShowAIButton",
+                  "source_anchor": "\"AI Key\"",
+                  "condition": "runtime toolbar also needs a usable text model",
+                  "id": "settings.keyboard.customization.ai-key"
+                }
+              ],
+              "initially_expanded": false,
+              "id": "settings.keyboard.customization",
+              "icon": "slider.horizontal.3",
+              "source_anchor": "Label(\"Keyboard Customization\", systemImage:"
+            },
+            {
+              "label": "Interactive keyboard preview (tap keys for haptics; extra Globe when enabled)",
+              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
+              "condition": "visible inline; selected layout",
+              "id": "settings.keyboard.preview",
+              "note": "No redundant Preview heading."
+            }
+          ],
+          "id": "settings.keyboard"
         },
         {
           "label": "Speech & AI",
@@ -405,125 +525,6 @@
             }
           ],
           "id": "settings.speech-ai"
-        },
-        {
-          "label": "Keyboard",
-          "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-          "children": [
-            {
-              "label": "Keyboard Type",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "condition": "Microphone Only / Symbols / Alphabet",
-              "id": "settings.keyboard.keyboard-type"
-            },
-            {
-              "label": "Microphone Layout",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "condition": "Microphone Only; Default / Compact",
-              "id": "settings.keyboard.microphone-layout"
-            },
-            {
-              "label": "Key Order",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "condition": "Alphabet; QWERTY (English) / QWERTZ / German (Ä Ö Ü ß)",
-              "id": "settings.keyboard.key-order"
-            },
-            {
-              "label": "Long-press delay / Reset long-press delay",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "setting": "SharedKey.keyboardHoldMilliseconds",
-              "source_anchor": "LabeledContent(\"Long-press delay\"",
-              "id": "settings.keyboard.hold-delay"
-            },
-            {
-              "label": "Keyboard Customization",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "children": [
-                {
-                  "label": "Auto-capitalization",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardAutoCapitalizationEnabled",
-                  "source_anchor": "Label(\"Auto-capitalization\"",
-                  "id": "settings.keyboard.customization.auto-capitalization",
-                  "condition": "Alphabet keyboard"
-                },
-                {
-                  "label": "Auto-Correction",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardAutoCorrectionEnabled",
-                  "source_anchor": "Label(\"Auto-Correction\"",
-                  "id": "settings.keyboard.customization.auto-correction",
-                  "condition": "Alphabet keyboard"
-                },
-                {
-                  "label": "Spell Check",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardSpellCheckingEnabled",
-                  "source_anchor": "Label(\"Spell Check\"",
-                  "id": "settings.keyboard.customization.spell-check",
-                  "condition": "Alphabet keyboard"
-                },
-                {
-                  "label": "Double-Space Period",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.periodShortcutEnabled",
-                  "source_anchor": "Label(\"Double-Space Period\"",
-                  "id": "settings.keyboard.customization.double-space-period",
-                  "condition": "Alphabet keyboard"
-                },
-                {
-                  "label": "Learn Touch Boundaries",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardAdaptiveTouchEnabled",
-                  "source_anchor": "Label(\"Learn Touch Boundaries\"",
-                  "id": "settings.keyboard.customization.learn-touch-boundaries",
-                  "condition": "Alphabet keyboard"
-                },
-                {
-                  "label": "Extra Globe Key",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardShowGlobeKey",
-                  "source_anchor": "\"Extra Globe Key\"",
-                  "id": "settings.keyboard.customization.extra-globe-key",
-                  "condition": "off by default"
-                },
-                {
-                  "label": "Settings Key",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardShowSettingsKey",
-                  "source_anchor": "\"Settings Key\"",
-                  "id": "settings.keyboard.customization.settings-key"
-                },
-                {
-                  "label": "Output Key",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardShowOutputLanguageButton",
-                  "source_anchor": "\"Output Key\"",
-                  "id": "settings.keyboard.customization.output-key"
-                },
-                {
-                  "label": "AI Key",
-                  "owner": "Sayboard/Views/KeyboardCustomizationView.swift",
-                  "setting": "SharedKey.keyboardShowAIButton",
-                  "source_anchor": "\"AI Key\"",
-                  "condition": "runtime toolbar also needs a usable text model",
-                  "id": "settings.keyboard.customization.ai-key"
-                }
-              ],
-              "initially_expanded": false,
-              "id": "settings.keyboard.customization",
-              "icon": "slider.horizontal.3",
-              "source_anchor": "Label(\"Keyboard Customization\", systemImage:"
-            },
-            {
-              "label": "Interactive keyboard preview (tap keys for haptics; extra Globe when enabled)",
-              "owner": "Sayboard/Views/KeyboardSettingsView.swift",
-              "condition": "visible inline; selected layout",
-              "id": "settings.keyboard.preview",
-              "note": "No redundant Preview heading."
-            }
-          ],
-          "id": "settings.keyboard"
         },
         {
           "label": "App",

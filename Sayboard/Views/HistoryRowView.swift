@@ -36,6 +36,7 @@ struct HistoryRowView: View {
   }
 
   @EnvironmentObject private var playerService: AudioPlayerService
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var isExpanded = false
   @State private var copied = false
   @State private var isEditing = false
@@ -62,15 +63,33 @@ struct HistoryRowView: View {
   }
 
   private var headerRow: some View {
-    HStack {
-      Text(self.record.date, format: Date.FormatStyle(date: .abbreviated, time: .shortened))
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-      Spacer()
+    ViewThatFits(in: .horizontal) {
+      HStack(alignment: .center, spacing: 8) {
+        self.dateLabel.fixedSize(horizontal: true, vertical: false)
+        Spacer(minLength: 0)
+        self.recordActions
+      }
+      VStack(alignment: .leading, spacing: 4) {
+        self.dateLabel
+        self.recordActions
+          .frame(maxWidth: .infinity, alignment: .trailing)
+      }
+    }
+  }
+
+  private var dateLabel: some View {
+    Text(self.record.date, format: Date.FormatStyle(date: .abbreviated, time: .shortened))
+      .font(.subheadline)
+      .foregroundStyle(.secondary)
+  }
+
+  private var recordActions: some View {
+    HStack(spacing: 4) {
       self.editButton
       self.copyButton
       self.deleteButton
     }
+    .fixedSize(horizontal: true, vertical: false)
   }
 
   @ViewBuilder
@@ -118,7 +137,8 @@ struct HistoryRowView: View {
       Image(systemName: "pencil")
         .font(.system(size: 16))
         .foregroundStyle(.secondary)
-        .frame(width: 28, height: 28)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Correct recognized speech")
@@ -182,12 +202,12 @@ struct HistoryRowView: View {
   private var copyButton: some View {
     Button {
       UIPasteboard.general.string = self.displayedText
-      withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+      withAnimation(self.reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.5)) {
         self.copied = true
       }
       let delay = 0.75
       DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
+        withAnimation(self.reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.5)) {
           self.copied = false
         }
       }
@@ -196,7 +216,9 @@ struct HistoryRowView: View {
         .resizable()
         .frame(width: 18, height: 18)
         .foregroundStyle(self.copied ? .blue : .secondary)
-        .scaleEffect(self.copied ? 1.2 : 1.0)
+        .scaleEffect(self.copied && !self.reduceMotion ? 1.2 : 1.0)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Copy Transcript")
@@ -211,6 +233,8 @@ struct HistoryRowView: View {
         .resizable()
         .frame(width: 18, height: 18)
         .foregroundStyle(.secondary)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Delete")

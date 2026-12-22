@@ -30,6 +30,22 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
     - Complete Setup
     - Low storage warning
   - Purchase section (APPSTORE configuration only)
+  - Keyboard
+    - Keyboard Type (Microphone Only / Symbols / Alphabet)
+    - Microphone Layout (Microphone Only; Default / Compact)
+    - Key Order (Alphabet; QWERTY (English) / QWERTZ / German (Ä Ö Ü ß))
+    - Long-press delay / Reset long-press delay
+    - Keyboard Customization (initially collapsed)
+      - Auto-capitalization (Alphabet keyboard)
+      - Auto-Correction (Alphabet keyboard)
+      - Spell Check (Alphabet keyboard)
+      - Double-Space Period (Alphabet keyboard)
+      - Learn Touch Boundaries (Alphabet keyboard)
+      - Extra Globe Key (off by default)
+      - Settings Key
+      - Output Key
+      - AI Key (runtime toolbar also needs a usable text model)
+    - Interactive keyboard preview (tap keys for haptics; extra Globe when enabled) (visible inline; selected layout)
   - Speech & AI
     - Language Priority (initially expanded)
       - Preferred Languages: numbered, draggable ordering
@@ -64,22 +80,6 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
       - Long Press Action (configurable now; requires a downloaded text model to run)
       - Writing Style (initially collapsed)
         - Per-App Style
-  - Keyboard
-    - Keyboard Type (Microphone Only / Symbols / Alphabet)
-    - Microphone Layout (Microphone Only; Default / Compact)
-    - Key Order (Alphabet; QWERTY (English) / QWERTZ / German (Ä Ö Ü ß))
-    - Long-press delay / Reset long-press delay
-    - Keyboard Customization (initially collapsed)
-      - Auto-capitalization (Alphabet keyboard)
-      - Auto-Correction (Alphabet keyboard)
-      - Spell Check (Alphabet keyboard)
-      - Double-Space Period (Alphabet keyboard)
-      - Learn Touch Boundaries (Alphabet keyboard)
-      - Extra Globe Key (off by default)
-      - Settings Key
-      - Output Key
-      - AI Key (runtime toolbar also needs a usable text model)
-    - Interactive keyboard preview (tap keys for haptics; extra Globe when enabled) (visible inline; selected layout)
   - App
     - History & Storage (initially collapsed)
       - Voice Notes
