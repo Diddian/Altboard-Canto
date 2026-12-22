@@ -57,7 +57,7 @@ jobs:
       startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')))
     permissions:
       contents: write
-    runs-on: ${{ github.ref == 'refs/heads/polish/companion-appearance-20261222' && 'macos-15' || 'macos-15-intel' }}
+    runs-on: ${{ github.ref == 'refs/heads/polish/companion-appearance-20261222' && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
     steps:
       - name: Checkout source
@@ -510,7 +510,7 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm/repositories
             ${{ runner.temp }}/AltboardDerived/SourcePackages/repositories
-          key: swiftpm-repositories-v1-macos-15-${{ runner.arch == 'ARM64' && 'arm64' || 'intel' }}-xcode-26.2-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
+          key: swiftpm-repositories-v1-${{ runner.arch == 'ARM64' && 'macos-26-arm64' || 'macos-15-intel' }}-xcode-26.2-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
 
       - name: Compile for physical iPhone without code signing
         shell: bash
