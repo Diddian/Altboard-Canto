@@ -13,9 +13,10 @@ struct EmojiKeyboardView: View {
   @State private var searchResults = [EmojiCatalogEntry]()
   @State private var searchShift = false
   @State private var selectedGroup = "Recent"
-  @State private var recent = EmojiCatalog.common
+  @State private var recent = Array(EmojiCatalog.common.prefix(EmojiRecentsStore.pageSize))
   @State private var pageIndex: Int? = 0
   @State private var tonePickerCells = Set<String>()
+  @State private var pendingRecentRemoval: EmojiCatalogEntry?
 
   private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 8)
   private static let categories: [(name: String, icon: String)] = [
@@ -36,11 +37,7 @@ struct EmojiKeyboardView: View {
     let recentEntries = self.recent.map {
       EmojiCatalogEntry(group: "Recent", name: $0, emoji: $0)
     }
-    var entries = [(group: String, entries: [EmojiCatalogEntry])]()
-    for start in stride(from: 0, to: recentEntries.count, by: 24) {
-      entries.append(("Recent", Array(recentEntries[start..<min(start + 24,
-                                                               recentEntries.count)])))
-    }
+    var entries: [(group: String, entries: [EmojiCatalogEntry])] = [("Recent", recentEntries)]
     entries += EmojiCatalog.categorizedPages.map {
       (group: $0.group, entries: $0.emoji)
     }
@@ -53,11 +50,19 @@ struct EmojiKeyboardView: View {
         .padding(.top, KeyboardLayoutGeometry.alphabetToolbarTopInset.kbScaled)
         .padding(.bottom, KeyboardLayoutGeometry.alphabetToolbarBottomInset.kbScaled)
 
-      Group {
-        if self.searchActive {
-          self.searchKeypad
-        } else {
-          self.emojiPager
+      ZStack {
+        Group {
+          if self.searchActive {
+            self.searchKeypad
+          } else {
+            self.emojiPager
+          }
+        }
+        .allowsHitTesting(self.pendingRecentRemoval == nil)
+        .accessibilityHidden(self.pendingRecentRemoval != nil)
+
+        if let entry = self.pendingRecentRemoval {
+          self.recentRemovalPrompt(entry)
         }
       }
       .frame(height: 3 * KeyboardChromeMetrics.keyHeight
@@ -68,8 +73,13 @@ struct EmojiKeyboardView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .onAppear { self.recent = EmojiCatalog.recent() }
-    .onDisappear { self.tonePickerCells.removeAll() }
+    .onDisappear {
+      self.tonePickerCells.removeAll()
+      self.pendingRecentRemoval = nil
+    }
+    .onChange(of: self.searchActive) { _, _ in self.pendingRecentRemoval = nil }
     .onChange(of: self.search) { previous, query in
+      self.pendingRecentRemoval = nil
       self.pageIndex = 0
       self.refreshSearchShift()
       self.searchResults = self.results(for: query)
@@ -78,6 +88,7 @@ struct EmojiKeyboardView: View {
       }
     }
     .onChange(of: self.pageIndex) { _, index in
+      self.pendingRecentRemoval = nil
       guard let index, self.pages.indices.contains(index) else { return }
       self.selectedGroup = self.pages[index].group
     }
@@ -113,31 +124,7 @@ struct EmojiKeyboardView: View {
         ScrollView(.horizontal) {
           LazyHStack(spacing: 0) {
             ForEach(pages.indices, id: \.self) { index in
-              LazyVGrid(columns: self.columns,
-                        spacing: KeyboardLayoutGeometry.alphabetRowSpacing.kbScaled) {
-                ForEach(Array(pages[index].entries.enumerated()),
-                        id: \.offset) { column, entry in
-                  EmojiTouchCell(
-                    entry: entry,
-                    column: column % 8,
-                    row: column / 8,
-                    cellWidth: max(1, (geometry.size.width - 10.kbScaled) / 8),
-                    pagerSize: geometry.size,
-                    onChoosingChanged: { choosing in
-                      let id = "\(index):\(column)"
-                      if choosing { self.tonePickerCells.insert(id) }
-                      else { self.tonePickerCells.remove(id) }
-                    },
-                    onChoose: { choice, tone in
-                      self.selectEmoji(choice, tone: tone)
-                    }
-                  )
-                }
-              }
-              .padding(.horizontal, 5.kbScaled)
-              .frame(width: geometry.size.width, height: geometry.size.height,
-                     alignment: .top)
-              .id(index)
+              self.emojiPage(pages[index], index: index, size: geometry.size)
             }
           }
           .scrollTargetLayout()
@@ -149,6 +136,97 @@ struct EmojiKeyboardView: View {
         .scrollClipDisabled()
       }
     }
+  }
+
+  private func emojiPage(
+    _ page: (group: String, entries: [EmojiCatalogEntry]), index: Int, size: CGSize
+  ) -> some View {
+    let isRecentPage = page.group == "Recent"
+    return LazyVGrid(columns: self.columns,
+              spacing: KeyboardLayoutGeometry.alphabetRowSpacing.kbScaled) {
+      ForEach(Array(page.entries.enumerated()),
+              id: \.offset) { column, entry in
+        EmojiTouchCell(
+          entry: entry,
+          column: column % 8,
+          row: column / 8,
+          cellWidth: max(1, (size.width - 10.kbScaled) / 8),
+          pagerSize: size,
+          onChoosingChanged: { choosing in
+            let id = "\(index):\(column)"
+            if choosing { self.tonePickerCells.insert(id) }
+            else { self.tonePickerCells.remove(id) }
+          },
+          onChoose: { choice, tone in
+            self.selectEmoji(choice, tone: tone)
+          },
+          onHoldRecent: isRecentPage ? { self.showRecentRemoval(entry) } : nil,
+          onRemoveRecent: isRecentPage ? { self.removeRecent(entry.emoji) } : nil,
+        )
+        .id(entry.emoji)
+      }
+    }
+    .padding(.horizontal, 5.kbScaled)
+    .frame(width: size.width, height: size.height,
+           alignment: .top)
+    .overlay {
+      if isRecentPage, page.entries.isEmpty {
+        Text("No recent emoji", tableName: "EmojiRecents")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .id(index)
+  }
+
+  private func showRecentRemoval(_ entry: EmojiCatalogEntry) {
+    guard self.pendingRecentRemoval == nil, self.recent.contains(entry.emoji) else { return }
+    self.pendingRecentRemoval = entry
+  }
+
+  private func removeRecent(_ emoji: String) {
+    self.pendingRecentRemoval = nil
+    EmojiCatalog.removeRecent(emoji)
+    self.recent.removeAll { $0 == emoji }
+  }
+
+  private func recentRemovalPrompt(_ entry: EmojiCatalogEntry) -> some View {
+    ScrollView {
+      VStack(spacing: 5.kbScaled) {
+        Text(verbatim: EmojiCatalog.emoji(entry.emoji, withTone: EmojiCatalog.preferredTone))
+          .font(.system(size: 30.kbScaled))
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 12.kbScaled) { self.recentRemovalActions(entry) }
+          VStack(spacing: 4.kbScaled) { self.recentRemovalActions(entry) }
+        }
+      }
+      .padding(.vertical, 8.kbScaled)
+      .padding(.horizontal, 12.kbScaled)
+      .frame(maxWidth: .infinity)
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(Color(uiColor: KeyboardPalette.backdrop))
+    .accessibilityElement(children: .contain)
+    .accessibilityAddTraits(.isModal)
+  }
+
+  @ViewBuilder
+  private func recentRemovalActions(_ entry: EmojiCatalogEntry) -> some View {
+    Button(role: .cancel) {
+      self.pendingRecentRemoval = nil
+    } label: {
+      Text("Cancel", tableName: "EmojiRecents")
+        .frame(minHeight: 44.kbScaled)
+    }
+    .buttonStyle(.bordered)
+    Button(role: .destructive) {
+      self.removeRecent(entry.emoji)
+    } label: {
+      Text("Remove from Recents", tableName: "EmojiRecents")
+        .frame(minHeight: 44.kbScaled)
+    }
+    .buttonStyle(.borderedProminent)
   }
 
   private func selectEmoji(_ choice: String, tone: Int? = nil) {
@@ -377,6 +455,8 @@ private struct EmojiTouchCell: View {
   let pagerSize: CGSize
   let onChoosingChanged: (Bool) -> Void
   let onChoose: (String, Int?) -> Void
+  let onHoldRecent: (() -> Void)?
+  let onRemoveRecent: (() -> Void)?
 
   @Environment(\.layoutDirection) private var layoutDirection
   @State private var pressed = false
@@ -386,7 +466,8 @@ private struct EmojiTouchCell: View {
   @State private var holdTask: Task<Void, Never>?
 
   private var variants: [EmojiCatalogEntry] {
-    EmojiCatalog.skinVariants(for: self.entry.emoji)
+    guard self.onHoldRecent == nil else { return [] }
+    return EmojiCatalog.skinVariants(for: self.entry.emoji)
   }
 
   private var pickerGeometry: EmojiTonePickerGeometry {
@@ -427,7 +508,7 @@ private struct EmojiTouchCell: View {
       .overlay {
         ImmediateKeyTouchSurface(
           onBegan: { point in self.begin(at: point) },
-          onMoved: { point, _ in self.move(to: point) },
+          onMoved: { point, start in self.trackTouch(at: point, from: start) },
           onEnded: { point in self.end(at: point) },
           onCancelled: { self.cancel() }
         )
@@ -452,6 +533,14 @@ private struct EmojiTouchCell: View {
         ), nil)
       }
       .accessibilityActions {
+        if let onRemoveRecent = self.onRemoveRecent {
+          Button(role: .destructive) {
+            self.cancel()
+            onRemoveRecent()
+          } label: {
+            Text("Remove from Recents", tableName: "EmojiRecents")
+          }
+        }
         ForEach(self.variants) { variant in
           Button(variant.name) {
             self.cancel()
@@ -499,16 +588,31 @@ private struct EmojiTouchCell: View {
     self.cancel()
     self.pressed = true
     self.latestTouch = point
-    guard self.variants.count > 1 else { return }
+    let showRemoval = self.onHoldRecent
+    guard showRemoval != nil || self.variants.count > 1 else { return }
     let delay = SharedSettings().keyboardHoldMilliseconds
     self.holdTask = Task { @MainActor in
       do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
       guard !Task.isCancelled, self.pressed else { return }
       FeatureDiagnostics.record(.keyboardHold, .completed)
+      if let showRemoval {
+        self.cancel()
+        showRemoval()
+        KeyboardHaptics.key()
+        return
+      }
       self.setChoosing(true)
       self.updateSelection()
       KeyboardHaptics.key()
     }
+  }
+
+  private func trackTouch(at point: CGPoint, from start: CGPoint) {
+    if self.onHoldRecent != nil, hypot(point.x - start.x, point.y - start.y) > 12.kbScaled {
+      self.holdTask?.cancel()
+      self.holdTask = nil
+    }
+    self.move(to: point)
   }
 
   private func move(to point: CGPoint) {

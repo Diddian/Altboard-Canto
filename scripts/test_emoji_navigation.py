@@ -132,7 +132,8 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn("atX: Double(self.latestTouch.x), y: Double(self.latestTouch.y)", cell)
         self.assertNotIn("initialX", cell)
         self.assertNotIn("40.kbScaled -", cell)
-        self.assertIn("pagerSize: geometry.size", self.emoji)
+        self.assertIn("pagerSize: size", self.emoji)
+        self.assertIn("self.emojiPage(pages[index], index: index, size: geometry.size)", self.emoji)
         self.assertIn(".offset(x: CGFloat(self.pickerGeometry.centerOffsetX)", cell)
         self.assertIn("y: CGFloat(self.pickerGeometry.originY)", cell)
         self.assertIn("ForEach(0..<geometry.rows", cell)
@@ -140,6 +141,34 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertNotIn("self.variants.prefix", cell)
         self.assertIn(".accessibilityActions {", cell)
         self.assertIn("ForEach(self.variants)", cell)
+
+    def test_recent_hold_is_scoped_and_consumed_without_inserting_on_release(self):
+        self.assertIn('let isRecentPage = page.group == "Recent"', self.emoji)
+        self.assertIn("onHoldRecent: isRecentPage ? { self.showRecentRemoval(entry) } : nil", self.emoji)
+        self.assertIn("onRemoveRecent: isRecentPage ? { self.removeRecent(entry.emoji) } : nil", self.emoji)
+        begin = function(self.emoji, "begin")
+        hold = begin.split("if let showRemoval", 1)[1].split("self.setChoosing(true)", 1)[0]
+        self.assertLess(hold.index("self.cancel()"), hold.index("showRemoval()"))
+        self.assertIn("return", hold)
+        self.assertNotIn("self.onChoose(", hold)
+        self.assertIn("guard self.pressed else { return }", function(self.emoji, "end"))
+        self.assertIn("self.holdTask?.cancel()", function(self.emoji, "trackTouch"))
+
+    def test_recent_removal_uses_native_cancel_and_voiceover_remove_actions(self):
+        self.assertIn("private func removeRecent(", self.emoji)
+        remove = function(self.emoji, "removeRecent")
+        self.assertIn("EmojiCatalog.removeRecent(emoji)", remove)
+        self.assertIn("self.recent.removeAll { $0 == emoji }", remove)
+        self.assertNotRegex(remove, r"insert|onChoose|preferredTone")
+        self.assertIn('.accessibilityAddTraits(.isModal)', self.emoji)
+        self.assertIn('.allowsHitTesting(self.pendingRecentRemoval == nil)', self.emoji)
+        prompt = function(self.emoji, "recentRemovalActions")
+        self.assertIn("Button(role: .cancel)", prompt)
+        self.assertIn("Button(role: .destructive)", prompt)
+        self.assertIn("self.removeRecent(entry.emoji)", prompt)
+        actions = self.emoji.split(".accessibilityActions {", 1)[1].split(".onDisappear", 1)[0]
+        self.assertIn("onRemoveRecent()", actions)
+        self.assertIn("ForEach(self.variants)", actions)
 
     def test_tone_picker_releases_scroll_on_end_cancel_and_disappearance(self):
         self.assertIn("tonePickerCells = Set<String>()", self.emoji)
