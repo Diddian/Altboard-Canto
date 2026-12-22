@@ -111,7 +111,7 @@ struct SettingsView: View {
           AppLanguageListView()
         } label: {
           LabeledContent {
-            Text(verbatim: nativeLanguageNames[self.appLanguage] ?? self.appLanguage)
+            Text(verbatim: SpeechLanguageNames.name(for: self.appLanguage))
               .foregroundStyle(.secondary)
           } label: {
             Label("App Language", systemImage: "globe")

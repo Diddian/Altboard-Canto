@@ -70,7 +70,6 @@ private struct KeyboardInputSetupSelection: Equatable {
 
 private struct KeyboardInputSetupOptions: View {
   @Binding var selection: KeyboardInputSetupSelection
-  @Environment(\.locale) private var locale
 
   private var otherDictionaries: [String] {
     let codes = LatinWordSuggestionPolicy.preferredCodes(UITextChecker.availableLanguages)
@@ -211,12 +210,7 @@ private struct KeyboardInputSetupOptions: View {
   }
 
   private func languageName(_ language: String) -> String {
-    switch language {
-    case "yue": "廣東話 · 香港繁體"
-    case "de": "Deutsch"
-    case "en": "English"
-    default: self.locale.localizedString(forLanguageCode: language) ?? language.uppercased()
-    }
+    SpeechLanguageNames.name(for: language)
   }
 
   private func methodName(_ mode: ChineseInputMode) -> LocalizedStringKey {

@@ -249,15 +249,7 @@ struct ConversationView: View {
 
   private func nativeLanguageName(_ code: String) -> String {
     if code.isEmpty { return "Auto" }
-    let normalized = code.lowercased()
-    if normalized == "yue" { return "粵語" }
-    if normalized == "zh-hans" { return "简体中文" }
-    if normalized == "zh" { return "中文" }
-    if normalized == "zh-hant" { return "繁體中文" }
-    let locale = Locale(identifier: normalized)
-    return locale.localizedString(forLanguageCode: normalized)
-      ?? Locale(identifier: "en").localizedString(forLanguageCode: normalized)
-      ?? normalized.uppercased()
+    return SpeechLanguageNames.name(for: code)
   }
 
   private func localeText(_ key: String, target: VoiceOutputTarget) -> String {

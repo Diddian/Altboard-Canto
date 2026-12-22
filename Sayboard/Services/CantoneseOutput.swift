@@ -21,19 +21,28 @@ enum CantoneseOutput {
   static func normalizeDictation(
     _ text: String, options: VoiceOutputConfiguration, preferredLanguages: [String]
   ) -> String {
-    if options.target == .original, preferredLanguages.first == "yue" {
-      return normalize(text)
+    if options.target == .original {
+      switch preferredLanguages.first {
+      case "yue", "zh-hant": return normalize(text)
+      case "zh-hans":
+        return hasChineseText(text) ? VoiceOutputScriptPolicy.simplify(text) : text
+      default: break
+      }
     }
     return normalizeForOutput(text, options: options)
   }
 
   static func normalize(_ text: String) -> String {
+    guard hasChineseText(text) else { return text }
+    return text.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? text
+  }
+
+  private static func hasChineseText(_ text: String) -> Bool {
     let scalars = text.unicodeScalars
     let containsHan = scalars.contains { (0x3400...0x9FFF).contains($0.value) }
     let containsJapaneseKana = scalars.contains {
       (0x3040...0x30FF).contains($0.value)
     }
-    guard containsHan, !containsJapaneseKana else { return text }
-    return text.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? text
+    return containsHan && !containsJapaneseKana
   }
 }

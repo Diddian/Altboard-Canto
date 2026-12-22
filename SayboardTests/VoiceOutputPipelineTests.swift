@@ -274,6 +274,35 @@ struct PreferredVoiceLanguageTests {
       ["yue", "en", "de"])
   }
 
+  @Test func mandateScriptsAreIndependentWithoutChangingLegacyPriority() {
+    #expect(PreferredVoiceLanguages.normalized(["zh", "zh_Hant", "zh-Hans", "yue-HK", "zh-hant"]) ==
+      ["zh", "zh-hant", "zh-hans", "yue"])
+    #expect(PreferredVoiceLanguages.shortLabel(for: "zh_Hant") == "繁")
+    #expect(PreferredVoiceLanguages.shortLabel(for: "zh_Hans") == "简")
+    let choices = PreferredVoiceLanguages.choices(from: ["zh", "zh-Hant", "zh-Hans", "yue"])
+    #expect(choices.filter { $0.languageCode == "zh-hant" }.count == 1)
+    #expect(choices.filter { $0.languageCode == "zh-hans" }.count == 1)
+    #expect(PreferredVoiceLanguages.choice(for: "zh").target == .traditionalChinese)
+    #expect(PreferredVoiceLanguages.choice(for: "zh-Hans").target == .custom)
+    #expect(PreferredVoiceLanguages.choice(for: "zh_CN").languageCode == "zh-hans")
+  }
+
+  @Test func automaticDictationRespectsExplicitMandarinScriptButNotALegacyPreference() {
+    let auto = VoiceOutputConfiguration(
+      cleanupEnabled: false, target: .original, register: .faithful, customLanguage: ""
+    )
+    #expect(CantoneseOutput.normalizeDictation("厕所 Berlin", options: auto,
+      preferredLanguages: ["zh-hant", "zh-hans"]) == "廁所 Berlin")
+    #expect(CantoneseOutput.normalizeDictation("廁所 Berlin", options: auto,
+      preferredLanguages: ["zh-hans", "zh-hant"]) == "厕所 Berlin")
+    #expect(CantoneseOutput.normalizeDictation("厕所", options: auto,
+      preferredLanguages: ["zh"]) == "厕所")
+    #expect(CantoneseOutput.normalizeDictation("日本語はこちら。", options: auto,
+      preferredLanguages: ["zh-hans", "ja"]) == "日本語はこちら。")
+    #expect(CantoneseOutput.normalizeDictation("廁所", options: auto,
+      preferredLanguages: ["yue", "zh-hans"]) == "廁所")
+  }
+
   @Test func outputChoicesAreUserControlled() {
     let choices = PreferredVoiceLanguages.choices(from: ["yue", "fr", "de"])
     #expect(choices.map(\.label) == ["AUTO", "粵", "FR", "DE", "EN", "繁", "简"])

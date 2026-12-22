@@ -1321,6 +1321,27 @@ extension KeyboardViewController {
         self.refreshHostInputTraits()
         return true
       },
+      hongKongShorthand: { [weak self] request, intent in
+        guard let self,
+              request.epoch == self.keyboardState.documentEpoch,
+              !self.keyboardState.hostInputTraits.disallowsAutoCorrection,
+              AppGroup.sharedDefaults?.bool(forKey: HongKongShorthand.enabledKey) == true,
+              SharedSettings().preferredTypingLanguages.contains("yue") else { return false }
+        let document = self.textDocumentProxy
+        let includeAmbiguous = AppGroup.sharedDefaults?.bool(
+          forKey: HongKongShorthand.ambiguousEnabledKey
+        ) == true
+        guard request.validates(before: document.documentContextBeforeInput,
+                                after: document.documentContextAfterInput,
+                                selection: document.selectedText,
+                                includeAmbiguous: includeAmbiguous) else { return false }
+        guard intent == .commit else { return true }
+        self.previousSpaceTap = nil
+        for _ in 0..<request.deleteCount { document.deleteBackward() }
+        document.insertText(request.match.expansion)
+        self.refreshHostInputTraits()
+        return true
+      },
       canDeleteBackward: { [weak self] in
         guard let self else { return false }
         let document = self.textDocumentProxy

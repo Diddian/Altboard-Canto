@@ -1,0 +1,118 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Hong Kong shorthand": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hongkonger Chat-Kürzel"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "香港聊天縮寫"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "香港聊天缩写"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "香港打字縮寫"
+          }
+        }
+      }
+    },
+    "Tap to expand Hong Kong chat shorthand. Includes profanity.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kürzel aus Hongkonger Chats antippen, um sie auszuschreiben. Enthält Schimpfwörter."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "點一下即可展開香港聊天縮寫。含有粗言穢語。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点即可展开香港聊天缩写。含有粗俗用语。"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撳一下展開香港打字縮寫。有粗口。"
+          }
+        }
+      }
+    },
+    "Include ambiguous short codes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrdeutige Kürzel anzeigen"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括易混淆的短碼"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括容易混淆的短码"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括易搞亂嘅短碼"
+          }
+        }
+      }
+    },
+    "May suggest slang for ordinary numbers and initials.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann zu gewöhnlichen Zahlen und Initialen Ausdrücke vorschlagen."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一般數字或英文字母也可能顯示俚語建議。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "普通数字或英文字母也可能显示俚语建议。"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打普通數字或者英文字母都有機會見到俚語建議。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

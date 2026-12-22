@@ -107,6 +107,8 @@ struct KeyboardSettingsView: View {
           showAIButton: self.showAIButton
         )
         .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+        SettingsKeyboardPracticeField()
+          .listRowInsets(EdgeInsets())
       } label: {
         Label("Keyboard Preview", systemImage: "eye")
       }
@@ -115,6 +117,90 @@ struct KeyboardSettingsView: View {
     }
 
   }
+}
+
+private struct SettingsKeyboardPracticeField: View {
+  @State private var keyboardTestingText = ""
+  @FocusState private var isKeyboardTestFocused: Bool
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 5) {
+      if !self.dynamicTypeSize.isAccessibilitySize {
+        Label("Keyboard", systemImage: "keyboard")
+          .font(.subheadline.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+
+      HStack(spacing: 8) {
+        TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
+          .font(.body)
+          .lineLimit(1...(self.dynamicTypeSize.isAccessibilitySize ? 2 : 4))
+          .frame(minHeight: 44, alignment: .leading)
+          .focused(self.$isKeyboardTestFocused)
+          .textInputAutocapitalization(.sentences)
+          .accessibilityLabel("Keyboard test input")
+
+        Button {
+          self.isKeyboardTestFocused = false
+          self.keyboardTestingText = ""
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.title3)
+            .foregroundStyle(.secondary)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close test keyboard and clear test text")
+      }
+      .padding(.leading, 14)
+      .padding(.trailing, 4)
+      .padding(.vertical, 4)
+      .background {
+        self.keyboardTestFieldSurface
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+    .padding(.horizontal, 16)
+    .padding(.vertical, 8)
+    .frame(maxWidth: 680)
+    .frame(maxWidth: .infinity)
+    .background {
+      Color(uiColor: .systemGroupedBackground)
+        .ignoresSafeArea(edges: .bottom)
+    }
+    .onAppear {
+      HistoryKeyboardTestSession.setFocused(self.isKeyboardTestFocused && self.scenePhase == .active)
+    }
+    .onDisappear {
+      self.isKeyboardTestFocused = false
+      HistoryKeyboardTestSession.setFocused(false)
+    }
+    .onChange(of: self.isKeyboardTestFocused) { _, focused in
+      HistoryKeyboardTestSession.setFocused(focused && self.scenePhase == .active)
+    }
+    .onChange(of: self.scenePhase) { _, phase in
+      HistoryKeyboardTestSession.setFocused(self.isKeyboardTestFocused && phase == .active)
+    }
+  }
+
+  private var keyboardTestFieldSurface: some View {
+    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    return shape
+      .fill(Color(uiColor: .secondarySystemGroupedBackground))
+      .overlay {
+        shape.strokeBorder(
+          self.isKeyboardTestFocused ? Color.accentColor : Color(uiColor: .separator),
+          lineWidth: self.isKeyboardTestFocused || self.contrast == .increased ? 2 : 1,
+        )
+      }
+  }
+
 }
 
 private struct KeyboardTestPreview: View {

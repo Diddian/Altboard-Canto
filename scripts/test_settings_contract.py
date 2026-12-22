@@ -376,8 +376,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('case senseVoiceSmall = "sensevoice-small-yue-int8-2025-09"', catalog)
         self.assertIn('["yue", "zh", "en", "ja", "ko"]', catalog)
         self.assertIn('["tr", "ar", "ja"]', read("SayboardTests/ModelVariantCapabilityTests.swift"))
-        self.assertIn("availableLanguages: SpeechLanguages.all", models)
-        self.assertIn("available.filter { $0.supportedLanguages.contains(language) }", models)
+        self.assertIn("availableLanguages: SpeechLanguages.selectable", models)
+        self.assertIn("available.filter { $0.supportedLanguages.contains(SpeechLanguages.recognitionCode(for: language)) }", models)
         self.assertNotIn("TrialLanguage", models)
         self.assertIn("try await SenseVoiceModelDownloader.download", source)
         self.assertIn("try await ASRDownloadSources.download(", download)
@@ -519,8 +519,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('.sheet(isPresented: self.$isEditing)', row)
         self.assertIn("self.correctionFocused = false", row)
         self.assertIn("self.isEditing = false", row)
-        self.assertIn("self.keyboardTestingText = \"\"", history)
-        self.assertIn("self.isKeyboardTestFocused = false", history)
+        self.assertNotIn("keyboardTestingText", history)
+        self.assertNotIn("isKeyboardTestFocused", history)
 
     def test_conversation_reuses_audio_capture_asr_translation_and_meeting(self):
         coordinator = read("Sayboard/Services/ConversationCoordinator.swift")
@@ -1031,7 +1031,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("LiveDictationChunkPolicy.samples(", live)
         self.assertIn("CantoneseOutput.normalizeDictation(", live)
         self.assertIn("CantoneseOutput.normalizeDictation(", final)
-        self.assertIn('preferredLanguages.first == "yue"', converter)
+        self.assertIn('case "yue", "zh-hant": return normalize(text)', converter)
         self.assertNotIn("guard settings.voiceOutputTarget == .original else { return }", bridge)
         self.assertIn("self.keyboardState.liveSourcePreview", bridge)
         self.assertNotIn("insertText(", bridge)
@@ -1089,7 +1089,7 @@ class SettingsContractTests(unittest.TestCase):
 
     def test_practice_composer_chrome_does_not_intercept_input(self):
         for path, focus, tint_limb in (
-            ("Sayboard/Views/HistoryListView.swift", "$isKeyboardTestFocused", "self.keyboardTestFieldSurface"),
+            ("Sayboard/Views/KeyboardSettingsView.swift", "$isKeyboardTestFocused", "self.keyboardTestFieldSurface"),
             ("Sayboard/Views/Onboarding/OnboardingPracticeView.swift", "$isFieldFocused", ".strokeBorder("),
         ):
             source = read(path)
@@ -1100,18 +1100,18 @@ class SettingsContractTests(unittest.TestCase):
             self.assertIn(".accessibilityHidden(true)", chrome)
             self.assertIn("self.contrast == .increased", source)
 
-    def test_history_empty_state_does_not_block_keyboard_test_field(self):
+    def test_history_empty_state_keeps_practice_out_of_history(self):
         history = read("Sayboard/Views/HistoryListView.swift")
         body = history.split("var body:", 1)[1].split(".navigationTitle", 1)[0]
-        self.assertIn(".safeAreaInset(edge: .bottom, spacing: 0)", body)
+        self.assertNotIn(".safeAreaInset", body)
         self.assertNotIn(".overlay", body)
         records = history.split("private var recordsList:", 1)[1].split("private func loadRecordsIfChanged", 1)[0]
         self.assertIn("if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer", records)
         self.assertIn("self.emptyState", records)
         self.assertLess(records.index("ForEach(self.records)"), records.index("self.privacyHeader"))
-        field = history.split("private var keyboardTestingField:", 1)[1].split(
-            "private var recordsList:", 1
-        )[0]
+        field = read("Sayboard/Views/KeyboardSettingsView.swift").split(
+            "private struct SettingsKeyboardPracticeField:", 1
+        )[1].split("private struct KeyboardTestPreview:", 1)[0]
         self.assertIn('TextField("Try your keyboard here"', field)
         self.assertIn(".focused(self.$isKeyboardTestFocused)", field)
         self.assertIn('.accessibilityLabel("Keyboard test input")', field)
@@ -1194,7 +1194,7 @@ class SettingsContractTests(unittest.TestCase):
 
     def test_inline_actions_and_test_field_clear(self):
         home = read("Sayboard/Views/SettingsView.swift")
-        history = read("Sayboard/Views/HistoryListView.swift")
+        keyboard = read("Sayboard/Views/KeyboardSettingsView.swift")
         ai = read("Sayboard/Views/LLMSettingsView.swift")
         self.assertEqual(home.count("DisclosureGroup(isExpanded: self.$showsDictation)"), 1)
         self.assertEqual(home.count("DisclosureGroup(isExpanded: self.$showsAIActions)"), 1)
@@ -1203,8 +1203,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('Toggle("Enabled", isOn: self.$llmEnabled)', ai)
         self.assertIn('LabeledContent("Writing Modes")', ai)
         self.assertIn('Label("Rewrite & Translate"', home)
-        self.assertRegex(history, r'self\.isKeyboardTestFocused = false\n\s+self\.keyboardTestingText = ""')
-        self.assertIn('"Close test keyboard and clear test text"', history)
+        self.assertRegex(keyboard, r'self\.isKeyboardTestFocused = false\n\s+self\.keyboardTestingText = ""')
+        self.assertIn('"Close test keyboard and clear test text"', keyboard)
         self.assertIn("Settings → Speech & AI → Speech Model",
                       read("Sayboard/Views/MeetingRecordsView.swift"))
 
@@ -1395,9 +1395,9 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("LatinSpeechCorrectionLearning.save(kept", speech)
         self.assertIn("settings.cantoneseCorrectionRules = next", speech)
         self.assertIn("SharedSettings().snippets = self.snippets", phrases)
-        self.assertIn("SpeechLanguages.all.union(LLMModelVariant.allSupportedLanguages)", output)
+        self.assertIn('SpeechLanguages.selectable.union(LLMModelVariant.allSupportedLanguages.subtracting(["zh"]))', output)
         self.assertNotIn("settings.voiceOutputTarget = .original", languages)
-        self.assertIn("LocalizedStringKey(option.title)", output)
+        self.assertIn("SpeechLanguageNames.name(for: choice.languageCode)", output)
 
     def test_no_custom_swipe_to_switch_app_tabs(self):
         tabs = read("Sayboard/Views/MainTabView.swift")
@@ -1551,7 +1551,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("UITextChecker.availableLanguages", setup)
         self.assertIn("LanguagePriority.typingCodes(stored)", settings)
         self.assertIn("LanguagePriority.typingCodes(newValue)", settings)
-        self.assertIn("else { return self.preferredSpokenLanguages }", settings)
+        self.assertIn("else { return LanguagePriority.typingCodes(self.preferredSpokenLanguages) }", settings)
 
 
 if __name__ == "__main__":

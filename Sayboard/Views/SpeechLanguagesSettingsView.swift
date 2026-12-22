@@ -49,7 +49,7 @@ struct SpeechLanguagesSettingsView: View {
             )
           }
         )),
-        availableLanguages: SpeechLanguages.all,
+        availableLanguages: SpeechLanguages.selectable,
         titleKey: "Preferred Languages",
         autoDetectKey: "Any language"
       )
@@ -111,14 +111,15 @@ struct SpeechLanguagesSettingsView: View {
   @EnvironmentObject private var speechModels: ModelDownloadService
   @State private var spokenLanguages = SharedSettings().preferredSpokenLanguages
   @State private var showPreferredLanguagePicker = false
-  @Environment(\.locale) private var locale
 
   private func displayName(for code: String) -> String {
-    SpeechLanguageNames.name(for: code, locale: self.locale)
+    SpeechLanguageNames.name(for: code)
   }
 
   private var unsupportedSpokenLanguages: [String] {
-    self.spokenLanguages.filter { !self.speechModels.selectedVariant.supportedLanguages.contains($0) }
+    self.spokenLanguages.filter {
+      !self.speechModels.selectedVariant.supportedLanguages.contains(SpeechLanguages.recognitionCode(for: $0))
+    }
       .map { self.displayName(for: $0) }
   }
 }

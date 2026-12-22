@@ -1,0 +1,14 @@
+{"sample_id":"hk-read-01","engine":"synthetic-a","language":"yue-HK","kind":"speech","reference":"我哋而家喺香港","raw":"我哋而家喺香港","delivered":"我哋而家喺香港","latency_ms":{"warm":[120,200,250,195,170],"cold":[920,1150]}}
+{"sample_id":"hk-mix-01","engine":"synthetic-a","language":"yue-HK","kind":"code_switch","reference":"我哋去 Central 搭 MTR","raw":"我哋去 Central 搭 MTR","delivered":"我哋去 Central 搭 MTR"}
+{"sample_id":"hk-silence-01","engine":"synthetic-a","language":"yue-HK","kind":"silence","reference":"","raw":"","delivered":""}
+{"sample_id":"tw-read-01","engine":"synthetic-a","language":"zh-Hant","kind":"speech","reference":"請打開窗戶","raw":"请打开窗户","delivered":"請打開窗戶"}
+{"sample_id":"cn-read-01","engine":"synthetic-a","language":"zh-Hans","kind":"speech","reference":"请打开窗户","raw":"请打开窗户","delivered":"请打开窗户"}
+{"sample_id":"en-read-01","engine":"synthetic-a","language":"en","kind":"speech","reference":"Can we go now?","raw":"Can we go now?","delivered":"Can we go now?"}
+{"sample_id":"de-read-01","engine":"synthetic-a","language":"de","kind":"speech","reference":"Wir fahren morgen nach Berlin.","raw":"Wir fahren morgen nach Berlin.","delivered":"Wir fahren morgen nach Berlin."}
+{"sample_id":"hk-read-01","engine":"synthetic-b","language":"yue-HK","kind":"speech","reference":"我哋而家喺香港","raw":"我哋而家喺香港","delivered":"我哋而家喺香港"}
+{"sample_id":"hk-mix-01","engine":"synthetic-b","language":"yue-HK","kind":"code_switch","reference":"我哋去 Central 搭 MTR","raw":"我哋去 Central 搭","delivered":"我哋去 Central 搭"}
+{"sample_id":"hk-silence-01","engine":"synthetic-b","language":"yue-HK","kind":"silence","reference":"","raw":"－","delivered":""}
+{"sample_id":"tw-read-01","engine":"synthetic-b","language":"zh-Hant","kind":"speech","reference":"請打開窗戶","raw":"請打開窗戶","delivered":"請打開窗戶"}
+{"sample_id":"cn-read-01","engine":"synthetic-b","language":"zh-Hans","kind":"speech","reference":"请打开窗户","raw":"請打開窗戶","delivered":"请打开窗户"}
+{"sample_id":"en-read-01","engine":"synthetic-b","language":"en","kind":"speech","reference":"Can we go now?","raw":"Can we go?","delivered":"Can we go?"}
+{"sample_id":"de-read-01","engine":"synthetic-b","language":"de","kind":"speech","reference":"Wir fahren morgen nach Berlin.","raw":"Wir fahren, nach Berlin.","delivered":"Wir fahren nach Berlin."}

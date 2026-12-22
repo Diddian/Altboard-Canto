@@ -29,7 +29,7 @@ struct ModelsView: View, Equatable {
     .sheet(isPresented: self.$showLanguagePicker) {
       LanguagePickerView(
         mode: .single(self.$selectedLanguageFilter),
-        availableLanguages: SpeechLanguages.all,
+        availableLanguages: SpeechLanguages.selectable,
       )
     }
     .sensoryFeedback(.selection, trigger: self.selectionHapticTrigger)
@@ -64,7 +64,7 @@ struct ModelsView: View, Equatable {
     let available = ModelVariant.allCases
     let variants =
       if let language = self.selectedLanguageFilter {
-        available.filter { $0.supportedLanguages.contains(language) }
+        available.filter { $0.supportedLanguages.contains(SpeechLanguages.recognitionCode(for: language)) }
       } else {
         available
       }

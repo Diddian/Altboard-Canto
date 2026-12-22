@@ -117,8 +117,8 @@ class InterfaceLocalizationTests(unittest.TestCase):
         )
         language_picker = (ROOT / "Sayboard/Views/LanguagePickerView.swift").read_text()
         language_settings = (ROOT / "Sayboard/Views/SpeechLanguagesSettingsView.swift").read_text()
-        self.assertIn('return "普通話"', language_picker)
-        self.assertIn("SpeechLanguageNames.name(for: code, locale: self.locale)", language_settings)
+        self.assertIn("SpeechLanguageNames.name(for: code)", language_picker)
+        self.assertIn("SpeechLanguageNames.name(for: code)", language_settings)
 
 if __name__ == "__main__":
     unittest.main()

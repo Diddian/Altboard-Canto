@@ -4,6 +4,10 @@ import UniformTypeIdentifiers
 struct LearningDataSettingsView: View {
   private typealias Learning = ConfirmedChoiceLearning
   @Environment(\.scenePhase) private var scenePhase
+  @AppStorage(HongKongShorthand.enabledKey, store: AppGroup.sharedDefaults)
+  private var hongKongShorthandEnabled = false
+  @AppStorage(HongKongShorthand.ambiguousEnabledKey, store: AppGroup.sharedDefaults)
+  private var hongKongAmbiguousShorthandEnabled = false
   @State private var showExporter = false
   @State private var exportedDocument: LearningDataExportDocument?
   @State private var showResetConfirmation = false
@@ -23,7 +27,24 @@ struct LearningDataSettingsView: View {
         Text("Keyboard data is unavailable.", tableName: "KeyboardSetup")
       } else {
         self.results
-        if self.search.isEmpty { self.dataActions }
+        if self.search.isEmpty {
+          Section {
+            Toggle(isOn: self.$hongKongShorthandEnabled) {
+              Text("Hong Kong shorthand", tableName: "HongKongShorthand")
+            }
+            if self.hongKongShorthandEnabled {
+              Toggle(isOn: self.$hongKongAmbiguousShorthandEnabled) {
+                Text("Include ambiguous short codes", tableName: "HongKongShorthand")
+              }
+              Text("May suggest slang for ordinary numbers and initials.", tableName: "HongKongShorthand")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            }
+          } footer: {
+            Text("Tap to expand Hong Kong chat shorthand. Includes profanity.", tableName: "HongKongShorthand")
+          }
+          self.dataActions
+        }
       }
     }
     .navigationTitle(Text("Word Suggestions", tableName: "KeyboardSetup"))

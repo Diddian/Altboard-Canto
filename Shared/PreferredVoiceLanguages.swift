@@ -4,7 +4,9 @@ enum PreferredVoiceLanguages {
   static let legacyChoices = ["yue", "en", "de"]
 
   static func normalized(_ values: [String]) -> [String] {
-    LanguagePriority.ordered(values, available: SpeechLanguages.all)
+    var seen = Set<String>()
+    return values.map { SpeechLanguages.explicitMandarinScript($0) ?? LanguagePriority.code($0) }
+      .filter { (SpeechLanguages.selectable.contains($0) || $0 == "zh") && seen.insert($0).inserted }
   }
 
   struct Choice: Equatable {
@@ -14,7 +16,10 @@ enum PreferredVoiceLanguages {
   }
 
   static func shortLabel(for code: String) -> String {
-    VoiceLanguageAbbreviation.shortLabel(for: code)
+    let script = SpeechLanguages.explicitMandarinScript(code)
+    if script == SpeechLanguages.traditionalMandarin { return "繁" }
+    if script == SpeechLanguages.simplifiedMandarin { return "简" }
+    return VoiceLanguageAbbreviation.shortLabel(for: code)
   }
 
   static func outputShortLabel(for code: String) -> String {
@@ -26,7 +31,8 @@ enum PreferredVoiceLanguages {
   }
 
   static func choice(for code: String) -> Choice {
-    let code = code.lowercased()
+    let code = code.trimmingCharacters(in: .whitespacesAndNewlines)
+      .replacingOccurrences(of: "_", with: "-").lowercased()
     let target: VoiceOutputTarget
     switch code {
     case "": target = .original
@@ -43,7 +49,8 @@ enum PreferredVoiceLanguages {
   static func choices(from preferred: [String], saved: String = "") -> [Choice] {
     let custom = VoiceOutputTarget.customLanguageName(saved) == nil ? "" : choice(for: saved).languageCode
     let codes = VoiceOutputSelectionPolicy.outputCodes(
-      preferred: normalized(preferred), defaults: legacyChoices + ["zh", "zh-hans"], saved: custom
+      preferred: normalized(preferred).map { choice(for: $0).languageCode },
+      defaults: legacyChoices + ["zh-hant", "zh-hans"], saved: custom
     )
     return [choice(for: "")] + codes.map { choice(for: $0) }
   }
@@ -52,10 +59,14 @@ enum PreferredVoiceLanguages {
     switch target {
     case .original: ""
     case .cantonese: "yue"
-    case .traditionalChinese: "zh"
+    case .traditionalChinese: "zh-hant"
     case .english: "en"
     case .german: "de"
-    case .custom: custom.lowercased()
+    case .custom:
+      switch custom.lowercased() {
+      case "zh-cn", "zh-sg": "zh-hans"
+      default: custom.lowercased()
+      }
     }
   }
 
@@ -71,7 +82,7 @@ enum PreferredVoiceLanguages {
   }
 
   static func unexpectedScript(in text: String, allowed: [String]) -> String? {
-    let codes = Set(normalized(allowed))
+    let codes = Set(normalized(allowed).map(SpeechLanguages.recognitionCode(for:)))
     guard !codes.isEmpty else { return nil }
     let scalars = Array(text.unicodeScalars)
     let scripts: [(code: String, range: ClosedRange<UInt32>)] = [

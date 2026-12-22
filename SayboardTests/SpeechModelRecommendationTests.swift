@@ -29,6 +29,15 @@ struct SpeechModelRecommendationTests {
   }
 
   @Test
+  func `Mandarin script choices do not become model language codes`() {
+    let bothScripts = ["zh-hant", "zh-hans", "en"]
+    #expect(Self.recommend(bothScripts) == Self.recommend(["zh", "en"]))
+    #expect(SpeechModelRecommendation.preferredLanguages(for: .whisperSmall, from: bothScripts) ==
+      ["zh", "en"])
+    #expect(SpeechModelRecommendation.preferredLanguages(for: .parakeetV3, from: bothScripts) == ["en"])
+  }
+
+  @Test
   func `Cantonese recommends full size Qwen3 on capable devices`() {
     #expect(Self.recommend(["yue"]) == .qwen3ASR17BCantoneseHK)
     #expect(Self.recommend(["yue", "en"]) == .qwen3ASR17BCantoneseHK)

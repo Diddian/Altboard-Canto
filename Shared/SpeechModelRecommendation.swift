@@ -45,7 +45,7 @@ enum SpeechModelRecommendation {
 
   static func preferredLanguages(for variant: ModelVariant, from languages: [String]) -> Set<String> {
     guard variant.supportsLanguageSelection else { return [] }
-    return Set(languages).intersection(variant.supportedLanguages)
+    return Set(languages.map(SpeechLanguages.recognitionCode(for:))).intersection(variant.supportedLanguages)
   }
 
   private static let whisperAliases = ["nb": "no", "jv": "jw", "fil": "tl"]
@@ -53,6 +53,6 @@ enum SpeechModelRecommendation {
   private static let alternativesLimit = 3
 
   private static func wanted(_ languages: [String]) -> Set<String> {
-    languages.isEmpty ? SpeechLanguages.all : Set(languages)
+    languages.isEmpty ? SpeechLanguages.all : Set(languages.map(SpeechLanguages.recognitionCode(for:)))
   }
 }

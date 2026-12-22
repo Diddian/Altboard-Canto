@@ -34,6 +34,11 @@ struct AlphabeticKeyboardLayout: View {
   private var autoCorrectionEnabled = false
   @AppStorage(SharedKey.keyboardSpellCheckingEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
   private var spellCheckingEnabled = false
+  @AppStorage(HongKongShorthand.enabledKey, store: AppGroup.sharedDefaults)
+  private var hongKongShorthandEnabled = false
+  @AppStorage(HongKongShorthand.ambiguousEnabledKey, store: AppGroup.sharedDefaults)
+  private var hongKongAmbiguousShorthandEnabled = false
+  @State private var numericHongKongShorthand: HongKongShorthand.Request?
   @State private var shapeBuffer = ""
   @State private var shapeLatinBuffer = ""
   @State private var shapeCandidates = [ChineseShapeCandidate]()
@@ -369,6 +374,67 @@ struct AlphabeticKeyboardLayout: View {
     }
   }
 
+  private var canShowHongKongShorthand: Bool {
+    self.hongKongShorthandEnabled && self.offersCantonese
+      && !self.isCursorTracking && !self.keyboardState.showsVoiceStatus
+      && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
+  }
+
+  private var currentHongKongShorthand: HongKongShorthand.Request? {
+    guard self.canShowHongKongShorthand,
+          let before = self.proxy.documentContextBeforeInput() else { return nil }
+    let request: HongKongShorthand.Request
+    if self.page == .numbers {
+      guard let pending = self.numericHongKongShorthand else { return nil }
+      request = pending
+    } else {
+      guard self.page == .letters else { return nil }
+      if self.usesShapeMode && !self.shapeBuffer.isEmpty {
+        guard self.chineseMode.isAlphabetic, self.shapeHostAnchor == before,
+              let match = HongKongShorthand.literal(
+                self.shapeLatinBuffer, includeAmbiguous: self.hongKongAmbiguousShorthandEnabled
+              ) else { return nil }
+        request = .init(match: match, before: before, epoch: self.keyboardState.documentEpoch,
+                        placement: .pendingShape)
+      } else {
+        guard let match = HongKongShorthand.match(
+          before: before, includeAmbiguous: self.hongKongAmbiguousShorthandEnabled
+        ) else { return nil }
+        request = .init(match: match, before: before, epoch: self.keyboardState.documentEpoch,
+                        placement: .replaceSuffix)
+      }
+    }
+    guard ConfirmedChoiceLearning.HiddenWords(defaults: AppGroup.sharedDefaults)
+      .allows(request.match.expansion),
+      self.proxy.hongKongShorthand(request, .validate) else { return nil }
+    return request
+  }
+
+  private var committedHongKongShorthand: HongKongShorthand.Request? {
+    guard let request = self.currentHongKongShorthand, request.placement == .replaceSuffix,
+          request.match.source.contains(where: { !$0.isASCII })
+    else { return nil }
+    return request
+  }
+
+  private func hongKongShorthandCell(_ request: HongKongShorthand.Request,
+                                    width: CGFloat? = nil) -> some View {
+    self.suggestionCell(request.match.expansion, width: width, showDivider: true) {
+      // The visible suggestion can outlive a view update or caret movement.
+      guard self.currentHongKongShorthand == request,
+            self.proxy.hongKongShorthand(request, .commit) else { return }
+      KeyboardTouchLearning.shared.invalidate()
+      self.latinRefreshTask?.cancel()
+      self.clearComposition()
+      self.clearShapeComposition()
+      self.numericHongKongShorthand = nil
+      self.nextCantoneseWords.removeAll()
+      self.predictionAnchor = nil
+      self.refreshAutomaticShift()
+      self.updateCandidates()
+    }
+  }
+
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
@@ -421,6 +487,12 @@ struct AlphabeticKeyboardLayout: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
+      } else if let shorthand = self.page == .numbers
+        ? self.currentHongKongShorthand : self.committedHongKongShorthand {
+        // Leave dismissed Roman candidates dismissed; only committed mixed
+        // text like 0傾 can enter this idle suggestion path.
+        self.hongKongShorthandCell(shorthand)
+        Spacer(minLength: 0)
       } else if let emoji = self.committedTypingEmoji, self.activeLatinWord == nil,
                 let context = self.proxy.documentContextBeforeInput() {
         self.typingEmojiCell(emoji, context: context)
@@ -630,6 +702,10 @@ struct AlphabeticKeyboardLayout: View {
     GeometryReader { geometry in
       ScrollView(.horizontal) {
         HStack(spacing: 0) {
+          if let shorthand = self.committedHongKongShorthand {
+            self.hongKongShorthandCell(shorthand)
+          }
+
           if let emoji = self.committedTypingEmoji,
              let context = self.proxy.documentContextBeforeInput() {
             self.typingEmojiCell(emoji, context: context)
@@ -679,6 +755,10 @@ struct AlphabeticKeyboardLayout: View {
     GeometryReader { geometry in
       ScrollView(.horizontal) {
         HStack(spacing: 0) {
+          if let shorthand = self.committedHongKongShorthand {
+            self.hongKongShorthandCell(shorthand)
+          }
+
           ForEach(self.nextLatinWords) { suggestion in
             self.suggestionCell(
               suggestion.text, width: nil, showDivider: true
@@ -798,6 +878,10 @@ struct AlphabeticKeyboardLayout: View {
               self.clearComposition()
               KeyboardInputTrace.record(.latinKept)
             }
+          }
+
+          if let shorthand = self.currentHongKongShorthand {
+            self.hongKongShorthandCell(shorthand, width: width)
           }
 
           if let phrase, let phraseContext,
@@ -1253,6 +1337,17 @@ struct AlphabeticKeyboardLayout: View {
       && !character.allSatisfy({ $0.isNumber })
     self.didInsertLiteral(character)
     self.updateCandidates()
+    self.numericHongKongShorthand = nil
+    if self.page == .numbers, character.count == 1, character.first?.isNumber == true,
+       self.canShowHongKongShorthand, let before = self.proxy.documentContextBeforeInput(),
+       let match = HongKongShorthand.match(
+         before: before, includeAmbiguous: self.hongKongAmbiguousShorthandEnabled
+       ) {
+      // Numeric-page hits must be triggered by an actual digit key, not page entry.
+      self.numericHongKongShorthand = .init(
+        match: match, before: before, epoch: self.keyboardState.documentEpoch, placement: .replaceSuffix
+      )
+    }
   }
 
   private func didInsertLiteral(_ character: String) {
@@ -1853,6 +1948,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func toggleNumberPage() {
+    self.numericHongKongShorthand = nil
     if self.usesShapeMode && !self.shapeBuffer.isEmpty {
       self.clearShapeComposition()
     }

@@ -9,7 +9,7 @@ enum LanguagePickerMode {
 struct LanguagePickerView: View {
 
   let mode: LanguagePickerMode
-  var availableLanguages: Set<String> = SpeechLanguages.all
+  var availableLanguages: Set<String> = SpeechLanguages.selectable
   var titleKey: LocalizedStringKey = "Languages"
   var allLanguagesKey: LocalizedStringKey = "All languages"
   var autoDetectKey: LocalizedStringKey = "Auto-detect (any language)"
@@ -68,18 +68,16 @@ struct LanguagePickerView: View {
   }
 
   private func displayName(for code: String) -> String {
-    SpeechLanguageNames.name(for: code, locale: self.locale)
+    SpeechLanguageNames.name(for: code)
   }
 
   private var filteredLanguages: [String] {
     if self.searchText.isEmpty {
       return self.sortedLanguages
     }
-    let query = self.searchText.lowercased()
-    return self.sortedLanguages.filter { code in
-      let name = self.displayName(for: code).lowercased()
-      return name.contains(query) || code.lowercased().contains(query)
-    }
+    let query = self.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return self.sortedLanguages }
+    return self.sortedLanguages.filter { SpeechLanguageNames.matches($0, query: query, locale: self.locale) }
   }
 
   @ViewBuilder
@@ -183,7 +181,7 @@ struct LanguagePickerView: View {
       }
       ForEach(self.filteredLanguages.filter { !binding.wrappedValue.contains($0) }, id: \.self) { code in
         Button {
-          binding.wrappedValue.append(code)
+          binding.wrappedValue = SpeechLanguages.addingPreferredLanguage(code, to: binding.wrappedValue)
         } label: {
           HStack {
             Text(self.displayName(for: code))
@@ -217,23 +215,4 @@ struct LanguagePickerView: View {
     .accessibilityAddTraits(isChecked ? .isSelected : [])
   }
 
-}
-
-
-enum SpeechLanguageNames {
-  static func name(for code: String, locale: Locale) -> String {
-    guard code == "zh" else {
-      return locale.capitalizedLanguageName(forLanguageCode: code)
-    }
-    let identifier = locale.identifier.replacingOccurrences(of: "_", with: "-").lowercased()
-    if identifier.hasPrefix("zh-hant") || identifier.hasPrefix("zh-hk")
-        || identifier.hasPrefix("zh-mo") || identifier.hasPrefix("yue") {
-      return "普通話"
-    }
-    if identifier.hasPrefix("zh-hans") || identifier.hasPrefix("zh-cn")
-        || identifier.hasPrefix("zh-sg") {
-      return "普通话"
-    }
-    return String(localized: "Mandarin", locale: locale)
-  }
 }

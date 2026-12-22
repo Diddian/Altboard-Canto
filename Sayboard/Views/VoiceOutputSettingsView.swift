@@ -9,7 +9,6 @@ struct VoiceOutputLanguageMenu: View {
   private var savedOutput = ""
   @AppStorage(SharedKey.hasUsableLLMModel, store: AppGroup.sharedDefaults ?? .standard)
   private var hasTextModel = false
-  @Environment(\.locale) private var locale
   @State private var showCustomLanguagePrompt = false
   @State private var showLanguages = false
   @State private var proposedLanguageCode = ""
@@ -39,16 +38,10 @@ struct VoiceOutputLanguageMenu: View {
         Button {
           self.select(choice)
         } label: {
-          let option = choice.target
-          if option == .custom {
-            if choice.languageCode == "zh-hans" {
-              Text("Chinese (Simplified)")
-            } else {
-              Text(verbatim: self.locale.localizedString(forLanguageCode: choice.languageCode)
-                   ?? choice.languageCode.uppercased())
-            }
+          if choice.target == .original {
+            Text("Same as spoken (auto)")
           } else {
-            Text(LocalizedStringKey(option.title))
+            Text(verbatim: SpeechLanguageNames.name(for: choice.languageCode))
           }
           if (self.language.wrappedValue ?? "") == choice.languageCode {
             Image(systemName: "checkmark")
@@ -72,11 +65,15 @@ struct VoiceOutputLanguageMenu: View {
       }
     }
     .accessibilityLabel("Output Language")
-    .accessibilityValue(Text(verbatim: self.currentOutputAbbreviation))
+    .accessibilityValue(
+      self.selected == .original
+        ? Text("Same as spoken (auto)")
+        : Text(verbatim: SpeechLanguageNames.name(for: self.language.wrappedValue ?? ""))
+    )
     .sheet(isPresented: self.$showLanguages) {
       LanguagePickerView(
         mode: .single(self.language),
-        availableLanguages: SpeechLanguages.all.union(LLMModelVariant.allSupportedLanguages),
+        availableLanguages: SpeechLanguages.selectable.union(LLMModelVariant.allSupportedLanguages.subtracting(["zh"])),
         titleKey: "Output Language", allLanguagesKey: "Same as spoken (auto)"
       )
     }

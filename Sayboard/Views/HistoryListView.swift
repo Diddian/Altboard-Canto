@@ -4,24 +4,8 @@ struct HistoryListView: View {
 
   var body: some View {
     self.recordsList
-      .safeAreaInset(edge: .bottom, spacing: 0) {
-        self.keyboardTestingField
-      }
       .navigationTitle("History")
-      .onAppear {
-        self.loadRecordsIfChanged()
-        HistoryKeyboardTestSession.setFocused(self.isKeyboardTestFocused && self.scenePhase == .active)
-      }
-      .onDisappear {
-        self.isKeyboardTestFocused = false
-        HistoryKeyboardTestSession.setFocused(false)
-      }
-      .onChange(of: self.isKeyboardTestFocused) { _, focused in
-        HistoryKeyboardTestSession.setFocused(focused && self.scenePhase == .active)
-      }
-      .onChange(of: self.scenePhase) { _, phase in
-        HistoryKeyboardTestSession.setFocused(self.isKeyboardTestFocused && phase == .active)
-      }
+      .onAppear { self.loadRecordsIfChanged() }
       .onChange(of: self.setupChecklist) { OnboardingRecordStore().forgetFinishedPostponements(self.setupChecklist) }
       .onChange(of: self.speechService.historySaveGeneration) {
         self.loadRecords()
@@ -42,11 +26,6 @@ struct HistoryListView: View {
   @AppStorage(AIButtonOffer.closedKey) private var isAIOfferClosed = false
   @State private var records = [HistoryRecord]()
   @State private var loadedModificationDate: Date?
-  @State private var keyboardTestingText = ""
-  @FocusState private var isKeyboardTestFocused: Bool
-  @Environment(\.scenePhase) private var scenePhase
-  @Environment(\.colorSchemeContrast) private var contrast
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private let store = HistoryStore.shared
@@ -111,69 +90,6 @@ struct HistoryListView: View {
     .padding(.horizontal)
   }
 
-  private var keyboardTestingField: some View {
-    VStack(alignment: .leading, spacing: 5) {
-      if !self.dynamicTypeSize.isAccessibilitySize {
-        Label("Keyboard", systemImage: "keyboard")
-          .font(.subheadline.weight(.semibold))
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-      }
-
-      HStack(spacing: 8) {
-        TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
-          .font(.body)
-          .lineLimit(1...(self.dynamicTypeSize.isAccessibilitySize ? 2 : 4))
-          .frame(minHeight: 44, alignment: .leading)
-          .focused(self.$isKeyboardTestFocused)
-          .textInputAutocapitalization(.sentences)
-          .accessibilityLabel("Keyboard test input")
-
-        Button {
-          self.isKeyboardTestFocused = false
-          self.keyboardTestingText = ""
-        } label: {
-          Image(systemName: "xmark.circle.fill")
-            .font(.title3)
-            .foregroundStyle(.secondary)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Close test keyboard and clear test text")
-      }
-      .padding(.leading, 14)
-      .padding(.trailing, 4)
-      .padding(.vertical, 4)
-      .background {
-        self.keyboardTestFieldSurface
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
-      }
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 8)
-    .frame(maxWidth: Self.maxContentWidth)
-    .frame(maxWidth: .infinity)
-    .background {
-      Color(uiColor: .systemGroupedBackground)
-        .ignoresSafeArea(edges: .bottom)
-    }
-    .overlay(alignment: .top) { Divider() }
-  }
-
-  private var keyboardTestFieldSurface: some View {
-    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-    return shape
-      .fill(Color(uiColor: .secondarySystemGroupedBackground))
-      .overlay {
-        shape.strokeBorder(
-          self.isKeyboardTestFocused ? Color.accentColor : Color(uiColor: .separator),
-          lineWidth: self.isKeyboardTestFocused || self.contrast == .increased ? 2 : 1,
-        )
-      }
-  }
-
   private var recordsList: some View {
     ScrollView {
       LazyVStack(spacing: 12) {
@@ -213,11 +129,7 @@ struct HistoryListView: View {
     }
     .background(Color(uiColor: .systemGroupedBackground))
     .scrollDismissesKeyboard(.interactively)
-    .simultaneousGesture(
-      TapGesture().onEnded {
-        if self.isKeyboardTestFocused { self.isKeyboardTestFocused = false }
-      }
-    )
+
   }
 
   private func loadRecordsIfChanged() {

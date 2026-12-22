@@ -180,7 +180,16 @@ extension SpeechRecognitionService {
           let finalCorrection = CantoneseCorrections.applyDetailed(
             styledText, customRules: savedCorrections, afterChineseConversion: true
           )
-          bridgeText = finalCorrection.text
+          // A correction may reintroduce the opposite script after we render the transcript.
+          // Re-enforce a user-selected Mandarin script at the final keyboard handoff.
+          let mandarin = self.recordingSpokenLanguages.first.flatMap(SpeechLanguages.explicitMandarinScript)
+          if options.target == .traditionalChinese || (options.target == .original && mandarin != nil) {
+            bridgeText = CantoneseOutput.normalizeDictation(
+              finalCorrection.text, options: options, preferredLanguages: self.recordingSpokenLanguages
+            )
+          } else {
+            bridgeText = finalCorrection.text
+          }
           DiagnosticLog.write("voice: final user correction matches=\(finalCorrection.matchedRules)")
         default:
           bridgeText = options.isSimplifiedChinese

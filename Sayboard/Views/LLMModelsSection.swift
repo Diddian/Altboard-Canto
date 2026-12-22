@@ -24,7 +24,7 @@ struct LLMModelsSection: View {
     .sheet(isPresented: self.$showLanguagePicker) {
       LanguagePickerView(
         mode: .single(self.$selectedLanguageFilter),
-        availableLanguages: LLMModelVariant.allSupportedLanguages,
+        availableLanguages: SpeechLanguages.selectableCodes(for: LLMModelVariant.allSupportedLanguages),
       )
     }
   }
@@ -54,7 +54,7 @@ struct LLMModelsSection: View {
   private func filteredAndSortedVariants(recommendation: LLMModelVariant) -> [LLMModelVariant] {
     let variants =
       if let language = self.selectedLanguageFilter {
-        self.catalogVariants.filter { $0.supportedLanguages.contains(language) }
+        self.catalogVariants.filter { $0.supportedLanguages.contains(SpeechLanguages.recognitionCode(for: language)) }
       } else {
         self.catalogVariants
       }

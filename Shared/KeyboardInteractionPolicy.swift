@@ -14,8 +14,8 @@ enum KeyboardInteractionPolicy {
     }
   }
 
-  static let defaultHoldMilliseconds = 350
-  static let holdRange = 200...800
+  static let defaultHoldMilliseconds = 250
+  static let holdRange = 150...800
   static let holdStep = 25
 
   static func holdMilliseconds(_ value: Int) -> Int {

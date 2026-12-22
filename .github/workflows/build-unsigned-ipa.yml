@@ -35,6 +35,12 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_keyboard_safety_contract.py'
           python3 -m unittest discover -s scripts -p 'test_emoji_catalog.py'
           python3 -m unittest discover -s scripts -p 'test_latin_phrase_suggestions.py'
+          python3 -m unittest discover -s scripts -p 'test_keyboard_history_hold.py'
+          python3 -m unittest discover -s scripts -p 'test_mandarin_script_selection.py'
+          python3 -m unittest discover -s scripts -p 'test_hong_kong_shorthand.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_asr_eval.py'
+          swiftc -o "$RUNNER_TEMP/mandarin-preferences-smoke" Shared/SpeechLanguages.swift scripts/verify-mandarin-preferences.swift
+          "$RUNNER_TEMP/mandarin-preferences-smoke"
       - name: Compile and run emoji and phrase cases
         run: |
           set -euo pipefail
@@ -422,6 +428,12 @@ jobs:
             Shared/ChineseInputMode.swift scripts/verify-chinese-input.swift
           "$RUNNER_TEMP/chinese-input-smoke"
           python3 -m unittest discover -s scripts -p 'test_settings_contract.py'
+          python3 -m unittest discover -s scripts -p 'test_keyboard_history_hold.py'
+          python3 -m unittest discover -s scripts -p 'test_mandarin_script_selection.py'
+          python3 -m unittest discover -s scripts -p 'test_hong_kong_shorthand.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_asr_eval.py'
+          swiftc -o "$RUNNER_TEMP/mandarin-preferences-smoke" Shared/SpeechLanguages.swift scripts/verify-mandarin-preferences.swift
+          "$RUNNER_TEMP/mandarin-preferences-smoke"
           python3 -m unittest discover -s scripts -p 'test_interface_localizations.py'
           python3 -m unittest discover -s scripts -p 'test_product_brand.py'
           python3 scripts/check-app-structure.py --check

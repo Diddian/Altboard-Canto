@@ -95,6 +95,13 @@ struct TranslateToggleButton: View {
         openSettings()
       }
     )
-    .accessibilityLabel("Dictation output: \(self.currentLabel). Tap to change language.")
+    .accessibilityLabel("Dictation output")
+    .accessibilityValue(
+      self.target == .original
+        ? Text("Same as spoken (auto)")
+        : Text(verbatim: SpeechLanguageNames.name(for:
+            PreferredVoiceLanguages.currentCode(target: self.target, custom: self.customLanguage)))
+    )
+    .accessibilityHint("Tap to change language.")
   }
 }
