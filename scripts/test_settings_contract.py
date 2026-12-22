@@ -1102,16 +1102,39 @@ class SettingsContractTests(unittest.TestCase):
 
     def test_history_empty_state_does_not_block_keyboard_test_field(self):
         history = read("Sayboard/Views/HistoryListView.swift")
-        overlay = history.split(".overlay {", 1)[1].split(".navigationTitle", 1)[0]
-        self.assertIn("self.emptyState", overlay)
-        self.assertIn(".allowsHitTesting(false)", overlay)
-        self.assertNotIn(".onTapGesture", overlay)
+        body = history.split("var body:", 1)[1].split(".navigationTitle", 1)[0]
+        self.assertIn(".safeAreaInset(edge: .bottom, spacing: 0)", body)
+        self.assertNotIn(".overlay", body)
+        records = history.split("private var recordsList:", 1)[1].split("private func loadRecordsIfChanged", 1)[0]
+        self.assertIn("if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer", records)
+        self.assertIn("self.emptyState", records)
+        self.assertLess(records.index("ForEach(self.records)"), records.index("self.privacyHeader"))
         field = history.split("private var keyboardTestingField:", 1)[1].split(
             "private var recordsList:", 1
         )[0]
         self.assertIn('TextField("Try your keyboard here"', field)
         self.assertIn(".focused(self.$isKeyboardTestFocused)", field)
-        self.assertIn(".accessibilityLabel(\"Keyboard test input\")", field)
+        self.assertIn('.accessibilityLabel("Keyboard test input")', field)
+        self.assertIn("self.dynamicTypeSize.isAccessibilitySize ? 2 : 4", field)
+        self.assertIn(".frame(width: 44, height: 44)", field)
+
+    def test_history_record_actions_adapt_without_replacing_native_controls(self):
+        row = read("Sayboard/Views/HistoryRowView.swift")
+        self.assertIn("ViewThatFits(in: .horizontal)", row)
+        self.assertEqual(row.count(".frame(width: 44, height: 44)"), 3)
+        for label in ('"Correct recognized speech"', '"Copy Transcript"', '"Delete"'):
+            self.assertIn(".accessibilityLabel(" + label + ")", row)
+        self.assertIn("Button(role: .destructive)", row)
+        self.assertIn("self.reduceMotion ? nil : .spring", row)
+        self.assertIn("self.copied && !self.reduceMotion", row)
+
+    def test_companion_settings_prioritize_keyboard_after_existing_warnings(self):
+        settings = read("Sayboard/Views/SettingsView.swift")
+        keyboard = "KeyboardSettingsView(selectedKind: self.keyboardKindBinding, inline: true)"
+        self.assertEqual(settings.count(keyboard), 1)
+        self.assertLess(settings.index('Section("Action Required")'), settings.index(keyboard))
+        self.assertLess(settings.index(keyboard), settings.index('Section("Speech & AI")'))
+        self.assertIn('Form {', settings)
 
     def test_voice_output_requires_no_additional_keyboard_button(self):
         chrome = read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
@@ -1180,7 +1203,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('Toggle("Enabled", isOn: self.$llmEnabled)', ai)
         self.assertIn('LabeledContent("Writing Modes")', ai)
         self.assertIn('Label("Rewrite & Translate"', home)
-        self.assertIn('self.isKeyboardTestFocused = false\n        self.keyboardTestingText = ""', history)
+        self.assertRegex(history, r'self\.isKeyboardTestFocused = false\n\s+self\.keyboardTestingText = ""')
         self.assertIn('"Close test keyboard and clear test text"', history)
         self.assertIn("Settings → Speech & AI → Speech Model",
                       read("Sayboard/Views/MeetingRecordsView.swift"))

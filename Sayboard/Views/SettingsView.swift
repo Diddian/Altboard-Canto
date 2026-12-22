@@ -63,6 +63,8 @@ struct SettingsView: View {
       PurchaseSection()
       #endif
 
+      KeyboardSettingsView(selectedKind: self.keyboardKindBinding, inline: true)
+
       Section("Speech & AI") {
         SpeechLanguagesSettingsView(inline: true, rowsOnly: true)
         DictationOutputRow()
@@ -96,8 +98,6 @@ struct SettingsView: View {
           Label("Rewrite & Translate", systemImage: "sparkles")
         }
       }
-
-      KeyboardSettingsView(selectedKind: self.keyboardKindBinding, inline: true)
 
       Section {
         DisclosureGroup(isExpanded: self.$showsStorage) {
