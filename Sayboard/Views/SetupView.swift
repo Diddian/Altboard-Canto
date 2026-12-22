@@ -12,7 +12,7 @@ struct SetupView: View {
           video: .microphone,
         )
         self.tutorialRow(
-          "Add Altboard Keyboard",
+          "Add AltCanto Board Keyboard",
           systemImage: "keyboard",
           isDone: self.checklist.keyboardAdded,
           video: .addKeyboard,
@@ -27,7 +27,7 @@ struct SetupView: View {
         Button {
           self.showsKeyboardGuide = true
         } label: {
-          Label("Test Altboard Keyboard", systemImage: "keyboard")
+          Label("Test AltCanto Board Keyboard", systemImage: "keyboard")
         }
       } footer: {
         if !self.checklist.isComplete {

@@ -49,6 +49,7 @@ def inspect_ipa(
     *,
     expected_sha: str | None = None,
     expected_build_number: str | None = None,
+    expected_display_name: str | None = None,
     expected_primary_language: str | None = None,
     expect_native_emoji: bool = False,
     expect_emoji_catalog: bool = False,
@@ -96,6 +97,10 @@ def inspect_ipa(
                         raise BundleValidationError("Keyboard sound gain missing or empty: " + sound)
             app = plistlib.loads(ipa.read(APP + "Info.plist"))
             extension = plistlib.loads(ipa.read(KEYBOARD + "Info.plist"))
+            if expected_display_name is not None:
+                for name, bundle in (("App", app), ("Keyboard", extension)):
+                    if bundle.get("CFBundleDisplayName") != expected_display_name:
+                        raise BundleValidationError(f"{name} display name differs from expected")
             sha = app.get("AltboardBuildSHA")
             if not isinstance(sha, str) or not re.fullmatch("[0-9a-f]{40}", sha):
                 raise BundleValidationError("App build SHA missing or malformed")
@@ -234,6 +239,7 @@ def main() -> None:
     parser.add_argument("ipa", type=pathlib.Path)
     parser.add_argument("--expected-sha", help="Exact 40-character GitHub commit SHA")
     parser.add_argument("--expected-build-number", help="Exact GitHub Actions run number")
+    parser.add_argument("--expected-display-name", help="Expected app and keyboard display name")
     parser.add_argument("--expected-primary-language", help="Keyboard registration language")
     parser.add_argument("--expect-native-emoji", action="store_true")
     parser.add_argument("--expect-emoji-catalog", action="store_true")
@@ -245,6 +251,7 @@ def main() -> None:
         result = inspect_ipa(
             args.ipa, expected_sha=args.expected_sha,
             expected_build_number=args.expected_build_number,
+            expected_display_name=args.expected_display_name,
             expected_primary_language=args.expected_primary_language,
             expect_native_emoji=args.expect_native_emoji,
             expect_emoji_catalog=args.expect_emoji_catalog,

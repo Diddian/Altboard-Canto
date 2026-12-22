@@ -43,7 +43,7 @@ extension KeyboardViewController {
     directText: String? = nil, sourceDeliveryID: UUID? = nil
   ) -> Bool {
     guard !SharedSettings().lastVoiceOutputProcessed else { return false }
-    guard self.keyboardState.llmEnabled else { return false }
+    guard self.keyboardState.showAIButton else { return false }
     guard self.keyboardState.hasUsableLLMModel else { return false }
     guard !self.keyboardState.isDictationLocked else { return false }
     guard !self.keyboardState.isLLMProcessing else { return false }
@@ -81,6 +81,7 @@ extension KeyboardViewController {
     directText: String? = nil, clipboardOnly: Bool = false,
     sourceDeliveryID: UUID? = nil
   ) -> Bool {
+    guard self.keyboardState.showAIButton else { return false }
     guard !self.keyboardState.isLLMProcessing else {
       return false
     }
@@ -236,6 +237,7 @@ extension KeyboardViewController {
   }
 
   func requestLLMClipboardProcessing() {
+    guard self.keyboardState.showAIButton else { return }
     guard let pending = self.pendingManualLLMAction else {
       self.keyboardState.llmError = .selectText
       return

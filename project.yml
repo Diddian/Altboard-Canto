@@ -1,4 +1,4 @@
-name: Sayboard
+name: AltCanto Board
 options:
   bundleIdPrefix: app.sayboard
   developmentLanguage: en

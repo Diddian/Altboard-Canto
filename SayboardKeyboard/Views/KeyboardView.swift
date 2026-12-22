@@ -81,17 +81,17 @@ enum SetupBlocker {
 
   var message: LocalizedStringKey {
     switch self {
-    case .sharedContainerUnavailable: "Shared keyboard storage is unavailable. Open Altboard Setup diagnostics to check signing"
-    case .fullAccessMissing: "Full Access is disabled. Open the Altboard app for setup instructions"
-    case .micDenied: "Microphone is disabled. Allow Altboard microphone access to recognize your speech"
+    case .sharedContainerUnavailable: "Shared keyboard storage is unavailable. Open AltCanto Board Setup diagnostics to check signing"
+    case .fullAccessMissing: "Full Access is disabled. Open the AltCanto Board app for setup instructions"
+    case .micDenied: "Microphone is disabled. Allow AltCanto Board microphone access to recognize your speech"
     case .noModel: "No speech model yet. Download a speech model to start using voice input"
-    case .modelRemovedByUpdate: "Parakeet v3 was updated. Open Altboard to download it again"
+    case .modelRemovedByUpdate: "Parakeet v3 was updated. Open AltCanto Board to download it again"
     }
   }
 
   var buttonTitle: LocalizedStringKey {
     switch self {
-    case .sharedContainerUnavailable: "Open Altboard"
+    case .sharedContainerUnavailable: "Open AltCanto Board"
     case .fullAccessMissing: "Open Settings"
     case .micDenied: "Open Settings"
     case .noModel, .modelRemovedByUpdate: "Open Models"
@@ -144,6 +144,7 @@ struct KeyboardView: View {
     Group {
       if !self.keyboardState.requiresBasicTypingFallback,
          !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
+         self.keyboardState.showAIButton,
          let error = self.keyboardState.llmError {
         LLMErrorPrompt(
           error: error, keyboardState: self.keyboardState,

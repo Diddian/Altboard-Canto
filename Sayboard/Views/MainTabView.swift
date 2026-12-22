@@ -66,19 +66,19 @@ struct MainTabView: View {
       case .noModel: "No Model Installed"
       case .modelRemovedByUpdate: "Model Update Required"
       case .freeDictationUsedUp: "Free Dictation Used Up"
-      case .newName: "We’re Now Altboard"
+      case .newName: "We’re Now AltCanto Board"
       }
     }
 
     var subtitle: LocalizedStringKey {
       switch self {
-      case .micDenied: "Enable microphone access so Altboard can hear you. Your audio never leaves your device."
-      case .keyboardMissing: "Altboard needs to be added as a keyboard to use voice dictation in any app."
-      case .fullAccessMissing: "Altboard needs Full Access to hear your voice from the keyboard."
+      case .micDenied: "Enable microphone access so AltCanto Board can hear you. Your audio never leaves your device."
+      case .keyboardMissing: "AltCanto Board needs to be added as a keyboard to use voice dictation in any app."
+      case .fullAccessMissing: "AltCanto Board needs Full Access to hear your voice from the keyboard."
       case .noModel: "Download a speech recognition model to start using voice input."
       case .modelRemovedByUpdate: "Parakeet v3 has been updated and needs to be downloaded again."
-      case .freeDictationUsedUp: "Support Altboard with a one-time purchase to keep dictating."
-      case .newName: "Nothing else changes. In your keyboard list, look for Altboard."
+      case .freeDictationUsedUp: "Support AltCanto Board with a one-time purchase to keep dictating."
+      case .newName: "Nothing else changes. In your keyboard list, look for AltCanto Board."
       }
     }
   }

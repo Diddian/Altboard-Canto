@@ -261,6 +261,35 @@ class KeyboardSafetyContracts(unittest.TestCase):
         self.assertIn("KeyboardTouchLearning.shared.invalidate()", delete)
 
 
+    def test_ai_button_setting_overrides_saved_results_and_unavailable_fallback(self):
+        chrome = source("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
+        visibility = chrome.split("var showsAIButton: Bool {", 1)[1].split("}", 1)[0]
+        self.assertEqual(" ".join(visibility.split()),
+                         "self.showAIButton && (self.hasRecoverableLLMResult || self.hasUsableLLMModel)")
+        for layout in ("Alphabetic", "Standard", "Extended"):
+            path = f"SayboardKeyboard/Views/Layouts/{layout}KeyboardLayout.swift"
+            self.assertIn("if self.keyboardState.showsAIButton {", source(path), layout)
+        alphabet = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        self.assertIn("} else if self.keyboardState.showAIButton {", alphabet)
+        self.assertNotIn("SharedSettings().keyboardShowAIButton", alphabet)
+
+    def test_disabled_ai_control_closes_toolbar_and_rejects_stale_actions(self):
+        state = source("SayboardKeyboard/KeyboardState.swift")
+        refresh = state.split("func refresh() {", 1)[1].split("func syncVoiceProcessingProgress()", 1)[0]
+        self.assertIn("self.showAIButton = self.settings.keyboardShowAIButton\n"
+                      "    if !self.showAIButton {\n"
+                      "      self.showLLMActions = false", refresh)
+        self.assertNotIn("clearResult(", refresh)
+        chrome = source("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
+        for action in ("tapLLM", "longPressLLM"):
+            handler = chrome.split(f"static func {action}(", 1)[1].split("\n", 2)[1]
+            self.assertEqual(handler.strip(), "guard state.showAIButton else { return }", action)
+        controller = source("SayboardKeyboard/KeyboardViewController+LLM.swift")
+        request = controller.split("func requestLLMProcessing(", 1)[1]
+        dispatch = request.index("postDarwinNotification(DarwinNotificationName.requestLLMProcessing)")
+        self.assertLess(request.index("guard self.keyboardState.showAIButton else { return false }"), dispatch)
+
+
 if __name__ == "__main__":
     unittest.main()
 

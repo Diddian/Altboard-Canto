@@ -258,8 +258,9 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("self.applyAutomaticLatinCorrection()", layout.split("private func handleSpace()", 1)[1].split("private func applyAutomaticLatinCorrection(", 1)[0])
         self.assertIn("self.applyAutomaticLatinCorrection()", layout.split("private func handleReturn()", 1)[1].split("private func syncExpectedLetterRows()", 1)[0])
         replacement = controller.split("replaceTrailingLatinWord:", 1)[1].split("extension KeyboardViewController", 1)[0]
-        self.assertIn("document.documentContextBeforeInput == expectedContext", replacement)
-        self.assertIn("after: document.documentContextAfterInput, selection: document.selectedText", replacement)
+        self.assertIn("let before = document.documentContextBeforeInput", replacement)
+        self.assertIn("guard before == expectedContext", replacement)
+        self.assertIn("after: after, selection: selection", replacement)
         self.assertIn("Policy.confidentCorrection(ranked, typed: typed)", latin)
         self.assertIn("Policy.joinedWordCorrections(for: typed,", latin)
         self.assertIn("self.rankedCorrections(for: typed, preferred: preferred, context: context)", latin)
@@ -961,7 +962,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('self.testText = ""\n      self.hasSeenAltboard = true', guide)
         self.assertIn("self.hasSeenAltboard && self.hasFreshFullAccess", guide)
         self.assertIn("self.confirmedKeyboardVisible", guide)
-        self.assertIn("I can see Altboard\'s keys and action bar", guide)
+        self.assertIn("I can see AltCanto Board\'s keys and action bar", guide)
         marker = read("Sayboard/Views/Onboarding/OnboardingTextEntry.swift")
         state = read("SayboardKeyboard/KeyboardState.swift")
         self.assertIn("onboardingKeyboardTestProcessID", marker)
@@ -971,7 +972,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("self.pass(.keyboard)", routing)
         self.assertNotIn("advancesWhenReady", guide)
         setup = read("Sayboard/Views/SetupView.swift")
-        self.assertIn('Label("Test Altboard Keyboard", systemImage: "keyboard")', setup)
+        self.assertIn('Label("Test AltCanto Board Keyboard", systemImage: "keyboard")', setup)
         self.assertIn("KeyboardSetupGuideRoute()", setup)
         self.assertIn("OnboardingKeyboardView { self.dismiss() }", setup)
 
@@ -987,9 +988,9 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("self.showGlobeKey", settings)
         self.assertEqual(settings.count('if self.systemSwitchRequired && !self.showExtraGlobeKey'), 1)
         self.assertIn('self.key("globe", width: 48)', settings)
-        self.assertIn("else if SharedSettings().keyboardShowAIButton", alphabet)
-        self.assertIn("Output language unavailable. Open Altboard", alphabet)
-        self.assertIn("AI actions unavailable. Open Altboard", alphabet)
+        self.assertIn("else if self.keyboardState.showAIButton", alphabet)
+        self.assertIn("Output language unavailable. Open AltCanto Board", alphabet)
+        self.assertIn("AI actions unavailable. Open AltCanto Board", alphabet)
 
     def test_off_globe_has_no_fake_in_keyboard_icon_and_on_key_is_leftmost(self):
         chrome = read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
@@ -1056,7 +1057,7 @@ class SettingsContractTests(unittest.TestCase):
                      "AppLanguageListView()", "DiagnosticsView()"):
             self.assertIn(path, home)
         self.assertNotIn("DictationSettingsView()", home)
-        self.assertIn("Altboard-Canto · Source on GitHub", home)
+        self.assertIn("AltCanto Board · Source on GitHub", home)
         self.assertNotIn('Section("Start Here")', home)
         self.assertNotIn('Is My Microphone Ready?', home)
         self.assertIn('ActiveSessionToggle()', home)

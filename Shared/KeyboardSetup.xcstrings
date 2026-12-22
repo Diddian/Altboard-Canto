@@ -309,24 +309,24 @@
         }
       }
     },
-    "I selected Altboard with the Globe key and typed here": {
+    "I selected AltCanto Board with the Globe key and typed here": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "I selected Altboard with the Globe key and typed here"
+            "value": "I selected AltCanto Board with the Globe key and typed here"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "我已經用地球掣揀咗 Altboard，並喺呢度試打過字"
+            "value": "我已經用地球掣揀咗 AltCanto Board，並喺呢度試打過字"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ich habe Altboard über die Globus-Taste gewählt und hier getippt"
+            "value": "Ich habe AltCanto Board über die Globus-Taste gewählt und hier getippt"
           }
         }
       }
@@ -353,24 +353,24 @@
         }
       }
     },
-    "Choose Altboard with the Globe key, type a few characters, then confirm below. Full Access is optional for typing.": {
+    "Choose AltCanto Board with the Globe key, type a few characters, then confirm below. Full Access is optional for typing.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Altboard with the Globe key, type a few characters, then confirm below. Full Access is optional for typing."
+            "value": "Choose AltCanto Board with the Globe key, type a few characters, then confirm below. Full Access is optional for typing."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "用地球掣揀 Altboard，試打幾個字，再喺下面確認。打字唔需要「完整取用權」。"
+            "value": "用地球掣揀 AltCanto Board，試打幾個字，再喺下面確認。打字唔需要「完整取用權」。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle Altboard über die Globus-Taste, tippe einige Zeichen und bestätige unten. Zum Tippen ist kein Vollzugriff nötig."
+            "value": "Wähle AltCanto Board über die Globus-Taste, tippe einige Zeichen und bestätige unten. Zum Tippen ist kein Vollzugriff nötig."
           }
         }
       }

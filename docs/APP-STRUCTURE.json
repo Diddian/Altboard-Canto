@@ -84,7 +84,7 @@
           "id": "history.saved-voice-notes-playback-copy-correction-learning-and-delete"
         },
         {
-          "label": "Try your keyboard here (system-selected keyboard; not forced to AltBoard)",
+          "label": "Try your keyboard here (system-selected keyboard; not forced to AltCanto Board)",
           "owner": "Sayboard/Views/HistoryListView.swift",
           "id": "history.try-your-keyboard-here-system-selected-keyboard-not-forced-to-altboard",
           "note": "Clear text first; close keyboard only when field is empty."
@@ -777,7 +777,7 @@
               "id": "settings.app.version"
             },
             {
-              "label": "Altboard-Canto · Source on GitHub",
+              "label": "AltCanto Board · Source on GitHub",
               "owner": "Sayboard/Views/SettingsView.swift",
               "id": "settings.app.altboard-canto-source-on-github"
             }

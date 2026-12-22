@@ -1,0 +1,49 @@
+"""Regression contracts for the user-facing phrase route and document safety."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def source(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+class PhraseSuggestionsTest(unittest.TestCase):
+    def test_phrase_is_an_explicit_candidate_not_automatic_correction(self):
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        strip = layout.split("private var candidateStrip:", 1)[1].split(
+            "private var expandedLatinCandidateGrid:", 1
+        )[0]
+        self.assertIn("prioritizesChinese ? nil : self.currentLatinPhrase", strip)
+        self.assertIn("self.suggestionCell(phrase.replacement", strip)
+        self.assertIn("self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)", strip)
+        self.assertIn("caseInsensitiveCompare(phrase?.replacement", strip)
+        self.assertNotIn("LatinPhraseSuggestionPolicy", layout.split(
+            "private func applyAutomaticLatinCorrection", 1
+        )[1].split("private func handleReturn", 1)[0])
+
+    def test_stale_host_cursor_and_selection_are_checked_before_writes(self):
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        chooser = layout.split("private func chooseLatinPhrase", 1)[1].split(
+            "private var candidateStrip", 1
+        )[0]
+        self.assertIn("epoch == self.keyboardState.documentEpoch", chooser)
+        self.assertIn("self.currentLatinPhrase == match", chooser)
+        self.assertIn("self.canSelectSuggestion(match.replacement)", chooser)
+        self.assertIn("self.proxy.replaceTrailingLatinWord(match.source, match.replacement, context)", chooser)
+        controller = source("SayboardKeyboard/KeyboardViewController.swift").split(
+            "replaceTrailingLatinWord:", 1
+        )[1].split("canDeleteBackward:", 1)[0]
+        self.assertIn("guard before == expectedContext", controller)
+        self.assertIn("before: before, after: after, selection: selection", controller)
+        self.assertLess(controller.index("LatinPhraseSuggestionPolicy.canReplace"),
+                        controller.index("document.deleteBackward()"))
+
+    def test_reviewed_vocabulary_contains_requested_two_and_three_word_cases(self):
+        policy = source("Shared/LatinPhraseSuggestionPolicy.swift")
+        for phrase in ("black heart", "Hong Kong", "New York City"):
+            self.assertIn(f'"{phrase}"', policy)
+        self.assertIn("LatinWordSuggestionPolicy.oneEditApart", policy)
+        self.assertIn("before.suffix(48)", policy)
+        self.assertIn("changes.count == 1", policy)

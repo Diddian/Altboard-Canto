@@ -21,7 +21,8 @@ def fixture(directory, *, legacy=False, extension_sha=SHA, missing=None,
             extension_version="160", primary_language="mul",
             extension_point="com.apple.keyboard-service",
             principal_class="SayboardKeyboard.KeyboardViewController",
-            ascii_capable=True):
+            ascii_capable=True, app_display_name="AltCanto Board",
+            keyboard_display_name="AltCanto Board"):
     directory = pathlib.Path(directory)
     sqlite_file = directory / "jyutping.sqlite3"
     db = sqlite3.connect(sqlite_file)
@@ -35,11 +36,13 @@ def fixture(directory, *, legacy=False, extension_sha=SHA, missing=None,
         MOD.APP + "Info.plist": plistlib.dumps({
             "CFBundleIdentifier": "app.sayboard", "AltboardBuildSHA": SHA,
             "CFBundleVersion": app_version,
+            "CFBundleDisplayName": app_display_name,
         }),
         MOD.KEYBOARD + "Info.plist": plistlib.dumps({
             "CFBundleIdentifier": "app.sayboard.keyboard",
             "AltboardBuildSHA": extension_sha,
             "CFBundleVersion": extension_version,
+            "CFBundleDisplayName": keyboard_display_name,
             "NSExtension": {
                 "NSExtensionPointIdentifier": extension_point,
                 "NSExtensionPrincipalClass": principal_class,
@@ -88,6 +91,20 @@ def fixture(directory, *, legacy=False, extension_sha=SHA, missing=None,
 
 
 class IPABundleTests(unittest.TestCase):
+    def test_build_rejects_stale_app_or_keyboard_brand(self):
+        for stale_bundle in ("app", "keyboard"):
+            with self.subTest(stale_bundle=stale_bundle), tempfile.TemporaryDirectory() as tmp:
+                ipa = fixture(tmp, **{f"{stale_bundle}_display_name": "Altboard"})
+                with self.assertRaisesRegex(
+                    MOD.BundleValidationError, f"{stale_bundle.title()} display name"
+                ):
+                    MOD.inspect_ipa(ipa, min_entries=1, expected_display_name="AltCanto Board")
+
+    def test_expected_brand_accepts_both_correct_metadata_labels(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipa = fixture(tmp)
+            MOD.inspect_ipa(ipa, min_entries=1, expected_display_name="AltCanto Board")
+
     def test_keyword_catalog_can_include_unannotated_glyphs(self):
         with tempfile.TemporaryDirectory() as tmp:
             ipa = fixture(tmp, unicode_license=True)

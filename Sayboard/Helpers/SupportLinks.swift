@@ -24,7 +24,7 @@ enum SupportLinks {
     return components.url
   }
 
-  private static let subject = "Altboard bug report"
+  private static let subject = "AltCanto Board bug report"
 
   private static var body: String {
     """
@@ -35,7 +35,7 @@ enum SupportLinks {
 
 
     ---
-    Altboard \(self.appVersion)
+    AltCanto Board \(self.appVersion)
     iOS \(self.systemVersion)
     \(self.deviceIdentifier)
     """

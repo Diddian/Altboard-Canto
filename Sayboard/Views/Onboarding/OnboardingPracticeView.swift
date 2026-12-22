@@ -165,7 +165,7 @@ private struct OnboardingPracticeFieldView: View {
     OnboardingScreen {
       OnboardingHeader(
         title: "Switch the Keyboard",
-        subtitle: "Touch and hold \(Image(systemName: "globe")), then choose Altboard.",
+        subtitle: "Touch and hold \(Image(systemName: "globe")), then choose AltCanto Board.",
       )
       KeyboardSwitchTutorialView()
         .padding(.vertical, Self.fieldTopPadding)

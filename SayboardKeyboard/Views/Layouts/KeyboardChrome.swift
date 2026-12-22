@@ -18,8 +18,7 @@ extension KeyboardState {
   }
 
   var showsAIButton: Bool {
-    self.hasRecoverableLLMResult
-      || (self.showAIButton && self.llmEnabled && self.hasUsableLLMModel)
+    self.showAIButton && (self.hasRecoverableLLMResult || self.hasUsableLLMModel)
   }
 
 }
@@ -425,6 +424,7 @@ struct KeyboardBottomRow: View {
 enum KeyboardActions {
 
   static func tapLLM(state: KeyboardState, proxy: KeyboardProxy) {
+    guard state.showAIButton else { return }
     state.hasRecoverableLLMResult = LLMBridge.recoverableResult() != nil
     guard !state.isDictationLocked || state.hasRecoverableLLMResult else {
       self.openUnlock(proxy: proxy)
@@ -434,6 +434,7 @@ enum KeyboardActions {
   }
 
   static func longPressLLM(state: KeyboardState, proxy: KeyboardProxy) {
+    guard state.showAIButton else { return }
     state.hasRecoverableLLMResult = LLMBridge.recoverableResult() != nil
     if state.hasRecoverableLLMResult {
       state.showLLMActions = true

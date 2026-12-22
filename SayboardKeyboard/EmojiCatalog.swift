@@ -141,6 +141,22 @@ enum EmojiCatalog {
     (entry: $0, text: searchable($0.name + " " + $0.keywords))
   }
 
+  private static let typingIndex = EmojiTypingIndex(entries: Self.baseEntries.map {
+    (name: $0.name, emoji: $0.emoji, keywords: $0.keywords)
+  })
+
+  private static let typingIndexPreparation = Task.detached(priority: .utility) {
+    _ = Self.typingIndex
+  }
+
+  static func prepareTypingSuggestions() async {
+    await typingIndexPreparation.value
+  }
+
+  static func typingSuggestion(for word: String) -> String? {
+    typingIndex.suggestion(for: word)
+  }
+
   static let recentPageSize = 24
   private static let recentKey = "canto.emoji.recent.v1"
 

@@ -32,6 +32,8 @@ class EmojiCatalogTests(unittest.TestCase):
         entries = MOD.parse_catalog(source)
         self.assertGreaterEqual(len(entries), 3000)
         self.assertIn(("Smileys & Emotion", "grinning face", "😀"), entries)
+        self.assertIn(("Objects", "guitar", "🎸"), entries)
+        self.assertIn(("Smileys & Emotion", "black heart", "🖤"), entries)
         notice = (ROOT / "scripts" / "data" / "UnicodeLicense.txt").read_text(
             encoding="utf-8"
         )
@@ -56,6 +58,45 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn(".frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)", view)
         self.assertIn("count: 8", view)
         self.assertIn("by: 24", view)
+
+    def test_typing_emoji_is_an_explicit_offline_candidate(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text(
+            encoding="utf-8"
+        )
+        catalog = (ROOT / "SayboardKeyboard/EmojiCatalog.swift").read_text(encoding="utf-8")
+        strip = layout.split("private var candidateStrip:", 1)[1].split(
+            "private var expandedLatinCandidateGrid:", 1
+        )[0]
+        self.assertIn("EmojiCatalog.typingSuggestion(for: word)", strip)
+        self.assertLess(strip.index("self.currentLiteral"), strip.index("self.chooseTypingEmoji("))
+        self.assertIn("!prioritizesChinese", strip)
+        self.assertIn("!self.usesShapeMode", strip)
+        self.assertIn("!self.isCursorTracking", strip)
+        self.assertIn("!self.keyboardState.hostInputTraits.disallowsAutoCorrection", strip)
+        self.assertIn("EmojiTypingIndex(entries: Self.baseEntries.map", catalog)
+        self.assertNotIn("EmojiCatalog.search(", strip)
+
+    def test_typing_emoji_cannot_replace_stale_or_learn_as_a_latin_word(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text(
+            encoding="utf-8"
+        )
+        controller = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("private func chooseTypingEmoji(", layout)
+        action = layout.split("private func chooseTypingEmoji(", 1)[1].split(
+            "private func choose(", 1
+        )[0]
+        self.assertLess(action.index("documentEpoch == expectedEpoch"),
+                        action.index("self.proxy.replaceTrailingLatinWord("))
+        self.assertIn("let selection = document.selectedText", controller)
+        self.assertIn("before: before, after: after, selection: selection", controller)
+        self.assertIn("EmojiCatalog.typingSuggestion(for: typed) == replacement", controller)
+        self.assertIn("let after = document.documentContextAfterInput", controller)
+        self.assertIn("guard before == expectedContext", controller)
+        self.assertIn("EmojiCatalog.remember(emoji)", action)
+        self.assertNotIn("LatinWordSuggestions.shared.remember", action)
+        self.assertNotIn("self.proxy.deleteBackward", action)
 
     def test_fully_qualified_order_search_metadata(self):
         fixture = """# Version: 18.0

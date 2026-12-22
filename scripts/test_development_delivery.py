@@ -60,12 +60,12 @@ class DevelopmentDeliveryTests(unittest.TestCase):
             "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_RUN_ID": "12345",
             "GITHUB_SHA": SHA,
-            "GITHUB_REPOSITORY": "Diddian/Altboard-Canto",
+            "GITHUB_REPOSITORY": "Diddian/AltCanto-Board",
             "GITHUB_OUTPUT": str(self.root / "output"),
             "GITHUB_STEP_SUMMARY": str(self.root / "summary"),
             "RUNNER_TEMP": str(self.root),
             "MOCK_GH_LOG": str(self.root / "gh.jsonl"),
-            "ARTIFACT_URL": "https://github.com/Diddian/Altboard-Canto/actions/runs/12345/artifacts/9",
+            "ARTIFACT_URL": "https://github.com/Diddian/AltCanto-Board/actions/runs/12345/artifacts/9",
         }
 
     def run_step(self, name, *, succeeds=True):
@@ -91,7 +91,7 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.env["GITHUB_RUN_ATTEMPT"] = "2"
         second = self.package()
         self.assertNotEqual(first["ipa_path"], second["ipa_path"])
-        self.assertIn("260", first["ipa_name"])
+        self.assertEqual(first["ipa_name"], "AltCanto-Board-Development-260-1.ipa")
         for path in (first["ipa_path"], second["ipa_path"],
                      "dist/Altboard-Canto-SideStore.ipa"):
             self.assertEqual((self.root / path).read_bytes(), self.payload)
@@ -138,7 +138,7 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn(SHA, notes)
         self.assertIn(hashlib.sha256(self.payload).hexdigest(), notes)
         summary = (self.root / "summary").read_text()
-        expected = ("https://github.com/Diddian/Altboard-Canto/releases/download/"
+        expected = ("https://github.com/Diddian/AltCanto-Board/releases/download/"
                     "altboard-canto-dev-260-1/" + outputs["ipa_name"])
         self.assertIn(expected, summary)
 

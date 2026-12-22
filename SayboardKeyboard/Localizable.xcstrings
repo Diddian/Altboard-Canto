@@ -926,186 +926,186 @@
         }
       }
     },
-    "Dictation failed. Try a different speech model in Altboard": {
+    "Dictation failed. Try a different speech model in AltCanto Board": {
       "localizations": {
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Диктовката не бе успешна. Опитайте друг модел за реч в Altboard"
+            "value": "Диктовката не бе успешна. Опитайте друг модел за реч в AltCanto Board"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktování selhalo. Zkuste jiný model řeči v Altboardu"
+            "value": "Diktování selhalo. Zkuste jiný model řeči v AltCanto Boardu"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktering mislykkedes. Prøv en anden talemodel i Altboard"
+            "value": "Diktering mislykkedes. Prøv en anden talemodel i AltCanto Board"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktieren fehlgeschlagen. Wählen Sie in Altboard ein anderes Sprachmodell"
+            "value": "Diktieren fehlgeschlagen. Wählen Sie in AltCanto Board ein anderes Sprachmodell"
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Η υπαγόρευση απέτυχε. Δοκιμάστε άλλο μοντέλο ομιλίας στο Altboard"
+            "value": "Η υπαγόρευση απέτυχε. Δοκιμάστε άλλο μοντέλο ομιλίας στο AltCanto Board"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El dictado falló. Pruebe otro modelo de voz en Altboard"
+            "value": "El dictado falló. Pruebe otro modelo de voz en AltCanto Board"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dikteerimine ebaõnnestus. Proovige Altboardis teist kõnemudelit"
+            "value": "Dikteerimine ebaõnnestus. Proovige AltCanto Boardis teist kõnemudelit"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sanelu epäonnistui. Kokeile toista puhemallia Altboardissa"
+            "value": "Sanelu epäonnistui. Kokeile toista puhemallia AltCanto Boardissa"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Échec de la dictée. Essayez un autre modèle vocal dans Altboard"
+            "value": "Échec de la dictée. Essayez un autre modèle vocal dans AltCanto Board"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "डिक्टेशन विफल रहा। Altboard में कोई दूसरा स्पीच मॉडल आज़माएँ"
+            "value": "डिक्टेशन विफल रहा। AltCanto Board में कोई दूसरा स्पीच मॉडल आज़माएँ"
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktiranje nije uspjelo. Pokušajte s drugim modelom govora u Altboardu"
+            "value": "Diktiranje nije uspjelo. Pokušajte s drugim modelom govora u AltCanto Boardu"
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "A diktálás nem sikerült. Próbáljon ki másik beszédmodellt az Altboardban"
+            "value": "A diktálás nem sikerült. Próbáljon ki másik beszédmodellt az AltCanto Boardban"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dettatura non riuscita. Provi un altro modello vocale in Altboard"
+            "value": "Dettatura non riuscita. Provi un altro modello vocale in AltCanto Board"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "音声入力に失敗しました。Altboardで別の音声モデルをお試しください"
+            "value": "音声入力に失敗しました。AltCanto Boardで別の音声モデルをお試しください"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "받아쓰기에 실패했습니다. Altboard에서 다른 음성 모델을 사용해 보세요"
+            "value": "받아쓰기에 실패했습니다. AltCanto Board에서 다른 음성 모델을 사용해 보세요"
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktavimas nepavyko. Pabandykite kitą kalbos modelį Altboard programėlėje"
+            "value": "Diktavimas nepavyko. Pabandykite kitą kalbos modelį AltCanto Board programėlėje"
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktēšana neizdevās. Izmēģiniet citu runas modeli lietotnē Altboard"
+            "value": "Diktēšana neizdevās. Izmēģiniet citu runas modeli lietotnē AltCanto Board"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dicteren mislukt. Probeer een ander spraakmodel in Altboard"
+            "value": "Dicteren mislukt. Probeer een ander spraakmodel in AltCanto Board"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktering mislyktes. Prøv en annen talemodell i Altboard"
+            "value": "Diktering mislyktes. Prøv en annen talemodell i AltCanto Board"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dyktowanie nie powiodło się. Wypróbuj inny model mowy w aplikacji Altboard"
+            "value": "Dyktowanie nie powiodło się. Wypróbuj inny model mowy w aplikacji AltCanto Board"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Falha no ditado. Tente outro modelo de fala no Altboard"
+            "value": "Falha no ditado. Tente outro modelo de fala no AltCanto Board"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dictarea a eșuat. Încercați alt model vocal în Altboard"
+            "value": "Dictarea a eșuat. Încercați alt model vocal în AltCanto Board"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Диктовка не удалась. Попробуйте другую модель речи в Altboard"
+            "value": "Диктовка не удалась. Попробуйте другую модель речи в AltCanto Board"
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktovanie zlyhalo. Skúste iný model reči v Altboarde"
+            "value": "Diktovanie zlyhalo. Skúste iný model reči v AltCanto Boarde"
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Narekovanje ni uspelo. Poskusite drug model govora v Altboardu"
+            "value": "Narekovanje ni uspelo. Poskusite drug model govora v AltCanto Boardu"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diktering misslyckades. Prova en annan talmodell i Altboard"
+            "value": "Diktering misslyckades. Prova en annan talmodell i AltCanto Board"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dikte başarısız oldu. Altboard’da başka bir konuşma modeli deneyin"
+            "value": "Dikte başarısız oldu. AltCanto Board’da başka bir konuşma modeli deneyin"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Диктування не вдалося. Спробуйте іншу модель мовлення в Altboard"
+            "value": "Диктування не вдалося. Спробуйте іншу модель мовлення в AltCanto Board"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "听写失败。请在 Altboard 中尝试其他语音模型"
+            "value": "听写失败。请在 AltCanto Board 中尝试其他语音模型"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "語音輸入失敗。請在 Altboard 嘗試其他語音模型"
+            "value": "語音輸入失敗。請在 AltCanto Board 嘗試其他語音模型"
           }
         }
       }
@@ -1665,555 +1665,555 @@
         }
       }
     },
-    "Free dictation is used up. Open Altboard to continue": {
+    "Free dictation is used up. Open AltCanto Board to continue": {
       "comment": "Standing note in the keyboard status strip once the free dictation allowance is spent. Like every multi-sentence status here, no final period.",
       "localizations": {
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Безплатната диктовка е изчерпана. Отворете Altboard, за да продължите"
+            "value": "Безплатната диктовка е изчерпана. Отворете AltCanto Board, за да продължите"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bezplatné diktování je vyčerpáno. Otevřete Altboard a pokračujte"
+            "value": "Bezplatné diktování je vyčerpáno. Otevřete AltCanto Board a pokračujte"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Den gratis diktering er brugt op. Åbn Altboard for at fortsætte"
+            "value": "Den gratis diktering er brugt op. Åbn AltCanto Board for at fortsætte"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Das kostenlose Diktieren ist aufgebraucht. Öffnen Sie Altboard, um fortzufahren"
+            "value": "Das kostenlose Diktieren ist aufgebraucht. Öffnen Sie AltCanto Board, um fortzufahren"
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Η δωρεάν υπαγόρευση εξαντλήθηκε. Ανοίξτε το Altboard για να συνεχίσετε"
+            "value": "Η δωρεάν υπαγόρευση εξαντλήθηκε. Ανοίξτε το AltCanto Board για να συνεχίσετε"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El dictado gratuito se ha agotado. Abra Altboard para continuar"
+            "value": "El dictado gratuito se ha agotado. Abra AltCanto Board para continuar"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tasuta dikteerimine on otsas. Jätkamiseks avage rakendus Altboard"
+            "value": "Tasuta dikteerimine on otsas. Jätkamiseks avage rakendus AltCanto Board"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ilmainen sanelu on käytetty loppuun. Avaa Altboard-ohjelma jatkaaksesi"
+            "value": "Ilmainen sanelu on käytetty loppuun. Avaa AltCanto Board-ohjelma jatkaaksesi"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La dictée gratuite est épuisée. Ouvrez Altboard pour continuer"
+            "value": "La dictée gratuite est épuisée. Ouvrez AltCanto Board pour continuer"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "मुफ़्त डिक्टेशन ख़त्म हो गया है। जारी रखने के लिए Altboard खोलें"
+            "value": "मुफ़्त डिक्टेशन ख़त्म हो गया है। जारी रखने के लिए AltCanto Board खोलें"
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Besplatno diktiranje je potrošeno. Otvorite Altboard za nastavak"
+            "value": "Besplatno diktiranje je potrošeno. Otvorite AltCanto Board za nastavak"
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elfogyott az ingyenes diktálás. A folytatáshoz nyissa meg az Altboard alkalmazást"
+            "value": "Elfogyott az ingyenes diktálás. A folytatáshoz nyissa meg az AltCanto Board alkalmazást"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La dettatura gratuita è esaurita. Apra Altboard per continuare"
+            "value": "La dettatura gratuita è esaurita. Apra AltCanto Board per continuare"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "無料の音声入力を使い切りました。続けるにはAltboardを開いてください"
+            "value": "無料の音声入力を使い切りました。続けるにはAltCanto Boardを開いてください"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "무료 받아쓰기를 모두 사용했습니다. 계속하려면 Altboard를 여세요"
+            "value": "무료 받아쓰기를 모두 사용했습니다. 계속하려면 AltCanto Board를 여세요"
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nemokamas diktavimas išnaudotas. Norėdami tęsti, atidarykite Altboard programėlę"
+            "value": "Nemokamas diktavimas išnaudotas. Norėdami tęsti, atidarykite AltCanto Board programėlę"
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bezmaksas diktēšana ir izlietota. Lai turpinātu, atveriet Altboard lietotni"
+            "value": "Bezmaksas diktēšana ir izlietota. Lai turpinātu, atveriet AltCanto Board lietotni"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis diktering er brukt opp. Åpne Altboard for å fortsette"
+            "value": "Gratis diktering er brukt opp. Åpne AltCanto Board for å fortsette"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis dicteren is op. Open Altboard om verder te gaan"
+            "value": "Gratis dicteren is op. Open AltCanto Board om verder te gaan"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Darmowe dyktowanie zostało wykorzystane. Otwórz Altboard, aby kontynuować"
+            "value": "Darmowe dyktowanie zostało wykorzystane. Otwórz AltCanto Board, aby kontynuować"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O ditado gratuito acabou. Abra o Altboard para continuar"
+            "value": "O ditado gratuito acabou. Abra o AltCanto Board para continuar"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dictarea gratuită s-a epuizat. Deschideți aplicația Altboard pentru a continua"
+            "value": "Dictarea gratuită s-a epuizat. Deschideți aplicația AltCanto Board pentru a continua"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Бесплатная диктовка закончилась. Откройте Altboard, чтобы продолжить"
+            "value": "Бесплатная диктовка закончилась. Откройте AltCanto Board, чтобы продолжить"
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bezplatné diktovanie je vyčerpané. Otvorte Altboard a pokračujte"
+            "value": "Bezplatné diktovanie je vyčerpané. Otvorte AltCanto Board a pokračujte"
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Brezplačno narekovanje je porabljeno. Za nadaljevanje odprite Altboard"
+            "value": "Brezplačno narekovanje je porabljeno. Za nadaljevanje odprite AltCanto Board"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gratis diktering är slut. Öppna Altboard för att fortsätta"
+            "value": "Gratis diktering är slut. Öppna AltCanto Board för att fortsätta"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ücretsiz dikte hakkınız bitti. Devam etmek için Altboard’u açın"
+            "value": "Ücretsiz dikte hakkınız bitti. Devam etmek için AltCanto Board’u açın"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Безплатне диктування закінчилося. Відкрийте Altboard, щоб продовжити"
+            "value": "Безплатне диктування закінчилося. Відкрийте AltCanto Board, щоб продовжити"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "免费听写已用完。请打开 Altboard 继续"
+            "value": "免费听写已用完。请打开 AltCanto Board 继续"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "免費語音輸入額度已用完。請開啟 Altboard 繼續使用"
+            "value": "免費語音輸入額度已用完。請開啟 AltCanto Board 繼續使用"
           }
         }
       }
     },
-    "Full Access is disabled. Open the Altboard app for setup instructions": {
+    "Full Access is disabled. Open the AltCanto Board app for setup instructions": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plný přístup je vypnutý. Otevřete aplikaci Altboard pro pokyny k nastavení"
+            "value": "Plný přístup je vypnutý. Otevřete aplikaci AltCanto Board pro pokyny k nastavení"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fuld adgang er deaktiveret. Åbn Altboard-appen for opsætningsinstruktioner"
+            "value": "Fuld adgang er deaktiveret. Åbn AltCanto Board-appen for opsætningsinstruktioner"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vollzugriff ist deaktiviert. Öffnen Sie die Altboard-App zur Einrichtung."
+            "value": "Vollzugriff ist deaktiviert. Öffnen Sie die AltCanto Board-App zur Einrichtung."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Η πλήρης πρόσβαση είναι απενεργοποιημένη. Ανοίξτε την εφαρμογή Altboard για οδηγίες ρύθμισης"
+            "value": "Η πλήρης πρόσβαση είναι απενεργοποιημένη. Ανοίξτε την εφαρμογή AltCanto Board για οδηγίες ρύθμισης"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El acceso completo está desactivado. Abra la app Altboard para ver las instrucciones de configuración"
+            "value": "El acceso completo está desactivado. Abra la app AltCanto Board para ver las instrucciones de configuración"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Täysi käyttöoikeus on pois käytöstä. Avaa Altboard-ohjelma ja katso käyttöönotto-ohjeet"
+            "value": "Täysi käyttöoikeus on pois käytöstä. Avaa AltCanto Board-ohjelma ja katso käyttöönotto-ohjeet"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accès complet désactivé. Ouvrez l’application Altboard pour la configuration."
+            "value": "Accès complet désactivé. Ouvrez l’application AltCanto Board pour la configuration."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "पूर्ण एक्सेस अक्षम है। सेटअप निर्देशों के लिए Altboard ऐप खोलें"
+            "value": "पूर्ण एक्सेस अक्षम है। सेटअप निर्देशों के लिए AltCanto Board ऐप खोलें"
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "A teljes hozzáférés ki van kapcsolva. A beállítási útmutatóért nyissa meg az Altboard alkalmazást"
+            "value": "A teljes hozzáférés ki van kapcsolva. A beállítási útmutatóért nyissa meg az AltCanto Board alkalmazást"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accesso completo disattivato. Apra l’app Altboard per le istruzioni di configurazione."
+            "value": "Accesso completo disattivato. Apra l’app AltCanto Board per le istruzioni di configurazione."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フルアクセスが無効です。設定手順についてはAltboardアプリを開いてください"
+            "value": "フルアクセスが無効です。設定手順についてはAltCanto Boardアプリを開いてください"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "전체 접근이 비활성화되어 있습니다. 설정 안내를 보려면 Altboard 앱을 여세요"
+            "value": "전체 접근이 비활성화되어 있습니다. 설정 안내를 보려면 AltCanto Board 앱을 여세요"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volledige toegang is uitgeschakeld. Open de Altboard-app voor installatie-instructies"
+            "value": "Volledige toegang is uitgeschakeld. Open de AltCanto Board-app voor installatie-instructies"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Full tilgang er deaktivert. Åpne Altboard-appen for oppsettsanvisninger"
+            "value": "Full tilgang er deaktivert. Åpne AltCanto Board-appen for oppsettsanvisninger"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pełny dostęp jest wyłączony. Otwórz aplikację Altboard, aby uzyskać instrukcje konfiguracji"
+            "value": "Pełny dostęp jest wyłączony. Otwórz aplikację AltCanto Board, aby uzyskać instrukcje konfiguracji"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Acesso completo está desativado. Abra o app Altboard para ver as instruções de configuração"
+            "value": "Acesso completo está desativado. Abra o app AltCanto Board para ver as instruções de configuração"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accesul complet este dezactivat. Deschideți aplicația Altboard pentru instrucțiuni de configurare"
+            "value": "Accesul complet este dezactivat. Deschideți aplicația AltCanto Board pentru instrucțiuni de configurare"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Полный доступ отключён. Откройте приложение Altboard для инструкций по настройке"
+            "value": "Полный доступ отключён. Откройте приложение AltCanto Board для инструкций по настройке"
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Plný prístup je vypnutý. Otvorte aplikáciu Altboard pre pokyny na nastavenie"
+            "value": "Plný prístup je vypnutý. Otvorte aplikáciu AltCanto Board pre pokyny na nastavenie"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fullständig åtkomst är inaktiverad. Öppna Altboard-appen för konfigurationsanvisningar"
+            "value": "Fullständig åtkomst är inaktiverad. Öppna AltCanto Board-appen för konfigurationsanvisningar"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tam Erişim devre dışı. Kurulum talimatları için Altboard uygulamasını açın"
+            "value": "Tam Erişim devre dışı. Kurulum talimatları için AltCanto Board uygulamasını açın"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Повний доступ вимкнено. Відкрийте застосунок Altboard для інструкцій з налаштування"
+            "value": "Повний доступ вимкнено. Відкрийте застосунок AltCanto Board для інструкцій з налаштування"
           }
         },
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пълният достъп е изключен. Отворете приложението Altboard за инструкции по настройка"
+            "value": "Пълният достъп е изключен. Отворете приложението AltCanto Board за инструкции по настройка"
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Potpuni pristup je isključen. Otvorite aplikaciju Altboard za upute za postavljanje"
+            "value": "Potpuni pristup je isključen. Otvorite aplikaciju AltCanto Board za upute za postavljanje"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Täielik juurdepääs on välja lülitatud. Seadistusjuhiste saamiseks avage rakendus Altboard"
+            "value": "Täielik juurdepääs on välja lülitatud. Seadistusjuhiste saamiseks avage rakendus AltCanto Board"
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pilna piekļuve ir izslēgta. Atveriet Altboard lietotni iestatīšanas instrukcijām"
+            "value": "Pilna piekļuve ir izslēgta. Atveriet AltCanto Board lietotni iestatīšanas instrukcijām"
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Visapusiška prieiga išjungta. Atidarykite Altboard programėlę, kad gautumėte sąrankos instrukcijas"
+            "value": "Visapusiška prieiga išjungta. Atidarykite AltCanto Board programėlę, kad gautumėte sąrankos instrukcijas"
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Polni dostop je onemogočen. Odprite aplikacijo Altboard za navodila za nastavitev"
+            "value": "Polni dostop je onemogočen. Odprite aplikacijo AltCanto Board za navodila za nastavitev"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "完全访问已禁用。请打开 Altboard 应用查看设置说明"
+            "value": "完全访问已禁用。请打开 AltCanto Board 应用查看设置说明"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "未開啟「允許完整取用」。請開啟 Altboard 查看設定說明"
+            "value": "未開啟「允許完整取用」。請開啟 AltCanto Board 查看設定說明"
           }
         }
       }
     },
-    "Microphone is disabled. Allow Altboard microphone access to recognize your speech": {
+    "Microphone is disabled. Allow AltCanto Board microphone access to recognize your speech": {
       "localizations": {
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon je vypnutý. Povolte Altboardu přístup k mikrofonu pro rozpoznávání řeči"
+            "value": "Mikrofon je vypnutý. Povolte AltCanto Boardu přístup k mikrofonu pro rozpoznávání řeči"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofonen er deaktiveret. Tillad Altboard mikrofonadgang for at genkende din tale"
+            "value": "Mikrofonen er deaktiveret. Tillad AltCanto Board mikrofonadgang for at genkende din tale"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon ist deaktiviert. Erlauben Sie den Mikrofonzugriff für Altboard, um Ihre Sprache zu erkennen."
+            "value": "Mikrofon ist deaktiviert. Erlauben Sie den Mikrofonzugriff für AltCanto Board, um Ihre Sprache zu erkennen."
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Το μικρόφωνο είναι απενεργοποιημένο. Επιτρέψτε στο Altboard πρόσβαση στο μικρόφωνο για να αναγνωρίζει την ομιλία σας"
+            "value": "Το μικρόφωνο είναι απενεργοποιημένο. Επιτρέψτε στο AltCanto Board πρόσβαση στο μικρόφωνο για να αναγνωρίζει την ομιλία σας"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "El micrófono está desactivado. Permita a Altboard acceder al micrófono para reconocer su voz"
+            "value": "El micrófono está desactivado. Permita a AltCanto Board acceder al micrófono para reconocer su voz"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofoni on pois käytöstä. Salli Altboardille mikrofonin käyttö, jotta puhe voidaan tunnistaa"
+            "value": "Mikrofoni on pois käytöstä. Salli AltCanto Boardille mikrofonin käyttö, jotta puhe voidaan tunnistaa"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le microphone est désactivé. Autorisez l’accès au microphone pour Altboard afin de reconnaître votre voix."
+            "value": "Le microphone est désactivé. Autorisez l’accès au microphone pour AltCanto Board afin de reconnaître votre voix."
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "माइक्रोफ़ोन अक्षम है। आपकी आवाज़ पहचानने के लिए Altboard को माइक्रोफ़ोन एक्सेस दें"
+            "value": "माइक्रोफ़ोन अक्षम है। आपकी आवाज़ पहचानने के लिए AltCanto Board को माइक्रोफ़ोन एक्सेस दें"
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "A mikrofon ki van kapcsolva. A beszédfelismeréshez engedélyezze az Altboard mikrofon-hozzáférését"
+            "value": "A mikrofon ki van kapcsolva. A beszédfelismeréshez engedélyezze az AltCanto Board mikrofon-hozzáférését"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microfono disattivato. Conceda ad Altboard l’accesso al microfono per riconoscere il Suo parlato."
+            "value": "Microfono disattivato. Conceda ad AltCanto Board l’accesso al microfono per riconoscere il Suo parlato."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "マイクが無効です。音声を認識するためにAltboardのマイクアクセスを許可してください"
+            "value": "マイクが無効です。音声を認識するためにAltCanto Boardのマイクアクセスを許可してください"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "마이크가 비활성화되어 있습니다. 음성을 인식하려면 Altboard에 마이크 접근을 허용하세요"
+            "value": "마이크가 비활성화되어 있습니다. 음성을 인식하려면 AltCanto Board에 마이크 접근을 허용하세요"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microfoon is uitgeschakeld. Geef Altboard microfoontoegang om uw spraak te herkennen"
+            "value": "Microfoon is uitgeschakeld. Geef AltCanto Board microfoontoegang om uw spraak te herkennen"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofonen er deaktivert. Gi Altboard mikrofontilgang for å gjenkjenne talen din"
+            "value": "Mikrofonen er deaktivert. Gi AltCanto Board mikrofontilgang for å gjenkjenne talen din"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon jest wyłączony. Zezwól Altboardowi na dostęp do mikrofonu, aby rozpoznawał mowę"
+            "value": "Mikrofon jest wyłączony. Zezwól AltCanto Boardowi na dostęp do mikrofonu, aby rozpoznawał mowę"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O microfone está desativado. Permita o acesso ao microfone do Altboard para reconhecer sua fala"
+            "value": "O microfone está desativado. Permita o acesso ao microfone do AltCanto Board para reconhecer sua fala"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Microfonul este dezactivat. Permiteți Altboard accesul la microfon pentru a vă recunoaște vocea"
+            "value": "Microfonul este dezactivat. Permiteți AltCanto Board accesul la microfon pentru a vă recunoaște vocea"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Микрофон отключён. Разрешите Altboard доступ к микрофону для распознавания речи"
+            "value": "Микрофон отключён. Разрешите AltCanto Board доступ к микрофону для распознавания речи"
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofón je vypnutý. Povoľte Altboardu prístup k mikrofónu na rozpoznávanie reči"
+            "value": "Mikrofón je vypnutý. Povoľte AltCanto Boardu prístup k mikrofónu na rozpoznávanie reči"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofonen är inaktiverad. Ge Altboard mikrofonåtkomst för att känna igen ditt tal"
+            "value": "Mikrofonen är inaktiverad. Ge AltCanto Board mikrofonåtkomst för att känna igen ditt tal"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon devre dışı. Konuşmanızı tanıyabilmek için Altboard’a mikrofon erişimi verin"
+            "value": "Mikrofon devre dışı. Konuşmanızı tanıyabilmek için AltCanto Board’a mikrofon erişimi verin"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Мікрофон вимкнено. Дозвольте Altboard доступ до мікрофона для розпізнавання мовлення"
+            "value": "Мікрофон вимкнено. Дозвольте AltCanto Board доступ до мікрофона для розпізнавання мовлення"
           }
         },
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Микрофонът е изключен. Разрешете на Altboard достъп до микрофона, за да разпознава речта Ви"
+            "value": "Микрофонът е изключен. Разрешете на AltCanto Board достъп до микрофона, за да разпознава речта Ви"
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon je isključen. Dopustite Altboardu pristup mikrofonu za prepoznavanje vašeg govora"
+            "value": "Mikrofon je isključen. Dopustite AltCanto Boardu pristup mikrofonu za prepoznavanje vašeg govora"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon on välja lülitatud. Kõne tuvastamiseks lubage Altboardile juurdepääs mikrofonile"
+            "value": "Mikrofon on välja lülitatud. Kõne tuvastamiseks lubage AltCanto Boardile juurdepääs mikrofonile"
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofons ir izslēgts. Atļaujiet Altboard piekļuvi mikrofonam, lai atpazītu Jūsu runu"
+            "value": "Mikrofons ir izslēgts. Atļaujiet AltCanto Board piekļuvi mikrofonam, lai atpazītu Jūsu runu"
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofonas išjungtas. Leiskite Altboard prieigą prie mikrofono, kad atpažintų Jūsų kalbą"
+            "value": "Mikrofonas išjungtas. Leiskite AltCanto Board prieigą prie mikrofono, kad atpažintų Jūsų kalbą"
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mikrofon je onemogočen. Dovolite Altboardu dostop do mikrofona za prepoznavanje govora"
+            "value": "Mikrofon je onemogočen. Dovolite AltCanto Boardu dostop do mikrofona za prepoznavanje govora"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "麦克风已禁用。请允许 Altboard 使用麦克风以识别您的语音"
+            "value": "麦克风已禁用。请允许 AltCanto Board 使用麦克风以识别您的语音"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "咪高風已停用。請允許 Altboard 使用咪高風以辨識語音"
+            "value": "咪高風已停用。請允許 AltCanto Board 使用咪高風以辨識語音"
           }
         }
       }
@@ -3322,186 +3322,186 @@
         }
       }
     },
-    "Parakeet v3 was updated. Open Altboard to download it again": {
+    "Parakeet v3 was updated. Open AltCanto Board to download it again": {
       "localizations": {
         "bg": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 беше обновен. Отворете Altboard, за да го изтеглите отново"
+            "value": "Parakeet v3 беше обновен. Отворете AltCanto Board, за да го изтеглите отново"
           }
         },
         "cs": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 byl aktualizován. Otevřete Altboard a stáhněte jej znovu"
+            "value": "Parakeet v3 byl aktualizován. Otevřete AltCanto Board a stáhněte jej znovu"
           }
         },
         "da": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 er opdateret. Åbn Altboard for at downloade den igen"
+            "value": "Parakeet v3 er opdateret. Åbn AltCanto Board for at downloade den igen"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 wurde aktualisiert. Öffnen Sie Altboard, um es erneut herunterzuladen"
+            "value": "Parakeet v3 wurde aktualisiert. Öffnen Sie AltCanto Board, um es erneut herunterzuladen"
           }
         },
         "el": {
           "stringUnit": {
             "state": "translated",
-            "value": "Το Parakeet v3 ενημερώθηκε. Ανοίξτε το Altboard για να το κατεβάσετε ξανά"
+            "value": "Το Parakeet v3 ενημερώθηκε. Ανοίξτε το AltCanto Board για να το κατεβάσετε ξανά"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 se ha actualizado. Abra Altboard para descargarlo de nuevo"
+            "value": "Parakeet v3 se ha actualizado. Abra AltCanto Board para descargarlo de nuevo"
           }
         },
         "et": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 on uuendatud. Avage rakendus Altboard ja laadige mudel uuesti alla"
+            "value": "Parakeet v3 on uuendatud. Avage rakendus AltCanto Board ja laadige mudel uuesti alla"
           }
         },
         "fi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 on päivitetty. Avaa Altboard-ohjelma ja lataa malli uudelleen"
+            "value": "Parakeet v3 on päivitetty. Avaa AltCanto Board-ohjelma ja lataa malli uudelleen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 a été mis à jour. Ouvrez Altboard pour le retélécharger"
+            "value": "Parakeet v3 a été mis à jour. Ouvrez AltCanto Board pour le retélécharger"
           }
         },
         "hi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 अपडेट किया गया है। इसे फिर से डाउनलोड करने के लिए Altboard खोलें"
+            "value": "Parakeet v3 अपडेट किया गया है। इसे फिर से डाउनलोड करने के लिए AltCanto Board खोलें"
           }
         },
         "hr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 je ažuriran. Otvorite Altboard i preuzmite ga ponovno"
+            "value": "Parakeet v3 je ažuriran. Otvorite AltCanto Board i preuzmite ga ponovno"
           }
         },
         "hu": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Parakeet v3 frissült. Nyissa meg az Altboard alkalmazást, és töltse le újra a modellt"
+            "value": "A Parakeet v3 frissült. Nyissa meg az AltCanto Board alkalmazást, és töltse le újra a modellt"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 è stato aggiornato. Apra Altboard per riscaricarlo"
+            "value": "Parakeet v3 è stato aggiornato. Apra AltCanto Board per riscaricarlo"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3が更新されました。再ダウンロードするにはAltboardを開いてください"
+            "value": "Parakeet v3が更新されました。再ダウンロードするにはAltCanto Boardを開いてください"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 모델이 업데이트되었습니다. Altboard를 열어 다시 다운로드하세요"
+            "value": "Parakeet v3 모델이 업데이트되었습니다. AltCanto Board를 열어 다시 다운로드하세요"
           }
         },
         "lt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 atnaujintas. Atidarykite Altboard programėlę ir atsisiųskite jį iš naujo"
+            "value": "Parakeet v3 atnaujintas. Atidarykite AltCanto Board programėlę ir atsisiųskite jį iš naujo"
           }
         },
         "lv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 ir atjaunināts. Atveriet Altboard lietotni un lejupielādējiet modeli vēlreiz"
+            "value": "Parakeet v3 ir atjaunināts. Atveriet AltCanto Board lietotni un lejupielādējiet modeli vēlreiz"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 is bijgewerkt. Open Altboard om het opnieuw te downloaden"
+            "value": "Parakeet v3 is bijgewerkt. Open AltCanto Board om het opnieuw te downloaden"
           }
         },
         "nb": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 er oppdatert. Åpne Altboard for å laste den ned igjen"
+            "value": "Parakeet v3 er oppdatert. Åpne AltCanto Board for å laste den ned igjen"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 został zaktualizowany. Otwórz Altboard, aby pobrać go ponownie"
+            "value": "Parakeet v3 został zaktualizowany. Otwórz AltCanto Board, aby pobrać go ponownie"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Parakeet v3 foi atualizado. Abra o Altboard para baixá-lo novamente"
+            "value": "O Parakeet v3 foi atualizado. Abra o AltCanto Board para baixá-lo novamente"
           }
         },
         "ro": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 a fost actualizat. Deschideți aplicația Altboard pentru a-l descărca din nou"
+            "value": "Parakeet v3 a fost actualizat. Deschideți aplicația AltCanto Board pentru a-l descărca din nou"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модель Parakeet v3 обновилась. Откройте Altboard и скачайте её снова"
+            "value": "Модель Parakeet v3 обновилась. Откройте AltCanto Board и скачайте её снова"
           }
         },
         "sk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 bol aktualizovaný. Otvorte Altboard a stiahnite ho znova"
+            "value": "Parakeet v3 bol aktualizovaný. Otvorte AltCanto Board a stiahnite ho znova"
           }
         },
         "sl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 je bil posodobljen. Odprite Altboard in ga znova prenesite"
+            "value": "Parakeet v3 je bil posodobljen. Odprite AltCanto Board in ga znova prenesite"
           }
         },
         "sv": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 har uppdaterats. Öppna Altboard för att ladda ner den igen"
+            "value": "Parakeet v3 har uppdaterats. Öppna AltCanto Board för att ladda ner den igen"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 güncellendi. Tekrar indirmek için Altboard’u açın"
+            "value": "Parakeet v3 güncellendi. Tekrar indirmek için AltCanto Board’u açın"
           }
         },
         "uk": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модель Parakeet v3 оновилася. Відкрийте Altboard і завантажте її знову"
+            "value": "Модель Parakeet v3 оновилася. Відкрийте AltCanto Board і завантажте її знову"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 已更新。请打开 Altboard 重新下载"
+            "value": "Parakeet v3 已更新。请打开 AltCanto Board 重新下载"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parakeet v3 已更新。請開啟 Altboard 重新下載"
+            "value": "Parakeet v3 已更新。請開啟 AltCanto Board 重新下載"
           }
         }
       }

@@ -5,7 +5,7 @@
 
 <div align="center">
 
-# Altboard
+# AltCanto Board
 
 </div>
 
@@ -13,9 +13,9 @@
 
 A green Action confirms compilation and packaging, not iPhone input behavior.
 
-1. Install with SideStore. Enable Altboard and Apple's Emoji keyboard under
+1. Install with SideStore. Enable AltCanto Board and Apple's Emoji keyboard under
    Settings > General > Keyboard > Keyboards. Hold the Globe key to choose
-   system Emoji (no more Altboard-specific Emoji view).
+   system Emoji if you prefer the Apple picker.
 2. **Numbers/Symbols P0 regression:** open 123 and #+= in both Alphabet and
    Symbols layouts. Confirm every key caption is visible: 0–9, - / : ; ( ),
    《》【】「」『』, . , ? ! ', £ € ¥ •. Type at least one character from
@@ -30,22 +30,28 @@ A green Action confirms compilation and packaging, not iPhone input behavior.
 6. Log build SHA, iOS version, expected vs actual, and screenshot in
    `docs/IPA-DEVICE-TEST-REPORT.md`.
 
+In an ordinary text field, type `guitar` to see 🎸, or `blackheart`
+to see both **black heart** and 🖤. With spelling suggestions on,
+`Hong Keng` can offer **Hong Kong**. Suggestions only replace text on tap.
+With the AI key off in Keyboard Customization, reopening the keyboard should
+show no AI key even if an AI result was saved.
+
 The system input-mode switch does not guarantee jumping directly to Emoji;
 choose it from the native keyboard menu.
 
-## Altboard-Canto: direct iPhone IPA
+## AltCanto Board: direct iPhone IPA
 
-**[Download the latest Altboard-Canto IPA](https://github.com/Diddian/Altboard-Canto/releases/download/altboard-canto-dev/Altboard-Canto-SideStore.ipa)**
+**[Find the latest AltCanto Board development IPA](https://github.com/Diddian/Altboard-Canto/releases)**
 
 This fork's development IPA is an unsigned build for SideStore. It contains the iPhone app and the custom keyboard extension. SideStore must re-sign it before installation; it is not an App Store-signed IPA. GitHub Actions uses `actions/upload-artifact@v7` with `archive: false`, so the run's artifact is also a direct `.ipa`, not another ZIP wrapper.
 
 The **Alphabet** keyboard always accepts Latin typing. If Cantonese appears in Preferred Languages, it additionally suggests traditional Chinese candidates using offline **Jyutping / Yale / Sidney Lau** lookup without a separate EN/粵 key. The History tab contains a keyboard testing field; Settings > Diagnostics records privacy-safe haptic request traces.
 
-[Build workflow](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml) · [Current release](https://github.com/Diddian/Altboard-Canto/releases/tag/altboard-canto-dev) · [Development task tracker](docs/TASKS.md)
+[Build workflow](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml) · [Development releases](https://github.com/Diddian/Altboard-Canto/releases) · [Development task tracker](docs/TASKS.md)
 
 
 <p align="center">
-  This repository contains the complete source code of Altboard — privacy-first voice keyboard for iPhone and iPad. All speech recognition runs on-device with no servers, no accounts, and no tracking.
+  This repository contains the source code for AltCanto Board, a Cantonese-focused fork of the Altboard keyboard — privacy-first voice keyboard for iPhone and iPad. All speech recognition runs on-device with no servers, no accounts, and no tracking.
 </p>
 
 <p align="center">
@@ -72,7 +78,7 @@ The **Alphabet** keyboard always accepts Latin typing. If Cantonese appears in P
 
 ## Supported Languages
 
-Altboard supports 90+ languages with automatic language detection:
+AltCanto Board supports 90+ languages with automatic language detection:
 
 🇦🇫 🇦🇱 🇦🇩 🇦🇲 🇦🇿 🇧🇩 🇧🇾 🇧🇦 🇧🇬 🇰🇭 <br />
 🇨🇳 🇨🇩 🇭🇷 🇨🇿 🇩🇰 🇪🇪 🇪🇹 🇫🇴 🇫🇮 🇫🇷 <br />
@@ -117,7 +123,7 @@ To get started, you need a [Mac](https://www.apple.com/mac/), [Xcode](https://de
    xcodegen generate
    ```
 
-2. Open `Sayboard.xcodeproj` in Xcode
+2. Open `AltCanto Board.xcodeproj` in Xcode
 
 3. For both the `Sayboard` and `SayboardKeyboard` targets:
    1. Set "Team" to the team of your developer account under Signing & Capabilities
@@ -128,7 +134,7 @@ To get started, you need a [Mac](https://www.apple.com/mac/), [Xcode](https://de
 
 1. Build and Run (Cmd+R)
 
-A build you make yourself is the full app: Run, Test and the Release configuration have no purchase screen and no limit on dictation. The App Store version gives 3,000 free words of dictation and then asks for a one-time purchase. That purchase is a way to support Altboard's development, and if you can't or would rather not pay, building it yourself is free and always will be.
+The App Store badge above points to upstream Altboard, not this fork. A build you make yourself is the full app: Run, Test and the Release configuration have no purchase screen and no limit on dictation. The App Store version gives 3,000 free words of dictation and then asks for a one-time purchase. That purchase is a way to support Altboard's development, and if you can't or would rather not pay, building it yourself is free and always will be.
 
 In the `Sayboard` scheme, only Product › Archive uses the `AppStore` configuration, which compiles the purchase code. To archive a build for your own devices, set `config: Release` under `schemes` › `Sayboard` › `archive` in `project.yml` and run `xcodegen generate` again; a change made in Xcode's scheme editor is lost on the next generate. Otherwise the archive treats your install as a free App Store download, and your own bundle ID has no purchase that could unlock it. The `Sayboard StoreKit` scheme builds that App Store version for Run, Profile, Analyze and Archive, and runs the purchase flow locally against `StoreKit/Sayboard.storekit`.
 
@@ -138,7 +144,7 @@ Settings has a Report a Problem section that opens either a prefilled GitHub iss
 
 You can also write directly to [support@altboard.app](mailto:support@altboard.app).
 
-Altboard doesn't collect any analytics or telemetry, so we rely on your feedback to find and fix problems.
+AltCanto Board doesn't collect any analytics or telemetry, so we rely on your feedback to find and fix problems.
 
 ## Source Code Release Policy
 
@@ -168,12 +174,12 @@ Altboard is licensed under the [GNU General Public License v3](LICENSE).
 
 We are publishing the source code in good faith, with transparency being the main goal. By having users pay for the development of the app, we can ensure that our goals sustainably align with the goals of our users: great privacy and security, no ads, no collection of user data.
 
-## Altboard-Canto: offline Cantonese typing and SideStore IPA
+## AltCanto Board: offline Cantonese typing and SideStore IPA
 
-The development branch adds a QWERTZ/QWERTY English keyboard with optional 粵拼 candidate input, an offline bundled indexed lexicon, per-key haptic strength and iOS-style key metrics. Microphone dictation remains available.
+AltCanto Board adds a QWERTZ/QWERTY English keyboard with optional 粵拼 candidate input, an offline bundled indexed lexicon, per-key haptic strength and iOS-style key metrics. Microphone dictation remains available.
 
-- [Direct unsigned IPA for SideStore](https://github.com/Diddian/Altboard-Canto/releases/download/altboard-canto-dev/Altboard-Canto-SideStore.ipa). SideStore must re-sign the IPA before installing.
-- [Build runs and downloadable IPA artifacts](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml). Choose a successful run and download Altboard-Canto-Unsigned-IPA.
+- [Direct unsigned IPA for SideStore](https://github.com/Diddian/Altboard-Canto/releases). SideStore must re-sign the IPA before installing.
+- [Build runs and downloadable IPA artifacts](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml). Choose a successful run and open its IPA download.
 - [Jyutping implementation and remaining parity plan](docs/jyutping-ime-integration.md).
 
 To build locally, run python3 scripts/build-jyutping-lexicon.py before xcodegen generate to bundle the offline dictionary.

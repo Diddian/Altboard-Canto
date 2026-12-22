@@ -231,25 +231,25 @@
         }
       }
     },
-    "Altboard Files": {
+    "AltCanto Board Files": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Altboard Files"
+            "value": "AltCanto Board Files"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Altboard-Dateien"
+            "value": "AltCanto Board-Dateien"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "Altboard 檔案"
+            "value": "AltCanto Board 檔案"
           }
         }
       }

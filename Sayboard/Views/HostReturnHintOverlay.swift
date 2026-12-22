@@ -44,7 +44,7 @@ struct HostReturnHintOverlay: View {
         .font(.title2.bold())
         .multilineTextAlignment(.center)
       Text(self.activationFailed
-        ? "Microphone activation failed. Check Altboard microphone permission and selected model."
+        ? "Microphone activation failed. Check AltCanto Board microphone permission and selected model."
         : (self.isRecording
           ? "Recording is active. Return to the previous app to dictate."
           : "Arming the microphone. Speak when recording has started."))

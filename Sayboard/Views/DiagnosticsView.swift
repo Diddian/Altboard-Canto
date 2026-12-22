@@ -168,7 +168,7 @@ struct DiagnosticsView: View {
     } header: {
       Text("Functional Tests")
     } footer: {
-      Text("Tests run inside Altboard, without the keyboard. Start recording, speak, then tap Stop. If an on-device text LLM is installed, the normal cleanup pipeline runs too.")
+      Text("Tests run inside AltCanto Board, without the keyboard. Start recording, speak, then tap Stop. If an on-device text LLM is installed, the normal cleanup pipeline runs too.")
     }
   }
 
@@ -237,7 +237,7 @@ struct DiagnosticsView: View {
     } header: {
       Text("Export")
     } footer: {
-      Text("For a suspected keyboard termination: Settings → Privacy & Security → Analytics & Improvements → Analytics Data. Check JetsamEvent and Altboard or Sayboard crash reports near the failure time. Memory samples are in Development Traces JSON.")
+      Text("For a suspected keyboard termination: Settings → Privacy & Security → Analytics & Improvements → Analytics Data. Check JetsamEvent and AltCanto Board or Sayboard crash reports near the failure time. Memory samples are in Development Traces JSON.")
     }
   }
 
@@ -337,7 +337,7 @@ struct DiagnosticsView: View {
 
   private var summary: String {
     [
-      "Altboard-Canto Diagnostics",
+      "AltCanto Board Diagnostics",
       "Version: \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown")",
       "App build SHA: \(self.appBuild)",
       "Keyboard build SHA: \(self.keyboardBuild)",

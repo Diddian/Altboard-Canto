@@ -9,28 +9,28 @@ struct OnboardingKeyboardView: View {
       switch self.page {
       case .add:
         OnboardingHeader(
-          title: "Add Altboard",
-          subtitle: "In iPhone Settings, open General → Keyboard → Keyboards → Add New Keyboard. Choose Altboard."
+          title: "Add AltCanto Board",
+          subtitle: "In iPhone Settings, open General → Keyboard → Keyboards → Add New Keyboard. Choose AltCanto Board."
         )
         Spacer(minLength: Self.sectionSpacing)
-        self.symbolCard("keyboard", title: "Add Altboard to your keyboards")
+        self.symbolCard("keyboard", title: "Add AltCanto Board to your keyboards")
         Spacer(minLength: Self.sectionSpacing)
 
       case .fullAccess:
         OnboardingHeader(
           title: "Enable Full Access",
-          subtitle: "In Settings → General → Keyboard → Keyboards → Altboard, turn on Allow Full Access."
+          subtitle: "In Settings → General → Keyboard → Keyboards → AltCanto Board, turn on Allow Full Access."
         )
         Spacer(minLength: Self.sectionSpacing)
-        self.symbolCard("lock.shield", title: "Allow Full Access for Altboard")
+        self.symbolCard("lock.shield", title: "Allow Full Access for AltCanto Board")
         Spacer(minLength: Self.sectionSpacing)
 
       case .test:
         OnboardingHeader(
-          title: self.hasSeenAltboard ? "Test the Keys" : "Select Altboard",
+          title: self.hasSeenAltboard ? "Test the Keys" : "Select AltCanto Board",
           subtitle: self.hasSeenAltboard
-            ? "Altboard opened. Try its keys below to confirm the keyboard works."
-            : "Tap the test field, hold the Globe key, and choose Altboard."
+            ? "AltCanto Board opened. Try its keys below to confirm the keyboard works."
+            : "Tap the test field, hold the Globe key, and choose AltCanto Board."
         )
         if !self.hasSeenAltboard {
           KeyboardSwitchTutorialView()
@@ -49,11 +49,11 @@ struct OnboardingKeyboardView: View {
           } label: {
             Label {
               if self.allowsTypingWithoutFullAccess {
-                Text("I selected Altboard with the Globe key and typed here", tableName: "KeyboardSetup")
+                Text("I selected AltCanto Board with the Globe key and typed here", tableName: "KeyboardSetup")
               } else {
                 Text(self.confirmedKeyboardVisible
-                  ? "Altboard's keys and action bar are visible"
-                  : "I can see Altboard's keys and action bar")
+                  ? "AltCanto Board's keys and action bar are visible"
+                  : "I can see AltCanto Board's keys and action bar")
               }
             } icon: {
               Image(systemName: self.confirmedKeyboardVisible
@@ -160,7 +160,7 @@ struct OnboardingKeyboardView: View {
   }
 
   private var testField: some View {
-    TextField("Type with Altboard here", text: self.$testText)
+    TextField("Type with AltCanto Board here", text: self.$testText)
       .focused(self.$testFieldFocused)
       .textInputAutocapitalization(.never)
       .autocorrectionDisabled()
@@ -173,7 +173,7 @@ struct OnboardingKeyboardView: View {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
           .strokeBorder(Color.accentColor, lineWidth: self.testFieldFocused ? 2 : 0)
       }
-      .accessibilityHint("Hold the system Globe key to select Altboard, then type.")
+      .accessibilityHint("Hold the system Globe key to select AltCanto Board, then type.")
   }
 
   private var verificationStatus: some View {
@@ -182,25 +182,25 @@ struct OnboardingKeyboardView: View {
         Label {
           Text(self.canFinish
             ? "Typing setup confirmed by you. Voice can be added later."
-            : "Choose Altboard with the Globe key, type a few characters, then confirm below. Full Access is optional for typing.",
+            : "Choose AltCanto Board with the Globe key, type a few characters, then confirm below. Full Access is optional for typing.",
             tableName: "KeyboardSetup")
         } icon: {
           Image(systemName: self.canFinish ? "checkmark.circle.fill" : "keyboard")
         }
       } else if !self.hasSeenAltboard {
-        Label("Waiting for Altboard to open", systemImage: "globe")
+        Label("Waiting for AltCanto Board to open", systemImage: "globe")
       } else if !self.hasFreshFullAccess {
         Label(
-          "Altboard opened, but Full Access is not confirmed. Check Settings and select Altboard again.",
+          "AltCanto Board opened, but Full Access is not confirmed. Check Settings and select AltCanto Board again.",
           systemImage: "exclamationmark.circle"
         )
       } else if self.requiresLetterTest
           && self.testText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-        Label("Altboard opened. Type a few letters to finish.", systemImage: "keyboard")
+        Label("AltCanto Board opened. Type a few letters to finish.", systemImage: "keyboard")
       } else if !self.confirmedKeyboardVisible {
-        Label("Confirm that Altboard's keys and controls are visible.", systemImage: "eye")
+        Label("Confirm that AltCanto Board's keys and controls are visible.", systemImage: "eye")
       } else {
-        Label("Altboard is active and ready", systemImage: "checkmark.circle.fill")
+        Label("AltCanto Board is active and ready", systemImage: "checkmark.circle.fill")
       }
     }
     .font(.footnote)

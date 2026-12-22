@@ -74,7 +74,7 @@ struct DataAndStorageSettingsView: View {
       }
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("Only regular files over one hour old in Altboard's temporary directory will be deleted. Recordings, models, settings and learned vocabulary are not touched.")
+      Text("Only regular files over one hour old in AltCanto Board's temporary directory will be deleted. Recordings, models, settings and learned vocabulary are not touched.")
     }
     .alert("Data Operation Failed", isPresented: Binding(
       get: { self.errorMessage != nil },
@@ -249,12 +249,12 @@ struct DataAndStorageSettingsView: View {
         Divider()
         ViewThatFits(in: .horizontal) {
           HStack(alignment: .firstTextBaseline) {
-            Text("Altboard Files", tableName: "Storage").font(.headline)
+            Text("AltCanto Board Files", tableName: "Storage").font(.headline)
             Spacer(minLength: 12)
             self.appStorageTotal(storage.inventory)
           }
           VStack(alignment: .leading, spacing: 4) {
-            Text("Altboard Files", tableName: "Storage").font(.headline)
+            Text("AltCanto Board Files", tableName: "Storage").font(.headline)
             self.appStorageTotal(storage.inventory)
           }
         }

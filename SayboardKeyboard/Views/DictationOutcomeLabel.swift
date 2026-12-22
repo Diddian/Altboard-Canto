@@ -31,7 +31,7 @@ struct DictationOutcomeLabel: View {
     case .engineFailed: Text("Recognition failed")
     case .processingFailed: Text("Translation failed")
     case .activationFailed: Text("Mic activation failed")
-    case .sessionRequired: Text("Enable Active Session in Altboard Settings.", tableName: "VoiceSession")
+    case .sessionRequired: Text("Enable Active Session in AltCanto Board Settings.", tableName: "VoiceSession")
     case .unexpectedLanguage: Text("Unexpected language")
     }
     guard self.outcome != .noSpeech else { return text }

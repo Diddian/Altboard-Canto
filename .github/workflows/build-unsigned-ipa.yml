@@ -5,6 +5,9 @@ on:
     branches:
       - main
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: write
@@ -14,6 +17,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  suggestion-regressions:
+    name: Keyboard suggestion regressions (no publication)
+    if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify brand, keyboard settings and suggestion contracts
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_product_brand.py'
+          python3 -m unittest discover -s scripts -p 'test_keyboard_safety_contract.py'
+          python3 -m unittest discover -s scripts -p 'test_emoji_catalog.py'
+          python3 -m unittest discover -s scripts -p 'test_latin_phrase_suggestions.py'
+      - name: Compile and run emoji and phrase cases
+        run: |
+          set -euo pipefail
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-typing-smoke" \
+            SayboardKeyboard/EmojiTypingIndex.swift scripts/verify-emoji-typing.swift
+          "$RUNNER_TEMP/emoji-typing-smoke"
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/latin-phrase-smoke" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift \
+            Shared/LatinTypoPolicy.swift Shared/LatinPhraseSuggestionPolicy.swift \
+            scripts/verify-latin-phrase-suggestions.swift
+          "$RUNNER_TEMP/latin-phrase-smoke"
+
   build:
     name: Unsigned iOS development build
     if: github.ref == 'refs/heads/main'
@@ -57,6 +88,10 @@ jobs:
           swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-tone-picker-smoke" \
             Shared/EmojiTonePickerGeometry.swift scripts/verify-emoji-tone-picker.swift
           "$RUNNER_TEMP/emoji-tone-picker-smoke"
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-typing-smoke" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
+            SayboardKeyboard/EmojiTypingIndex.swift scripts/verify-emoji-typing.swift
+          "$RUNNER_TEMP/emoji-typing-smoke"
 
       - name: Verify keyboard setup and saved choices
         run: |
@@ -344,6 +379,12 @@ jobs:
           swiftc -o "$RUNNER_TEMP/latin-suggestions-smoke" \
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift scripts/verify-latin-suggestions.swift
           "$RUNNER_TEMP/latin-suggestions-smoke"
+          python3 -m unittest discover -s scripts -p 'test_latin_phrase_suggestions.py'
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/latin-phrase-smoke" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift \
+            Shared/LatinTypoPolicy.swift Shared/LatinPhraseSuggestionPolicy.swift \
+            scripts/verify-latin-phrase-suggestions.swift
+          "$RUNNER_TEMP/latin-phrase-smoke"
           swiftc -O -o "$RUNNER_TEMP/latin-typos-smoke" \
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
             Shared/KeyboardKind.swift SayboardKeyboard/LatinSwipeDecoder.swift SayboardKeyboard/SwipeWordLexicon.swift \
@@ -366,6 +407,7 @@ jobs:
           "$RUNNER_TEMP/chinese-input-smoke"
           python3 -m unittest discover -s scripts -p 'test_settings_contract.py'
           python3 -m unittest discover -s scripts -p 'test_interface_localizations.py'
+          python3 -m unittest discover -s scripts -p 'test_product_brand.py'
           python3 scripts/check-app-structure.py --check
           python3 -m json.tool docs/ios-keyboard-reference.json >/dev/null
           python3 -m json.tool docs/ios-keyboard-native-vs-altboard-pixel-comparison.json >/dev/null
@@ -462,7 +504,7 @@ jobs:
           rm -rf "$ARTIFACT_CACHE"
           build_iphone() {
             xcodebuild \
-              -project Sayboard.xcodeproj \
+              -project "AltCanto Board.xcodeproj" \
               -scheme Sayboard \
               -configuration Release \
               -sdk iphoneos \
@@ -578,6 +620,7 @@ jobs:
             dist/Altboard-Canto-SideStore.ipa \
             --expected-sha "$GITHUB_SHA" \
             --expected-build-number "$GITHUB_RUN_NUMBER" \
+            --expected-display-name 'AltCanto Board' \
             --expected-primary-language mul \
             --expect-emoji-catalog --expect-key-sounds --expect-key-sound-gains --expect-merged-shapes
 
@@ -586,7 +629,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          IPA_NAME="Altboard-Canto-Development-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
+          IPA_NAME="AltCanto-Board-Development-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
           IPA="dist/$IPA_NAME"
           cp dist/Altboard-Canto-SideStore.ipa "$IPA"
           test -s "$IPA"
@@ -637,13 +680,13 @@ jobs:
           gh release create "$TAG" "$IPA" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Altboard Canto Development #$GITHUB_RUN_NUMBER (attempt $GITHUB_RUN_ATTEMPT)" \
+            --title "AltCanto Board Development #$GITHUB_RUN_NUMBER (attempt $GITHUB_RUN_ATTEMPT)" \
             --notes-file "$NOTES_FILE" \
             --prerelease --latest=false
           DIRECT="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$IPA_NAME"
           {
             echo "### Direct IPA download"
-            echo "[Download Altboard Canto Development #$GITHUB_RUN_NUMBER]($DIRECT)"
+            echo "[Download AltCanto Board Development #$GITHUB_RUN_NUMBER]($DIRECT)"
             echo "[Build downloads](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)"
             echo "IPA SHA-256: \`$IPA_SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"

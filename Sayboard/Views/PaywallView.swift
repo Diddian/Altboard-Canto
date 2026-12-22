@@ -71,14 +71,14 @@ struct PaywallView: View {
 
   private static let pitch: LocalizedStringKey = """
     A one-time purchase unlocks unlimited dictation and AI text processing for good \
-    and supports Altboard’s development.
+    and supports AltCanto Board’s development.
     """
 
   private static let sourceCodeMessage: LocalizedStringKey = """
-    Altboard is open source. If you would rather not pay, you can build it yourself for free.
+    AltCanto Board is open source. If you would rather not pay, you can build it yourself for free.
     """
 
-  private static let sourceCodeURL = URL(string: "https://github.com/Altboard/Altboard")
+  private static let sourceCodeURL = URL(string: "https://github.com/Diddian/AltCanto-Board")
   private static let productRetryDelay = Duration.seconds(5)
 
   @Environment(\.dismiss) private var dismiss
@@ -95,7 +95,7 @@ struct PaywallView: View {
         .font(.system(size: 56))
         .foregroundStyle(.pink)
         .accessibilityHidden(true)
-      Text("Support Altboard")
+      Text("Support AltCanto Board")
         .font(.largeTitle.bold())
       Text(Self.pitch)
         .foregroundStyle(.secondary)

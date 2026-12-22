@@ -1,24 +1,24 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Enable Active Session in Altboard Settings.": {
+    "Enable Active Session in AltCanto Board Settings.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "請在 Altboard 設定開啟「使用中的工作階段」。"
+            "value": "請在 AltCanto Board 設定開啟「使用中的工作階段」。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在 Altboard 设置中开启「活跃会话」。"
+            "value": "请在 AltCanto Board 设置中开启「活跃会话」。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktiviere „Aktive Sitzung“ in den Altboard-Einstellungen."
+            "value": "Aktiviere „Aktive Sitzung“ in den AltCanto Board-Einstellungen."
           }
         }
       }
@@ -111,24 +111,24 @@
         }
       }
     },
-    "The countdown starts when you leave Altboard and its keyboard. Typing or dictating keeps an enabled session ready.": {
+    "The countdown starts when you leave AltCanto Board and its keyboard. Typing or dictating keeps an enabled session ready.": {
       "localizations": {
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "離開 Altboard 同鍵盤後先開始倒數。打字或口述期間，已啟用嘅語音時段會保持就緒。"
+            "value": "離開 AltCanto Board 同鍵盤後先開始倒數。打字或口述期間，已啟用嘅語音時段會保持就緒。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "离开 Altboard 和键盘后才开始倒计时。打字或口述期间，已启用的语音时段会保持就绪。"
+            "value": "离开 AltCanto Board 和键盘后才开始倒计时。打字或口述期间，已启用的语音时段会保持就绪。"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Countdown beginnt, wenn du Altboard und seine Tastatur verlässt. Beim Tippen oder Diktieren bleibt eine aktivierte Sitzung bereit."
+            "value": "Der Countdown beginnt, wenn du AltCanto Board und seine Tastatur verlässt. Beim Tippen oder Diktieren bleibt eine aktivierte Sitzung bereit."
           }
         }
       }

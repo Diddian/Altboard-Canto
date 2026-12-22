@@ -137,7 +137,7 @@ struct CantoneseCorrectionsView: View {
     let kept = LatinSpeechCorrectionLearning.read(defaults: defaults).filter { !removed.contains($0) }
     LatinSpeechCorrectionLearning.save(kept, defaults: defaults)
     self.learned = LatinSpeechCorrectionLearning.read(defaults: defaults)
-    self.saveStatus = self.learned == kept ? nil : "Unable to verify saved correction. Try reopening Altboard."
+    self.saveStatus = self.learned == kept ? nil : "Unable to verify saved correction. Try reopening AltCanto Board."
     FeatureDiagnostics.record(.language, self.learned == kept ? .deleted : .failed)
   }
 
@@ -152,7 +152,7 @@ struct CantoneseCorrectionsView: View {
     settings.synchronize()
     let loaded = settings.cantoneseCorrectionRules
     guard loaded == next else {
-      self.saveStatus = "Unable to verify saved correction. Try reopening Altboard."
+      self.saveStatus = "Unable to verify saved correction. Try reopening AltCanto Board."
       return false
     }
     self.rules = loaded

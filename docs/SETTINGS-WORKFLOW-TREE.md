@@ -1,4 +1,4 @@
-# AltBoard-Canto: current app and Settings menu
+# AltCanto Board: current app and Settings menu
 
 Generated from `APP-STRUCTURE.json`; edit the JSON and run
 `python3 scripts/check-app-structure.py --write`.
@@ -11,7 +11,7 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
 
 - History
   - Saved voice notes: playback, copy, correction/learning and delete
-  - Try your keyboard here (system-selected keyboard; not forced to AltBoard)
+  - Try your keyboard here (system-selected keyboard; not forced to AltCanto Board)
 - Meetings
   - Search meetings
   - Start a new meeting / Stop and save meeting
@@ -124,7 +124,7 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
     - Help
       - Report a problem: GitHub / email
     - Version
-    - Altboard-Canto · Source on GitHub
+    - AltCanto Board · Source on GitHub
 
 ## Ownership and known differences
 

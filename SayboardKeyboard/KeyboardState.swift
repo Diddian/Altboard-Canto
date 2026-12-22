@@ -31,7 +31,6 @@ final class KeyboardState: ObservableObject {
   @Published var isLowDiskSpace = false
   @Published var hasUsableLLMModel = false
   @Published var isLLMProcessing = false
-  @Published var llmEnabled = false
   @Published var llmCustomPrompts = [LLMCustomPrompt]()
   @Published var defaultLLMActionSelection = LLMActionSelection.none
   @Published var longPressLLMAction = LLMActionSelection.none
@@ -175,7 +174,10 @@ final class KeyboardState: ObservableObject {
     self.showGlobeKey = self.settings.keyboardShowGlobeKey
     self.showOutputLanguageButton = self.settings.keyboardShowOutputLanguageButton
     self.showAIButton = self.settings.keyboardShowAIButton
-      && self.settings.hasUsableLLMModel
+    if !self.showAIButton {
+      self.showLLMActions = false
+      self.llmError = nil
+    }
     self.keyboardKind = self.settings.keyboardKind
     let selectedVariant = self.settings.selectedVariant
     self.selectedVariantSupportsTranslation = selectedVariant.supportsTranslation
@@ -185,7 +187,6 @@ final class KeyboardState: ObservableObject {
       self.settings.isTranslationMode = false
     }
     self.hasUsableLLMModel = self.settings.hasUsableLLMModel
-    self.llmEnabled = self.settings.llmEnabled
     self.llmCustomPrompts = self.settings.llmCustomPrompts
     self.defaultLLMActionSelection = self.settings.defaultLLMActionSelection
     self.longPressLLMAction = self.settings.longPressLLMAction

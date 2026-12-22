@@ -140,7 +140,7 @@ struct SettingsView: View {
       } footer: {
         HStack {
           Spacer(minLength: 0)
-          Link("Altboard-Canto · Source on GitHub",
+          Link("AltCanto Board · Source on GitHub",
                destination: URL(string: "https://github.com/Diddian/Altboard-Canto")!)
             .font(.footnote)
           Spacer(minLength: 0)

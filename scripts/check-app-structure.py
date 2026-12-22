@@ -12,7 +12,7 @@ MENU = ROOT / "docs/SETTINGS-WORKFLOW-TREE.md"
 
 def render(data):
     lines = [
-        "# AltBoard-Canto: current app and Settings menu", "",
+        "# AltCanto Board: current app and Settings menu", "",
         "Generated from `APP-STRUCTURE.json`; edit the JSON and run",
         "`python3 scripts/check-app-structure.py --write`.", "",
         f"Last installed diagnostic baseline: `{data['baseline']['commit']}` · build {data['baseline']['build']}.",

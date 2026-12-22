@@ -27,7 +27,7 @@ enum LLMError {
     case .translationTargetRequired:
       "Choose an output language with the Output key, then select Translate again."
     case .storageUnavailable:
-      "AI shared storage is unavailable. Enable Full Access and reopen Altboard."
+      "AI shared storage is unavailable. Enable Full Access and reopen AltCanto Board."
     }
   }
 

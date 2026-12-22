@@ -48,6 +48,7 @@ struct AlphabeticKeyboardLayout: View {
   @State private var expandedLatinSuggestions = [LatinWordSuggestion]()
   @State private var showsCandidateGrid = false
   @State private var activeLatinWord: String?
+  @State private var typingEmojiIndexReady = false
   @State private var latinSuggestions = [LatinWordSuggestion]()
   @State private var swipeAlternatives = [String]()
   @StateObject private var swipeTrail = SwipeTrailState()
@@ -244,6 +245,10 @@ struct AlphabeticKeyboardLayout: View {
       self.applyHostKeyboardLayout()
       self.syncExpectedLetterRows()
     }
+    .task {
+      await EmojiCatalog.prepareTypingSuggestions()
+      if !Task.isCancelled { self.typingEmojiIndexReady = true }
+    }
     .onChange(of: self.page) { _, _ in
       self.syncExpectedLetterRows()
     }
@@ -437,7 +442,7 @@ struct AlphabeticKeyboardLayout: View {
               if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
             }
             .opacity(0.42)
-            .accessibilityLabel("Output language unavailable. Open Altboard")
+            .accessibilityLabel("Output language unavailable. Open AltCanto Board")
           }
         }
         if !self.keyboardState.showsVoiceStatus {
@@ -449,7 +454,7 @@ struct AlphabeticKeyboardLayout: View {
               longPressEnabled: self.keyboardState.longPressLLMAction.isSet,
               isActive: self.keyboardState.showLLMActions
             )
-          } else if SharedSettings().keyboardShowAIButton {
+          } else if self.keyboardState.showAIButton {
             KeyButton(
               content: .systemImage("sparkles"),
               fixedWidth: self.chrome.sideButtonWidth
@@ -457,7 +462,7 @@ struct AlphabeticKeyboardLayout: View {
               if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
             }
             .opacity(0.42)
-            .accessibilityLabel("AI actions unavailable. Open Altboard")
+            .accessibilityLabel("AI actions unavailable. Open AltCanto Board")
           }
         }
         if self.keyboardState.isRecording {
@@ -484,7 +489,7 @@ struct AlphabeticKeyboardLayout: View {
               self.proxy.openURL(url)
             }
           }
-          .accessibilityLabel("Open Altboard to enable speech recognition")
+          .accessibilityLabel("Open AltCanto Board to enable speech recognition")
         }
       }
     }
@@ -685,6 +690,32 @@ struct AlphabeticKeyboardLayout: View {
     return self.activeLatinWord ?? self.composition.buffer
   }
 
+  private var currentLatinPhrase: LatinPhraseSuggestionPolicy.Match? {
+    guard self.page == .letters, self.showsSpellingCorrections,
+          !self.usesShapeMode, !self.isCursorTracking,
+          !self.keyboardState.hostInputTraits.usesASCIITypingOnly,
+          LatinWordSuggestionPolicy.preferredCodes(
+            SharedSettings().preferredTypingLanguages
+          ).contains("en") else { return nil }
+    return LatinPhraseSuggestionPolicy.suggestion(before: self.proxy.documentContextBeforeInput())
+  }
+
+  private func chooseLatinPhrase(_ match: LatinPhraseSuggestionPolicy.Match,
+                                 context: String, epoch: UUID) {
+    guard epoch == self.keyboardState.documentEpoch, self.currentLatinPhrase == match,
+          self.canSelectSuggestion(match.replacement),
+          self.proxy.replaceTrailingLatinWord(match.source, match.replacement, context)
+    else { return }
+    self.latinRefreshTask?.cancel()
+    self.clearComposition()
+    self.activeLatinWord = nil
+    self.latinSuggestions.removeAll()
+    KeyboardTouchLearning.shared.invalidate()
+    KeyboardInputTrace.record(.latinSuggestionChosen)
+    self.refreshAutomaticShift()
+    self.updateCandidates()
+  }
+
   private var candidateStrip: some View {
     GeometryReader { geometry in
       let width: CGFloat? = self.offersCantonese ? nil : geometry.size.width / 3
@@ -695,6 +726,9 @@ struct AlphabeticKeyboardLayout: View {
           || !self.candidates.isEmpty)
       let corrected = self.usesShapeMode || prioritizesChinese ? nil
         : EnglishCaseSuggestion.replacement(for: self.currentLiteral)
+      let phrase = prioritizesChinese ? nil : self.currentLatinPhrase
+      let phraseContext = phrase == nil ? nil : self.proxy.documentContextBeforeInput()
+      let phraseEpoch = self.keyboardState.documentEpoch
       let learnable = self.learnableLatinWord
       let hideLatinLiteral = CantonesePhraseCommitPolicy.hidesLatinLiteral(
         firstCandidate: self.candidates.first?.isPronunciationMatch == true
@@ -739,9 +773,31 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
+          if let phrase, let phraseContext,
+             LatinWordSuggestions.shared.canSuggest(phrase.replacement) {
+            self.suggestionCell(phrase.replacement, width: width, showDivider: true) {
+              self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)
+            }
+          }
+
           if let corrected, LatinWordSuggestions.shared.canSuggest(corrected) {
             self.suggestionCell(corrected, width: width, showDivider: true) {
               self.chooseLatinSuggestion(corrected)
+            }
+          }
+
+          if self.typingEmojiIndexReady, !prioritizesChinese, !self.usesShapeMode,
+             !self.isCursorTracking,
+             !self.keyboardState.hostInputTraits.disallowsAutoCorrection,
+             let word = self.activeLatinWord,
+             let context = self.proxy.documentContextBeforeInput(),
+             LatinWordSuggestionPolicy.canAutomaticallyReplace(
+               word, before: context, after: nil, selection: nil
+             ),
+             let emoji = EmojiCatalog.typingSuggestion(for: word) {
+            let epoch = self.keyboardState.documentEpoch
+            self.suggestionCell(emoji, width: width, showDivider: true) {
+              self.chooseTypingEmoji(emoji, replacing: word, in: context, expectedEpoch: epoch)
             }
           }
 
@@ -761,7 +817,10 @@ struct AlphabeticKeyboardLayout: View {
           }
 
           if (!prioritizesChinese || self.showsSpellingCorrections) && self.chineseMode != .stroke {
-            ForEach(Array(self.latinSuggestions.enumerated()), id: \.offset) { _, suggestion in
+            let distinct = self.latinSuggestions.filter {
+              $0.text.caseInsensitiveCompare(phrase?.replacement ?? "") != .orderedSame
+            }
+            ForEach(Array(distinct.enumerated()), id: \.offset) { _, suggestion in
               self.suggestionCell(suggestion.text, width: width, showDivider: true) {
                 if self.usesShapeMode {
                   if self.canSelectSuggestion(suggestion.text),
@@ -1459,6 +1518,21 @@ struct AlphabeticKeyboardLayout: View {
     self.refreshAutomaticShift()
     self.updateCandidates()
     return true
+  }
+
+  private func chooseTypingEmoji(
+    _ emoji: String, replacing word: String, in context: String, expectedEpoch: UUID
+  ) {
+    guard self.keyboardState.documentEpoch == expectedEpoch,
+          self.showsLetterCandidates, !self.isCursorTracking, !self.usesShapeMode,
+          self.activeLatinWord == word,
+          self.proxy.replaceTrailingLatinWord(word, emoji, context) else { return }
+    _ = EmojiCatalog.remember(emoji)
+    KeyboardTouchLearning.shared.invalidate()
+    self.latinRefreshTask?.cancel()
+    self.clearComposition()
+    self.refreshAutomaticShift()
+    self.updateCandidates()
   }
 
   private func choose(_ candidate: JyutpingCandidate) {
