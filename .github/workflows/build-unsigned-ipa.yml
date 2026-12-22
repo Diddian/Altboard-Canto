@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - main
+      - work/altcanto-board-suggestions
   workflow_dispatch:
   pull_request:
     branches:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: altboard-unsigned-${{ github.ref }}
@@ -37,6 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-typing-smoke" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
             SayboardKeyboard/EmojiTypingIndex.swift scripts/verify-emoji-typing.swift
           "$RUNNER_TEMP/emoji-typing-smoke"
           swiftc -swift-version 6 -o "$RUNNER_TEMP/latin-phrase-smoke" \
@@ -47,7 +49,11 @@ jobs:
 
   build:
     name: Unsigned iOS development build
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions')
+    permissions:
+      contents: write
     runs-on: macos-15-intel
     timeout-minutes: 55
     steps:
@@ -92,6 +98,19 @@ jobs:
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
             SayboardKeyboard/EmojiTypingIndex.swift scripts/verify-emoji-typing.swift
           "$RUNNER_TEMP/emoji-typing-smoke"
+
+      - name: Verify contextual phrase corrections
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_keyboard_safety_contract.py'
+          python3 -m unittest discover -s scripts -p 'test_product_brand.py'
+          python3 -m unittest discover -s scripts -p 'test_emoji_catalog.py'
+          python3 -m unittest discover -s scripts -p 'test_latin_phrase_suggestions.py'
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/latin-phrase-smoke" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift \
+            Shared/LatinTypoPolicy.swift Shared/LatinPhraseSuggestionPolicy.swift \
+            scripts/verify-latin-phrase-suggestions.swift
+          "$RUNNER_TEMP/latin-phrase-smoke"
 
       - name: Verify keyboard setup and saved choices
         run: |
@@ -379,12 +398,6 @@ jobs:
           swiftc -o "$RUNNER_TEMP/latin-suggestions-smoke" \
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift scripts/verify-latin-suggestions.swift
           "$RUNNER_TEMP/latin-suggestions-smoke"
-          python3 -m unittest discover -s scripts -p 'test_latin_phrase_suggestions.py'
-          swiftc -swift-version 6 -o "$RUNNER_TEMP/latin-phrase-smoke" \
-            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift \
-            Shared/LatinTypoPolicy.swift Shared/LatinPhraseSuggestionPolicy.swift \
-            scripts/verify-latin-phrase-suggestions.swift
-          "$RUNNER_TEMP/latin-phrase-smoke"
           swiftc -O -o "$RUNNER_TEMP/latin-typos-smoke" \
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
             Shared/KeyboardKind.swift SayboardKeyboard/LatinSwipeDecoder.swift SayboardKeyboard/SwipeWordLexicon.swift \
@@ -669,9 +682,13 @@ jobs:
           IPA="dist/$IPA_NAME"
           test -s "$IPA"
           IPA_SHA256="$(shasum -a 256 "$IPA" | awk '{print $1}')"
+          TRACK="Development"
+          if [[ "${GITHUB_REF:-}" == "refs/heads/work/altcanto-board-suggestions" ]]; then
+            TRACK="PR 15 Preview"
+          fi
           NOTES_FILE="$RUNNER_TEMP/development-release.md"
           {
-            echo "Development build #$GITHUB_RUN_NUMBER. Install with SideStore to re-sign the IPA."
+            echo "$TRACK build #$GITHUB_RUN_NUMBER. Install with SideStore to re-sign the IPA."
             echo
             echo "Source: $GITHUB_SHA"
             echo "IPA SHA-256: $IPA_SHA256"
@@ -680,7 +697,7 @@ jobs:
           gh release create "$TAG" "$IPA" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "AltCanto Board Development #$GITHUB_RUN_NUMBER (attempt $GITHUB_RUN_ATTEMPT)" \
+            --title "AltCanto Board $TRACK #$GITHUB_RUN_NUMBER (attempt $GITHUB_RUN_ATTEMPT)" \
             --notes-file "$NOTES_FILE" \
             --prerelease --latest=false
           DIRECT="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$IPA_NAME"

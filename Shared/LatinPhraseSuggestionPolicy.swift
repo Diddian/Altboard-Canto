@@ -75,6 +75,66 @@ enum LatinPhraseSuggestionPolicy {
     return Match(source: finalWord, replacement: capitalization(split, source: finalWord))
   }
 
+  struct Variant {
+    let word: String
+    let score: Int
+  }
+
+  /// Correct one token of a real two- or three-word span, using candidates
+  /// from the selected language dictionaries, not the editorial vocabulary.
+  static func contextualSuggestion(
+    before: String?, variants: (String, [String], [String]) -> [Variant]
+  ) -> Match? {
+    guard let before else { return nil }
+    var tokens = before.suffix(48).split(separator: " ", omittingEmptySubsequences: false)
+      .suffix(3).map(String.init)
+    guard tokens.count >= 2 else { return nil }
+    if let first = tokens.first {
+      tokens[0] = String(first.reversed().prefix(while: isLetter).reversed())
+    }
+    while tokens.count >= 2 && !tokens.allSatisfy({
+      (1...24).contains($0.count) && $0.allSatisfy(isLetter)
+    }) { tokens.removeFirst() }
+    guard tokens.count >= 2 else { return nil }
+    let source = tokens.joined(separator: " ")
+    guard canReplace(source, before: before, after: nil, selection: nil) else { return nil }
+
+    var results: [String: (surface: String, score: Int)] = [:]
+    for index in tokens.indices.reversed() where tokens[index].count >= 3 {
+      let typed = tokens[index]
+      for variant in variants(typed, Array(tokens.prefix(index)),
+                              Array(tokens.suffix(tokens.count - index - 1))).prefix(8) {
+        guard (3...24).contains(variant.word.count), variant.word.allSatisfy(isLetter),
+              LatinWordSuggestionPolicy.oneEditApart(typed.lowercased(), variant.word.lowercased())
+        else { continue }
+        var result = tokens
+        result[index] = LatinWordSuggestionPolicy.matchCapitalization(variant.word, typed: typed)
+        let surface = result.joined(separator: " ")
+        let key = surface.lowercased()
+        if (results[key]?.score ?? Int.min) < variant.score {
+          results[key] = (surface, variant.score)
+        }
+      }
+    }
+    let ranked = results.values.sorted {
+      $0.score == $1.score ? $0.surface < $1.surface : $0.score > $1.score
+    }
+    guard let best = ranked.first,
+          ranked.dropFirst().first.map({ best.score - $0.score >= 4 }) != false else { return nil }
+    return Match(source: source, replacement: best.surface)
+  }
+
+  static func isContextualReplacement(_ source: String, with replacement: String) -> Bool {
+    let from = source.split(separator: " ", omittingEmptySubsequences: false)
+    let to = replacement.split(separator: " ", omittingEmptySubsequences: false)
+    guard (2...3).contains(from.count), from.count == to.count,
+          to.allSatisfy({ (1...24).contains($0.count) && $0.allSatisfy(isLetter) })
+    else { return false }
+    let changed = from.indices.filter { from[$0].lowercased() != to[$0].lowercased() }
+    guard changed.count == 1, let index = changed.first else { return false }
+    return LatinWordSuggestionPolicy.oneEditApart(from[index].lowercased(), to[index].lowercased())
+  }
+
   static func canReplace(_ source: String, before: String?, after: String?,
                          selection: String?) -> Bool {
     guard let before, before.hasSuffix(source), selection?.isEmpty != false,
@@ -95,7 +155,7 @@ enum LatinPhraseSuggestionPolicy {
   }
 
   private static func isLetter(_ value: Character) -> Bool {
-    value.isASCII && value.isLetter
+    LatinWordSuggestionPolicy.isLatinLetter(value)
   }
 
   private static func isBoundary(_ value: Character) -> Bool {

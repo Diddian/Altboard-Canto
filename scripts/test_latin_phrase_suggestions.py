@@ -40,6 +40,24 @@ class PhraseSuggestionsTest(unittest.TestCase):
         self.assertLess(controller.index("LatinPhraseSuggestionPolicy.canReplace"),
                         controller.index("document.deleteBackward()"))
 
+    def test_general_contextual_candidates_use_selected_offline_language_resources(self):
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        chooser = layout.split("private var currentLatinPhrase:", 1)[1].split(
+            "private var candidateStrip", 1
+        )[0]
+        self.assertIn("self.contextualPhraseAnchor == context", chooser)
+        self.assertIn("self.contextualPhraseEpoch == self.keyboardState.documentEpoch", chooser)
+        self.assertNotIn(".contextualPhrase(before:", chooser)
+        self.assertIn("contextualPhrase(before: context, preferred: preferred)", layout)
+        latin = source("SayboardKeyboard/LatinWordSuggestions.swift")
+        provider = latin.split("func contextualPhrase(", 1)[1].split("func recognizesWholeWord(", 1)[0]
+        self.assertIn("available: UITextChecker.availableLanguages", provider)
+        self.assertIn("contextWeights(", provider)
+        self.assertIn("guesses(forWordRange: range, in: context", provider)
+        policy = source("Shared/LatinPhraseSuggestionPolicy.swift")
+        self.assertIn("variants(typed, Array(tokens.prefix(index))", policy)
+        self.assertIn("best.score - $0.score >= 4", policy)
+
     def test_reviewed_vocabulary_contains_requested_two_and_three_word_cases(self):
         policy = source("Shared/LatinPhraseSuggestionPolicy.swift")
         for phrase in ("black heart", "Hong Kong", "New York City"):

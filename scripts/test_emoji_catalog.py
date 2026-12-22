@@ -24,6 +24,22 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertEqual(results["☺"], {"friendly", "微笑"})
         self.assertNotIn("😀", results)
 
+    def test_cantonese_and_simplified_chinese_data_are_pinned(self):
+        for locale in ("en", "de", "zh", "zh_Hant", "zh_Hant_HK", "yue"):
+            self.assertRegex(MOD.CLDR_CHECKSUMS.get(locale, ""), r"^[0-9a-f]{64}$")
+        self.assertIn("release-48-2", MOD.CLDR_SOURCE)
+
+    def test_localized_typing_uses_bounded_catalog_matches_and_safe_host_selection(self):
+        catalog = (ROOT / "SayboardKeyboard/EmojiCatalog.swift").read_text(encoding="utf-8")
+        index = (ROOT / "SayboardKeyboard/EmojiTypingIndex.swift").read_text(encoding="utf-8")
+        self.assertIn("typingIndex.match(before: before)", catalog)
+        self.assertIn("typingIndex.canReplace(match, before: before, after: after, selection: selection)", catalog)
+        self.assertIn("before.suffix(49)", index)
+        self.assertIn("selection?.isEmpty != false", index)
+        self.assertIn("self.match(before: before) == match", index)
+        self.assertIn("case 0x3400...0x4DBF", index)
+        self.assertIn("結他 | 吉他 | Gitarre", catalog)
+
     def test_bundled_unicode_17_data_and_license(self):
         source = (ROOT / "scripts" / "data" / "emoji-test-17.0.txt").read_text(
             encoding="utf-8"
@@ -67,8 +83,12 @@ class EmojiCatalogTests(unittest.TestCase):
         strip = layout.split("private var candidateStrip:", 1)[1].split(
             "private var expandedLatinCandidateGrid:", 1
         )[0]
-        self.assertIn("EmojiCatalog.typingSuggestion(for: word)", strip)
-        self.assertLess(strip.index("self.currentLiteral"), strip.index("self.chooseTypingEmoji("))
+        self.assertIn("EmojiCatalog.typingMatch(before: context)", strip)
+        self.assertLess(strip.index("self.currentLiteral"), strip.index("self.typingEmojiCell("))
+        self.assertIn("self.committedTypingEmoji", layout)
+        self.assertIn("self.typingEmojiCell(emoji, context: context)", layout.split(
+            "private var nextCantoneseCandidateStrip", 1
+        )[1])
         self.assertIn("!prioritizesChinese", strip)
         self.assertIn("!self.usesShapeMode", strip)
         self.assertIn("!self.isCursorTracking", strip)
@@ -91,7 +111,8 @@ class EmojiCatalogTests(unittest.TestCase):
                         action.index("self.proxy.replaceTrailingLatinWord("))
         self.assertIn("let selection = document.selectedText", controller)
         self.assertIn("before: before, after: after, selection: selection", controller)
-        self.assertIn("EmojiCatalog.typingSuggestion(for: typed) == replacement", controller)
+        self.assertIn("EmojiCatalog.canReplaceTypingMatch(", controller)
+        self.assertIn("EmojiTypingIndex.Match(source: typed, emoji: replacement)", controller)
         self.assertIn("let after = document.documentContextAfterInput", controller)
         self.assertIn("guard before == expectedContext", controller)
         self.assertIn("EmojiCatalog.remember(emoji)", action)

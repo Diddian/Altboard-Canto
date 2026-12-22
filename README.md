@@ -30,9 +30,11 @@ A green Action confirms compilation and packaging, not iPhone input behavior.
 6. Log build SHA, iOS version, expected vs actual, and screenshot in
    `docs/IPA-DEVICE-TEST-REPORT.md`.
 
-In an ordinary text field, type `guitar` to see 🎸, or `blackheart`
-to see both **black heart** and 🖤. With spelling suggestions on,
-`Hong Keng` can offer **Hong Kong**. Suggestions only replace text on tap.
+In an ordinary text field, try `guitar`, `Gitarre`, `結他` or `吉他` for 🎸.
+Try `black heart` or `blackheart` for 🖤. With spelling suggestions on,
+`blackheart` can also offer **black heart**, and `Hong Keng` can offer **Hong Kong**.
+Contextual corrections use the selected offline Latin-language spelling dictionaries.
+Suggestions only replace text when tapped.
 With the AI key off in Keyboard Customization, reopening the keyboard should
 show no AI key even if an AI result was saved.
 
@@ -78,7 +80,7 @@ The **Alphabet** keyboard always accepts Latin typing. If Cantonese appears in P
 
 ## Supported Languages
 
-AltCanto Board supports 90+ languages with automatic language detection:
+Compatible speech models can recognize 90+ spoken languages with automatic language detection. This is dictation coverage, not a count of translated interfaces or typing engines:
 
 🇦🇫 🇦🇱 🇦🇩 🇦🇲 🇦🇿 🇧🇩 🇧🇾 🇧🇦 🇧🇬 🇰🇭 <br />
 🇨🇳 🇨🇩 🇭🇷 🇨🇿 🇩🇰 🇪🇪 🇪🇹 🇫🇴 🇫🇮 🇫🇷 <br />
@@ -153,6 +155,19 @@ This source code repository will be updated for every public non-beta release. T
 ## Contributions
 
 We welcome contributions via GitHub pull requests. For bug fixes and small improvements, feel free to open a PR directly. For larger changes, please open an issue first to discuss the approach.
+
+### Help expand language support
+
+Interface translation, keyboard input, emoji lookup and speech recognition are separate. A language appearing in one does not make it available in the others.
+
+| Area | What works today | Contributions wanted |
+| --- | --- | --- |
+| **Interface** | German (`de`) and Traditional Chinese (`zh-Hant`): 540/540 catalog keys. Simplified Chinese (`zh-Hans`): 463/540 (85.7%); 27 other non-English locales each have 445/540 (82.4%). Cantonese system locales (`yue`) use the Traditional Chinese UI; there is no separate written Cantonese UI locale. | Translate the 32 [Storage](Sayboard/Storage.xcstrings) and 45 [Keyboard Setup](Shared/KeyboardSetup.xcstrings) entries missing in `zh-Hans`. The 27 other locales also need 18 [Voice Session](Shared/VoiceSession.xcstrings) translations. Review German and Hong Kong wording in context; report remaining English copy on the actual screen. Diagnostics are intentionally English for now. |
+| **Typing and spelling** | English and German have built-in Latin suggestions. Contextual two- and three-word suggestions use offline iOS dictionaries for supported selected Latin locales, with more ranking evidence where language data exists. The Cantonese IME (`yue`) has Jyutping/Yale/Sidney Lau, Quick, Cangjie and Stroke; Chinese punctuation is also available for `zh`. Mandarin dictation or a Chinese UI does **not** enable a Mandarin Pinyin IME. | Add focused spelling fixtures, licensed language data and native-speaker review. Treat Mandarin Pinyin as a separate input-engine contribution, with composition and candidate tests. |
+| **Emoji** | The offline picker searches Unicode names and bundled CLDR annotations, in English, German, Simplified Chinese, Traditional Chinese and Cantonese, including Hong Kong variants. It can also try Jyutping when Cantonese is selected. Regular typing uses exact, unambiguous matches from the same data, so picker coverage is broader than suggestion-bar coverage. | Improve localized keyword coverage and add tests for native-script/romanized input, ambiguous keywords and safe replacement. See the [catalog builder](scripts/build-emoji-catalog.py). |
+| **Dictation and scripts** | Recognition depends on the selected speech model. German (`de`), Cantonese (`yue`) and Mandarin (`zh`) have model routes in [ModelVariant.swift](Shared/ModelVariant.swift). Traditional/Simplified Chinese output are writing-script choices, not separate speech recognizers. | Report the exact model, spoken language, chosen output script, expected text and actual text with a short, shareable sample. |
+
+Coverage above counts translated entries in the seven checked-in string catalogs, not every rendered label, translation quality, or iPhone behavior. For localization PRs, run `python3 -m unittest discover -s scripts -p 'test_interface_localizations.py'` and include the screen or keyboard state tested, locale and expected result.
 
 ## License
 

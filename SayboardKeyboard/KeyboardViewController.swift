@@ -1299,13 +1299,21 @@ extension KeyboardViewController {
           typed, before: before, after: after, selection: selection
         )
         if !permittedWord {
-          guard LatinPhraseSuggestionPolicy.canReplace(
-            typed, before: before, after: after, selection: selection
-          ) else { return false }
-          let approvedPhrase = LatinPhraseSuggestionPolicy.suggestion(before: before)
-            == LatinPhraseSuggestionPolicy.Match(source: typed, replacement: replacement)
-          let approvedEmoji = EmojiCatalog.typingSuggestion(for: typed) == replacement
-          guard approvedPhrase || approvedEmoji else { return false }
+          let approvedEmoji = EmojiCatalog.canReplaceTypingMatch(
+            EmojiTypingIndex.Match(source: typed, emoji: replacement),
+            before: before, after: after, selection: selection
+          )
+          if !approvedEmoji {
+            guard LatinPhraseSuggestionPolicy.canReplace(
+              typed, before: before, after: after, selection: selection
+            ) else { return false }
+            let approvedPhrase = LatinPhraseSuggestionPolicy.suggestion(before: before)
+              == LatinPhraseSuggestionPolicy.Match(source: typed, replacement: replacement)
+            let contextualPhrase = LatinPhraseSuggestionPolicy.isContextualReplacement(
+              typed, with: replacement
+            )
+            guard approvedPhrase || contextualPhrase else { return false }
+          }
         }
         self.previousSpaceTap = nil
         for _ in typed { document.deleteBackward() }

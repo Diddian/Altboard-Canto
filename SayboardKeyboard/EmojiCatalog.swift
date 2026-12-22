@@ -113,9 +113,19 @@ enum EmojiCatalog {
     "🥴", "🖤", "👀", "☺️", "😅", "✔️", "🤫", "😔"
   ]
 
-  private static let fallback = common.map {
-    EmojiCatalogEntry(group: "Smileys & Emotion", name: $0, emoji: $0)
-  }
+  private static let fallback = common.map { emoji in
+    if emoji == "🖤" {
+      return EmojiCatalogEntry(
+        group: "Smileys & Emotion", name: "black heart", emoji: emoji,
+        keywords: "黑心 | schwarzes Herz"
+      )
+    }
+    return EmojiCatalogEntry(group: "Smileys & Emotion", name: emoji, emoji: emoji)
+  } + [
+    EmojiCatalogEntry(
+      group: "Objects", name: "guitar", emoji: "🎸", keywords: "結他 | 吉他 | Gitarre"
+    )
+  ]
 
   static func search(_ text: String, group: String?, limit: Int = 700)
     -> [EmojiCatalogEntry] {
@@ -155,6 +165,16 @@ enum EmojiCatalog {
 
   static func typingSuggestion(for word: String) -> String? {
     typingIndex.suggestion(for: word)
+  }
+
+  static func typingMatch(before: String?) -> EmojiTypingIndex.Match? {
+    typingIndex.match(before: before)
+  }
+
+  static func canReplaceTypingMatch(
+    _ match: EmojiTypingIndex.Match, before: String?, after: String?, selection: String?
+  ) -> Bool {
+    typingIndex.canReplace(match, before: before, after: after, selection: selection)
   }
 
   static let recentPageSize = 24

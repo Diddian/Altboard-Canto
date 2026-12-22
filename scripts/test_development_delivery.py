@@ -149,6 +149,15 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         args = json.loads((self.root / "gh.jsonl").read_text())
         self.assertEqual(args[2], "altboard-canto-dev-260-2")
 
+    def test_preview_is_explicit_and_never_promoted_to_latest(self):
+        self.env["GITHUB_REF"] = "refs/heads/work/altcanto-board-suggestions"
+        self.package()
+        self.run_step("Publish direct development IPA download")
+        args = json.loads((self.root / "gh.jsonl").read_text())
+        self.assertIn("PR 15 Preview", args[args.index("--title") + 1])
+        self.assertIn("--latest=false", args)
+        self.assertIn("github.event_name != 'pull_request'", WORKFLOW)
+
     def test_missing_artifact_url_is_not_advertised(self):
         self.env["ARTIFACT_URL"] = ""
         self.run_step("Link the Actions download", succeeds=False)

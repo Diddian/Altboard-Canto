@@ -28,6 +28,30 @@ struct VerifyLatinPhraseSuggestions {
     precondition(!P.canReplace("Hong Keng", before: "Hong Keng", after: nil, selection: "selection"))
     precondition(!P.canReplace("Hong Keng", before: "Other document", after: nil, selection: nil))
     precondition(P.canReplace("Hong Keng", before: "In Hong Keng", after: " to visit", selection: nil))
-    print("Latin phrase policy: 28 checks passed")
+    func variants(_ word: String, _ prefix: [String], _ suffix: [String]) -> [P.Variant] {
+      switch (word, prefix.last, suffix.first) {
+      case ("hert", "broken", _): [.init(word: "heart", score: 55), .init(word: "hurt", score: 37)]
+      case ("hert", "badly", _): [.init(word: "hurt", score: 55), .init(word: "heart", score: 37)]
+      case ("lgiht", _, _): [.init(word: "light", score: 50)]
+      case ("bule", _, "winter"): [.init(word: "blue", score: 50)]
+      case ("brötcehn", _, _): [.init(word: "brötchen", score: 50)]
+      case ("unkown", _, _): [.init(word: "unknown", score: 50), .init(word: "unown", score: 50)]
+      default: []
+      }
+    }
+    for (input, expected) in [
+      ("broken hert", "broken heart"), ("badly hert", "badly hurt"),
+      ("soft winter lgiht", "soft winter light"), ("bule winter light", "blue winter light"),
+      ("frische brötcehn", "frische brötchen"),
+    ] {
+      precondition(P.contextualSuggestion(before: input, variants: variants)
+        == .init(source: input, replacement: expected), "No corpus-backed correction for \(input)")
+      precondition(P.isContextualReplacement(input, with: expected))
+    }
+    precondition(P.contextualSuggestion(before: "broken heart", variants: variants) == nil)
+    precondition(P.contextualSuggestion(before: "really unkown", variants: variants) == nil)
+    precondition(P.contextualSuggestion(before: "@broken hert", variants: variants) == nil)
+    precondition(!P.isContextualReplacement("bule winter lgiht", with: "blue winter light"))
+    print("Latin phrase policy checks passed")
   }
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Create the keyboard's offline, searchable RGI emoji catalogue (Unicode Emoji 17.0).
 Source: https://www.unicode.org/Public/17.0.0/emoji/emoji-test.txt
-Unicode data license: https://www.unicode.org/license.txt
+CLDR annotations: https://github.com/unicode-org/cldr/tree/release-48-2/common/annotations
+Unicode data and annotations license: https://www.unicode.org/license.txt
 The extension never downloads emoji data or sends emoji searches to a server.
 """
 import argparse
@@ -19,6 +20,8 @@ CLDR_SOURCE = "https://raw.githubusercontent.com/unicode-org/cldr/release-48-2/c
 CLDR_CHECKSUMS = {
     "en": "8511aadd046fdba2f0ffe590266ced8bbf48175ad139b2675d85d7141057b235",
     "de": "12eb92612539223d4dcfaec3c45437a31a82022b1c59160873fa4d4439dd7d07",
+    "yue": "61ee88df2efac3b75a16aab01d942b240471d78e27e5c8a568741f4c96f4b585",
+    "zh": "92389f71659998736530c72d4dcc86e453fe0be170cde5c5ad27094cab2a2de8",
     "zh_Hant": "1aa9491be56437a69b1b9833dc84ec65a38fcce093810bf60ed64f179e5dfcd9",
     "zh_Hant_HK": "114c6ded42a386913117885b895624fa17fb469a25bbfbfa5b92916cc71bae80",
 }

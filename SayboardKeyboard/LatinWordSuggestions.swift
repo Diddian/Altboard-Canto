@@ -324,6 +324,41 @@ final class LatinWordSuggestions {
     return correction
   }
 
+  func contextualPhrase(before: String?, preferred: [String]) -> LatinPhraseSuggestionPolicy.Match? {
+    let locales = Array(Policy.checkerLocales(
+      preferred: preferred, available: UITextChecker.availableLanguages
+    ).prefix(3))
+    guard !locales.isEmpty else { return nil }
+    let active = locales.map(\.preference)
+    return LatinPhraseSuggestionPolicy.contextualSuggestion(before: before) { typed, prefix, suffix in
+      guard !self.recognizesWholeWord(typed, preferred: active) else { return [] }
+      let head = prefix.isEmpty ? "" : prefix.joined(separator: " ") + " "
+      let context = head + typed + (suffix.isEmpty ? "" : " " + suffix.joined(separator: " "))
+      let range = NSRange(location: head.utf16.count, length: typed.utf16.count)
+      let weights = InformalNgramStore.shared.contextWeights(
+        context: head + typed, current: typed, preferred: active
+      )
+      var values: [String: LatinPhraseSuggestionPolicy.Variant] = [:]
+      for (priority, locale) in locales.enumerated() {
+        let guesses = self.checker.guesses(forWordRange: range, in: context,
+                                           language: locale.identifier) ?? []
+        for (index, word) in guesses.prefix(6).enumerated() {
+          guard self.canSuggest(word),
+                Policy.oneEditApart(typed.lowercased(), word.lowercased()) else { continue }
+          let key = word.lowercased()
+          let contextScore = 2 * (weights[locale.preference + "|" + key] ?? 0)
+          let score = 42 - index * 6 - priority * 5 + contextScore
+          if (values[key]?.score ?? Int.min) < score {
+            values[key] = .init(word: word, score: score)
+          }
+        }
+      }
+      return values.values.sorted {
+        $0.score == $1.score ? $0.word < $1.word : $0.score > $1.score
+      }
+    }
+  }
+
   func recognizesWholeWord(_ typed: String, preferred: [String]) -> Bool {
     guard (1...32).contains(typed.count) else { return false }
     if Self.contractions.contains(typed) { return true }

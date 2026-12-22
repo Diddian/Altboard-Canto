@@ -70,7 +70,7 @@ class ProductBrandTests(unittest.TestCase):
         self.assertIn(f"--expected-display-name '{NAME}'", ci)
         self.assertIn('IPA_NAME="AltCanto-Board-Development-', ci)
         self.assertIn('TAG="altboard-canto-dev-', ci)
-        self.assertIn(f'--title "{NAME} Development #', ci)
+        self.assertIn(f'--title "{NAME} $TRACK #', ci)
 
 
 if __name__ == "__main__":

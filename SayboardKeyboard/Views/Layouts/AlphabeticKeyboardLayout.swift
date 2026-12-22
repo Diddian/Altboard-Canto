@@ -57,6 +57,9 @@ struct AlphabeticKeyboardLayout: View {
   @State private var predictionAnchor: String?
   @State private var nextChineseQuoteCloses = false
   private let swipeTypingEnabled = true
+  @State private var contextualLatinPhrase: LatinPhraseSuggestionPolicy.Match?
+  @State private var contextualPhraseAnchor: String?
+  @State private var contextualPhraseEpoch: UUID?
   @State private var latinRefreshTask: Task<Void, Never>?
   @State private var cantoneseRefreshTask: Task<Void, Never>?
   @State private var cursorRefreshTask: Task<Void, Never>?
@@ -350,6 +353,22 @@ struct AlphabeticKeyboardLayout: View {
     self.page == .letters && !self.keyboardState.showsVoiceStatus
   }
 
+  private var committedTypingEmoji: EmojiTypingIndex.Match? {
+    guard self.typingEmojiIndexReady, self.showsLetterCandidates, !self.isCursorTracking,
+          self.composition.isEmpty, self.shapeBuffer.isEmpty,
+          !self.keyboardState.hostInputTraits.disallowsAutoCorrection else { return nil }
+    return EmojiCatalog.typingMatch(before: self.proxy.documentContextBeforeInput())
+  }
+
+  private func typingEmojiCell(_ match: EmojiTypingIndex.Match, context: String,
+                               width: CGFloat? = nil) -> some View {
+    let epoch = self.keyboardState.documentEpoch
+    return self.suggestionCell(match.emoji, width: width, showDivider: true) {
+      self.chooseTypingEmoji(match.emoji, replacing: match.source, in: context,
+                             expectedEpoch: epoch)
+    }
+  }
+
   private var toolbar: some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
@@ -402,6 +421,10 @@ struct AlphabeticKeyboardLayout: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
+      } else if let emoji = self.committedTypingEmoji, self.activeLatinWord == nil,
+                let context = self.proxy.documentContextBeforeInput() {
+        self.typingEmojiCell(emoji, context: context)
+        Spacer(minLength: 0)
       } else {
         if !self.keyboardState.showsVoiceStatus {
           if self.keyboardState.showSettingsKey {
@@ -607,6 +630,10 @@ struct AlphabeticKeyboardLayout: View {
     GeometryReader { geometry in
       ScrollView(.horizontal) {
         HStack(spacing: 0) {
+          if let emoji = self.committedTypingEmoji,
+             let context = self.proxy.documentContextBeforeInput() {
+            self.typingEmojiCell(emoji, context: context)
+          }
           ForEach(Array(self.nextCantoneseWords.enumerated()), id: \.offset) { index, word in
             self.suggestionCell(
               word, width: nil, showDivider: true
@@ -694,10 +721,10 @@ struct AlphabeticKeyboardLayout: View {
     guard self.page == .letters, self.showsSpellingCorrections,
           !self.usesShapeMode, !self.isCursorTracking,
           !self.keyboardState.hostInputTraits.usesASCIITypingOnly,
-          LatinWordSuggestionPolicy.preferredCodes(
-            SharedSettings().preferredTypingLanguages
-          ).contains("en") else { return nil }
-    return LatinPhraseSuggestionPolicy.suggestion(before: self.proxy.documentContextBeforeInput())
+          let context = self.proxy.documentContextBeforeInput() else { return nil }
+    guard self.contextualPhraseAnchor == context,
+          self.contextualPhraseEpoch == self.keyboardState.documentEpoch else { return nil }
+    return self.contextualLatinPhrase
   }
 
   private func chooseLatinPhrase(_ match: LatinPhraseSuggestionPolicy.Match,
@@ -789,16 +816,9 @@ struct AlphabeticKeyboardLayout: View {
           if self.typingEmojiIndexReady, !prioritizesChinese, !self.usesShapeMode,
              !self.isCursorTracking,
              !self.keyboardState.hostInputTraits.disallowsAutoCorrection,
-             let word = self.activeLatinWord,
              let context = self.proxy.documentContextBeforeInput(),
-             LatinWordSuggestionPolicy.canAutomaticallyReplace(
-               word, before: context, after: nil, selection: nil
-             ),
-             let emoji = EmojiCatalog.typingSuggestion(for: word) {
-            let epoch = self.keyboardState.documentEpoch
-            self.suggestionCell(emoji, width: width, showDivider: true) {
-              self.chooseTypingEmoji(emoji, replacing: word, in: context, expectedEpoch: epoch)
-            }
+             let emoji = EmojiCatalog.typingMatch(before: context) {
+            self.typingEmojiCell(emoji, context: context, width: width)
           }
 
           ForEach(Array(self.shapeCandidates.enumerated()), id: \.offset) { _, candidate in
@@ -1372,9 +1392,20 @@ struct AlphabeticKeyboardLayout: View {
               in: self.proxy.documentContextBeforeInput()
             ) == typed else { return }
       let startedAt = ProcessInfo.processInfo.systemUptime
+      let context = self.proxy.documentContextBeforeInput()
+      let epoch = self.keyboardState.documentEpoch
+      let contextualPhrase: LatinPhraseSuggestionPolicy.Match?
+      if self.showsSpellingCorrections && !self.isCursorTracking {
+        let authored = LatinWordSuggestionPolicy.preferredCodes(preferred).contains("en")
+          ? LatinPhraseSuggestionPolicy.suggestion(before: context) : nil
+        contextualPhrase = authored
+          ?? LatinWordSuggestions.shared.contextualPhrase(before: context, preferred: preferred)
+      } else {
+        contextualPhrase = nil
+      }
       let values = LatinWordSuggestions.shared.choices(
         for: typed, preferred: preferred,
-        context: self.proxy.documentContextBeforeInput(), limit: 48,
+        context: context, limit: 48,
         spellCheckEnabled: self.showsSpellingCorrections
       )
       guard !Task.isCancelled, self.activeLatinWord == typed else { return }
@@ -1387,6 +1418,9 @@ struct AlphabeticKeyboardLayout: View {
       noAnimation.disablesAnimations = true
       withTransaction(noAnimation) {
         if compact != self.latinSuggestions { self.latinSuggestions = compact }
+        self.contextualLatinPhrase = contextualPhrase
+        self.contextualPhraseAnchor = contextualPhrase == nil ? nil : context
+        self.contextualPhraseEpoch = contextualPhrase == nil ? nil : epoch
         let expanded = self.showsCandidateGrid && self.isLatinGrid ? values : []
         if expanded != self.expandedLatinSuggestions {
           self.expandedLatinSuggestions = expanded
@@ -1524,13 +1558,16 @@ struct AlphabeticKeyboardLayout: View {
     _ emoji: String, replacing word: String, in context: String, expectedEpoch: UUID
   ) {
     guard self.keyboardState.documentEpoch == expectedEpoch,
-          self.showsLetterCandidates, !self.isCursorTracking, !self.usesShapeMode,
-          self.activeLatinWord == word,
+          self.showsLetterCandidates, !self.isCursorTracking, self.shapeBuffer.isEmpty,
+          self.proxy.documentContextBeforeInput() == context,
+          EmojiCatalog.typingMatch(before: context) == EmojiTypingIndex.Match(source: word, emoji: emoji),
           self.proxy.replaceTrailingLatinWord(word, emoji, context) else { return }
     _ = EmojiCatalog.remember(emoji)
     KeyboardTouchLearning.shared.invalidate()
     self.latinRefreshTask?.cancel()
     self.clearComposition()
+    self.nextCantoneseWords.removeAll()
+    self.predictionAnchor = nil
     self.refreshAutomaticShift()
     self.updateCandidates()
   }

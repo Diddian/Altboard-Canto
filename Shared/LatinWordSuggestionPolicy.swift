@@ -148,7 +148,7 @@ enum LatinWordSuggestionPolicy {
     return true
   }
 
-  private static func isLatinLetter(_ character: Character) -> Bool {
+  static func isLatinLetter(_ character: Character) -> Bool {
     !character.unicodeScalars.isEmpty && character.unicodeScalars.allSatisfy { scalar in
       switch scalar.value {
       case 0x0041...0x005A, 0x0061...0x007A, 0x00C0...0x024F,
