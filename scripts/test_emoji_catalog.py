@@ -1,5 +1,8 @@
 import importlib.util
 import pathlib
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -62,11 +65,14 @@ class EmojiCatalogTests(unittest.TestCase):
         view = (ROOT / "SayboardKeyboard" / "Views" / "EmojiKeyboardView.swift").read_text(
             encoding="utf-8"
         )
-        self.assertIn("static let recentPageSize = 24", catalog)
-        self.assertIn("Array(values.prefix(recentPageSize))", catalog)
-        self.assertIn("if saved.count > recentPageSize", catalog)
-        self.assertIn("defaults?.set(bounded, forKey: recentKey)", catalog)
-        self.assertIn("let bounded = boundedRecent(values)", catalog)
+        store = (ROOT / "SayboardKeyboard" / "EmojiRecentsStore.swift").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("static let pageSize = 24", store)
+        self.assertIn("Array(values.prefix(Self.pageSize))", store)
+        self.assertIn("if saved.count > Self.pageSize", store)
+        self.assertIn("self.defaults?.set(bounded, forKey: Self.key)", store)
+        self.assertIn("Self.recentsStore.remember(emoji)", catalog)
         self.assertIn(".onAppear { self.recent = EmojiCatalog.recent() }", view)
         self.assertIn("_ = EmojiCatalog.remember(choice)", view)
         self.assertNotIn("self.recent = EmojiCatalog.remember(choice)", view)
@@ -74,6 +80,32 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn(".frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)", view)
         self.assertIn("count: 8", view)
         self.assertIn("by: 24", view)
+
+    def test_recent_removed_last_item_stays_empty_without_touching_other_glyphs(self):
+        view = (ROOT / "SayboardKeyboard" / "Views" / "EmojiKeyboardView.swift").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('[("Recent", recentEntries)]', view)
+        self.assertIn('Text("No recent emoji", tableName: "EmojiRecents")', view)
+        store = (ROOT / "SayboardKeyboard" / "EmojiRecentsStore.swift").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('private static let key = "canto.emoji.recent.v1"', store)
+        self.assertIn("guard let saved = self.defaults?.stringArray(forKey: Self.key)", store)
+        self.assertNotIn("saved.isEmpty", store)
+        self.assertIn("let after = before.filter { $0 != emoji }", store)
+        self.assertIn("self.defaults?.set(after, forKey: Self.key)", store)
+
+    @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler is unavailable")
+    def test_recent_swift_storage_does_not_restore_removed_emoji(self):
+        with tempfile.TemporaryDirectory() as temp:
+            binary = str(pathlib.Path(temp) / "emoji-recents-tests")
+            subprocess.run(
+                ["swiftc", "-swift-version", "6", "SayboardKeyboard/EmojiRecentsStore.swift",
+                 "scripts/verify-emoji-recents.swift", "-o", binary],
+                cwd=ROOT, check=True,
+            )
+            subprocess.run([binary], check=True)
 
     def test_typing_emoji_is_an_explicit_offline_candidate(self):
         layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text(

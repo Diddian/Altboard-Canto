@@ -177,30 +177,20 @@ enum EmojiCatalog {
     typingIndex.canReplace(match, before: before, after: after, selection: selection)
   }
 
-  static let recentPageSize = 24
-  private static let recentKey = "canto.emoji.recent.v1"
-
-  static func boundedRecent(_ values: [String]) -> [String] {
-    Array(values.prefix(recentPageSize))
+  private static var recentsStore: EmojiRecentsStore {
+    EmojiRecentsStore(defaults: UserDefaults(suiteName: AppGroup.identifier), initial: Self.common)
   }
 
   static func recent() -> [String] {
-    let defaults = UserDefaults(suiteName: AppGroup.identifier)
-    let saved = defaults?.stringArray(forKey: recentKey) ?? []
-    let bounded = boundedRecent(saved)
-    if saved.count > recentPageSize {
-      defaults?.set(bounded, forKey: recentKey)
-    }
-    return saved.isEmpty ? boundedRecent(common) : bounded
+    Self.recentsStore.recent()
   }
 
   static func remember(_ emoji: String) -> [String] {
-    var values = recent().filter { $0 != emoji }
-    values.insert(emoji, at: 0)
-    let bounded = boundedRecent(values)
-    UserDefaults(suiteName: AppGroup.identifier)?
-      .set(bounded, forKey: recentKey)
-    return bounded
+    Self.recentsStore.remember(emoji)
+  }
+
+  static func removeRecent(_ emoji: String) {
+    Self.recentsStore.remove(emoji)
   }
 
   private static let searchAliases: [String: [String]] = [
