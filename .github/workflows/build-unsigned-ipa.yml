@@ -6,6 +6,7 @@ on:
       - main
       - work/altcanto-board-suggestions
       - polish/companion-appearance-20261222
+      - preview/altcanto-recents-fca05b0
   workflow_dispatch:
   pull_request:
     branches:
@@ -54,14 +55,24 @@ jobs:
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/polish/companion-appearance-20261222' &&
-      startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')))
+      startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-recents-fca05b0'))
     permissions:
-      contents: write
-    runs-on: ${{ github.ref == 'refs/heads/polish/companion-appearance-20261222' && 'macos-26' || 'macos-15-intel' }}
+      contents: read
+    runs-on: macos-15
     timeout-minutes: 55
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Verify the exact test source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "fca05b04f174095b9aec09673064b5feffbf76dc"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/build-unsigned-ipa.yml"
 
       - name: Select Xcode 26.2
         run: |
@@ -94,6 +105,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s scripts -p 'test_emoji_navigation.py'
+          python3 -m unittest discover -s scripts -p 'test_emoji_catalog.py'
           swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-tone-picker-smoke" \
             Shared/EmojiTonePickerGeometry.swift scripts/verify-emoji-tone-picker.swift
           "$RUNNER_TEMP/emoji-tone-picker-smoke"
@@ -646,6 +658,9 @@ jobs:
         run: |
           set -euo pipefail
           IPA_NAME="AltCanto-Board-Development-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
+          if [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-recents-fca05b0" ]]; then
+            IPA_NAME="AltCanto-Board-Recents-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
+          fi
           if [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
             IPA_NAME="AltCanto-Board-UI-Preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
           fi
@@ -678,6 +693,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish direct development IPA download
+        if: ${{ false }}
         env:
           GH_TOKEN: ${{ github.token }}
           IPA_NAME: ${{ steps.package.outputs.ipa_name }}
