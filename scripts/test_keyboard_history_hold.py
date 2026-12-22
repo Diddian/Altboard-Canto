@@ -6,20 +6,31 @@ def read(path):
     return (ROOT / path).read_text()
 
 class HistoryAndHold(unittest.TestCase):
-    def test_history_does_not_mount_keyboard_practice_or_intercept_taps(self):
+    def test_history_mounts_inline_keyboard_practice_without_intercepting_record_taps(self):
         src = read("Sayboard/Views/HistoryListView.swift")
-        for legacy in ("keyboardTestingField", "Try your keyboard here", "isKeyboardTestFocused", "safeAreaInset"):
-            self.assertNotIn(legacy, src)
-        self.assertIn("ForEach(self.records)", src)
-        self.assertIn("self.loadRecordsIfChanged()", src)
-        self.assertIn("saveCorrectedTranscript(", src)
-    def test_optional_keyboard_test_only_inside_collapsible_settings(self):
+        records, field = src.split("private struct HistoryKeyboardPracticeField", 1)
+        self.assertIn("HistoryKeyboardPracticeField()", records)
+        self.assertIn('TextField("Try your keyboard here"', field)
+        self.assertNotIn('Label("Keyboard"', field)
+        self.assertIn(".safeAreaInset(edge: .bottom, spacing: 0)", records)
+        self.assertIn("if self.editingRecordID == nil", records)
+        self.assertNotIn("HistoryKeyboardPracticeField()", records.split("private var recordsList:", 1)[1])
+        self.assertIn("ForEach(self.records)", records)
+        self.assertIn("self.loadRecordsIfChanged()", records)
+        self.assertIn("saveCorrectedTranscript(", records)
+        self.assertIn("HistoryKeyboardTestSession.setFocused(false)", field)
+        self.assertIn("self.isKeyboardTestFocused && phase == .active", field)
+
+    def test_preview_is_rendered_under_customization_without_a_test_field(self):
         src = read("Sayboard/Views/KeyboardSettingsView.swift")
-        group = src.split("KeyboardTestPreview(", 1)[1].split('Label("Keyboard Preview"', 1)[0]
-        self.assertIn("SettingsKeyboardPracticeField()", group)
-        self.assertIn("HistoryKeyboardTestSession.setFocused(false)", src)
-        self.assertIn("self.isKeyboardTestFocused && phase == .active", src)
-        self.assertIn('"Close test keyboard and clear test text"', src)
+        group = src.split("      DisclosureGroup {", 1)[1].split(
+            'Label("Keyboard Customization"', 1
+        )[0]
+        self.assertIn("KeyboardCustomizationView(", group)
+        self.assertIn("KeyboardTestPreview(", group)
+        self.assertNotIn('Label("Keyboard Preview"', src)
+        self.assertNotIn("TextField(", src)
+        self.assertGreater(src.index("LearningDataSettingsView()"), src.index('Label("Keyboard Customization"'))
     def test_faster_hold_shared_across_keys_and_emoji(self):
         policy = read("Shared/KeyboardInteractionPolicy.swift")
         self.assertIn("defaultHoldMilliseconds = 250", policy)

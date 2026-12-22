@@ -475,7 +475,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("self.conversation.liveSource, spokenBy: recent.speaker", view)
         self.assertIn("self.conversation.processing,", view)
         self.assertIn("sourcePreview: self.keyboardState.liveSourcePreview", chrome)
-        self.assertIn("options: sourceOptions", live)
+        self.assertIn("CantoneseOutput.sourceText(", live)
         self.assertIn("(audioAlive || settings.isSessionActive || settings.isModelLoading)", controller)
         self.assertIn("&& retryCount == 0", controller)
 
@@ -519,8 +519,9 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('.sheet(isPresented: self.$isEditing)', row)
         self.assertIn("self.correctionFocused = false", row)
         self.assertIn("self.isEditing = false", row)
-        self.assertNotIn("keyboardTestingText", history)
-        self.assertNotIn("isKeyboardTestFocused", history)
+        owner = history.split("private struct HistoryKeyboardPracticeField:", 1)[0]
+        self.assertNotIn("keyboardTestingText", owner)
+        self.assertNotIn("isKeyboardTestFocused", owner)
 
     def test_conversation_reuses_audio_capture_asr_translation_and_meeting(self):
         coordinator = read("Sayboard/Services/ConversationCoordinator.swift")
@@ -574,7 +575,7 @@ class SettingsContractTests(unittest.TestCase):
         conversation = read("Sayboard/Services/ConversationCoordinator.swift")
         ui = read("Sayboard/Views/ConversationView.swift")
         self.assertIn("let clean = TextSanitizer.sanitize(raw)", meeting)
-        self.assertIn("let cleaned = CantoneseOutput.normalizeDictation(", live)
+        self.assertIn("let cleaned = CantoneseOutput.sourceText(", live)
         self.assertIn("preferredLanguages: self.recordingSpokenLanguages", live)
         self.assertIn("LiveDictationChunkPolicy.samples(", conversation)
         self.assertIn("hasAttemptedFirst: hasAttemptedFirst", conversation)
@@ -695,8 +696,8 @@ class SettingsContractTests(unittest.TestCase):
         diagnostics = read("Shared/FeatureDiagnostics.swift")
         self.assertIn("func translateMeetingChunks(", coordinator)
         self.assertIn("await self.processVoiceChunk(chunks[current], options: options)", coordinator)
-        self.assertIn("VoiceOutputPrompt.compactPrompt(for: options)", coordinator)
-        self.assertIn("static func compactPrompt(for options: VoiceOutputConfiguration)", read("Shared/VoiceOutputOptions.swift"))
+        self.assertIn("VoiceOutputPrompt.compactPrompt(for: options, sourceIsCantonese: sourceIsCantonese)", coordinator)
+        self.assertIn("static func compactPrompt(for options: VoiceOutputConfiguration, sourceIsCantonese: Bool = false)", read("Shared/VoiceOutputOptions.swift"))
         self.assertIn("MeetingTranslationPolicy.chunks(input)", coordinator)
         self.assertIn("let displayed = VoicePunctuationPolicy.render(", coordinator)
         self.assertIn("return CantoneseOutput.normalizeForOutput(output, options: options)", coordinator)
@@ -922,7 +923,11 @@ class SettingsContractTests(unittest.TestCase):
         source = read("Sayboard/Views/KeyboardSettingsView.swift")
         self.assertIn("showsTypingOptions: self.selectedKind == .alphabetic", source)
         self.assertNotIn("Tap preview keys to test haptics.", source)
-        self.assertIn('Label("Keyboard Preview"', source)
+        customization = source.split("      DisclosureGroup {", 1)[1].split(
+            'Label("Keyboard Customization"', 1
+        )[0]
+        self.assertEqual(customization.count("KeyboardTestPreview("), 1)
+        self.assertNotIn('Label("Keyboard Preview"', source)
         preview = source.split("private struct KeyboardTestPreview", 1)[1]
         self.assertIn("Button { KeyboardHaptics.key() }", preview)
         self.assertNotIn(".allowsHitTesting(false)", preview)
@@ -1029,9 +1034,9 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("if firstChunk && !published", live)
         self.assertIn("retryFirstWindow(after: firstWindow)", live)
         self.assertIn("LiveDictationChunkPolicy.samples(", live)
-        self.assertIn("CantoneseOutput.normalizeDictation(", live)
+        self.assertIn("CantoneseOutput.sourceText(", live)
         self.assertIn("CantoneseOutput.normalizeDictation(", final)
-        self.assertIn('case "yue", "zh-hant": return normalize(text)', converter)
+        self.assertIn('return (traditionalize(text), true)', converter)
         self.assertNotIn("guard settings.voiceOutputTarget == .original else { return }", bridge)
         self.assertIn("self.keyboardState.liveSourcePreview", bridge)
         self.assertNotIn("insertText(", bridge)
@@ -1088,30 +1093,37 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("fm.copyItem(at: audio, to: notes.appendingPathComponent", export)
 
     def test_practice_composer_chrome_does_not_intercept_input(self):
-        for path, focus, tint_limb in (
-            ("Sayboard/Views/KeyboardSettingsView.swift", "$isKeyboardTestFocused", "self.keyboardTestFieldSurface"),
-            ("Sayboard/Views/Onboarding/OnboardingPracticeView.swift", "$isFieldFocused", ".strokeBorder("),
-        ):
-            source = read(path)
-            self.assertIn(f".focused(self.{focus})", source)
-            self.assertIn(".font(.body)", source.split(f".focused(self.{focus})", 1)[0].split("TextField(", 1)[-1])
-            chrome = source.split(tint_limb, 1)[1]
-            self.assertIn(".allowsHitTesting(false)", chrome)
-            self.assertIn(".accessibilityHidden(true)", chrome)
-            self.assertIn("self.contrast == .increased", source)
+        history = read("Sayboard/Views/HistoryListView.swift").split(
+            "private struct HistoryKeyboardPracticeField:", 1
+        )[1]
+        self.assertIn(".focused(self.$isKeyboardTestFocused)", history)
+        self.assertIn(".font(.body)", history)
+        self.assertNotIn(".overlay", history)
+        self.assertNotIn(".strokeBorder", history)
+        onboarding = read("Sayboard/Views/Onboarding/OnboardingPracticeView.swift")
+        self.assertIn(".focused(self.$isFieldFocused)", onboarding)
+        self.assertIn(".font(.body)", onboarding)
+        chrome = onboarding.split(".strokeBorder(", 1)[1]
+        self.assertIn(".allowsHitTesting(false)", chrome)
+        self.assertIn(".accessibilityHidden(true)", chrome)
+        self.assertIn("self.contrast == .increased", onboarding)
 
-    def test_history_empty_state_keeps_practice_out_of_history(self):
+    def test_history_empty_state_and_inline_headerless_practice(self):
         history = read("Sayboard/Views/HistoryListView.swift")
         body = history.split("var body:", 1)[1].split(".navigationTitle", 1)[0]
-        self.assertNotIn(".safeAreaInset", body)
+        self.assertIn(".safeAreaInset(edge: .bottom, spacing: 0)", body)
         self.assertNotIn(".overlay", body)
         records = history.split("private var recordsList:", 1)[1].split("private func loadRecordsIfChanged", 1)[0]
         self.assertIn("if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer", records)
         self.assertIn("self.emptyState", records)
         self.assertLess(records.index("ForEach(self.records)"), records.index("self.privacyHeader"))
-        field = read("Sayboard/Views/KeyboardSettingsView.swift").split(
-            "private struct SettingsKeyboardPracticeField:", 1
-        )[1].split("private struct KeyboardTestPreview:", 1)[0]
+        self.assertIn("HistoryKeyboardPracticeField()", body)
+        self.assertIn("if self.editingRecordID == nil", body)
+        self.assertNotIn("HistoryKeyboardPracticeField()", records)
+        self.assertNotIn("TextField(", read("Sayboard/Views/KeyboardSettingsView.swift"))
+        field = history.split("private struct HistoryKeyboardPracticeField:", 1)[1]
+        self.assertNotIn('Label("Keyboard"', field)
+        self.assertNotIn("strokeBorder(", field)
         self.assertIn('TextField("Try your keyboard here"', field)
         self.assertIn(".focused(self.$isKeyboardTestFocused)", field)
         self.assertIn('.accessibilityLabel("Keyboard test input")', field)
@@ -1194,7 +1206,7 @@ class SettingsContractTests(unittest.TestCase):
 
     def test_inline_actions_and_test_field_clear(self):
         home = read("Sayboard/Views/SettingsView.swift")
-        keyboard = read("Sayboard/Views/KeyboardSettingsView.swift")
+        history = read("Sayboard/Views/HistoryListView.swift")
         ai = read("Sayboard/Views/LLMSettingsView.swift")
         self.assertEqual(home.count("DisclosureGroup(isExpanded: self.$showsDictation)"), 1)
         self.assertEqual(home.count("DisclosureGroup(isExpanded: self.$showsAIActions)"), 1)
@@ -1203,8 +1215,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('Toggle("Enabled", isOn: self.$llmEnabled)', ai)
         self.assertIn('LabeledContent("Writing Modes")', ai)
         self.assertIn('Label("Rewrite & Translate"', home)
-        self.assertRegex(keyboard, r'self\.isKeyboardTestFocused = false\n\s+self\.keyboardTestingText = ""')
-        self.assertIn('"Close test keyboard and clear test text"', keyboard)
+        self.assertRegex(history, r'self\.isKeyboardTestFocused = false\n\s+self\.keyboardTestingText = ""')
+        self.assertIn('"Close test keyboard and clear test text"', history)
         self.assertIn("Settings → Speech & AI → Speech Model",
                       read("Sayboard/Views/MeetingRecordsView.swift"))
 
@@ -1238,7 +1250,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertEqual(layout.count("    Section {"), 1)
         self.assertIn("Stepper(value: self.$holdMilliseconds", layout)
         self.assertIn("if self.holdMilliseconds != KeyboardInteractionPolicy.defaultHoldMilliseconds", layout)
-        self.assertLess(layout.index('Label("Keyboard Customization"'), layout.index("KeyboardTestPreview("))
+        self.assertLess(layout.index("KeyboardCustomizationView("), layout.index("KeyboardTestPreview("))
+        self.assertLess(layout.index("KeyboardTestPreview("), layout.index('Label("Keyboard Customization"'))
         self.assertNotIn("Section(", custom)
         self.assertNotIn("Slider(", custom)
         self.assertNotIn('Text("Strength")', custom)
@@ -1262,7 +1275,8 @@ class SettingsContractTests(unittest.TestCase):
             custom,
         ), list(expected_controls))
         self.assertNotIn('.disabled(!self.aiEnabled)', custom)
-        self.assertEqual(layout.count('Label("Keyboard Preview"'), 1)
+        self.assertEqual(layout.count("KeyboardTestPreview("), 1)
+        self.assertNotIn('Label("Keyboard Preview"', layout)
         self.assertEqual(layout.count('if self.systemSwitchRequired && !self.showExtraGlobeKey'), 1)
         self.assertIn("if self.showExtraGlobeKey", layout)
         self.assertNotIn('Text("Not yet available")', custom)

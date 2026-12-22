@@ -40,6 +40,8 @@ extension SpeechRecognitionService {
   func runFinalTranscription(samples: [Float], stylingHost: String?) async {
     let requestToken = self.settings.dictationSessionToken
     guard self.isCurrentDictation(requestToken) else { return }
+    let isHistoryPractice = self.ownsHistoryPractice(requestToken)
+    let sharesLivePreview = self.settings.experimentalLiveDictationEnabled && !isHistoryPractice
     let engine = self.settings.selectedVariant.engine
     let loadState = String(describing: self.activeLoadState)
 
@@ -114,23 +116,28 @@ extension SpeechRecognitionService {
         "voice: saved correction rules=\(savedCorrections.count) matches=\(corrections.matchedRules)"
       )
 
+      let source = CantoneseOutput.sourceText(
+        correctedText, preferredLanguages: self.recordingSpokenLanguages
+      )
       var deliveredText: String?
       for attempt in 1...VoiceOutputSelectionPolicy.maximumAttempts {
         self.settings.synchronize()
         let options = self.settings.voiceOutputConfiguration
         let stage: VoiceProcessingStage = options.target != .original ? .translating
           : (options.needsLLM ? .editing : .finalizing)
-        TranscriptionBridge.writeVoiceProgress(
-          stage, rawPreview: self.settings.experimentalLiveDictationEnabled ? correctedText : nil,
-          for: requestToken
-        )
+        if !isHistoryPractice {
+          TranscriptionBridge.writeVoiceProgress(
+            stage, rawPreview: sharesLivePreview ? source.text : nil,
+            for: requestToken
+          )
+        }
 
-        var finalText = correctedText
+        var finalText = source.text
         var modelOutputMissing = false
         if options.needsLLM {
           let processed = await self.llmCoordinator?.processVoiceDictation(
-            correctedText, options: options,
-            previewToken: self.settings.experimentalLiveDictationEnabled ? requestToken : nil
+            source.text, options: options, sourceIsCantonese: source.isCantonese,
+            previewToken: sharesLivePreview ? requestToken : nil
           )
           if let processed, !processed.isEmpty {
             finalText = processed
@@ -219,10 +226,12 @@ extension SpeechRecognitionService {
         let finalOutput = VoicePunctuationPolicy.render(
           bridgeText, enabled: options.punctuationEnabled
         )
-        TranscriptionBridge.writeVoiceProgress(
-          .finalizing, draft: self.settings.experimentalLiveDictationEnabled ? finalOutput : nil,
-          for: requestToken
-        )
+        if !isHistoryPractice {
+          TranscriptionBridge.writeVoiceProgress(
+            .finalizing, draft: sharesLivePreview ? finalOutput : nil,
+            for: requestToken
+          )
+        }
         self.currentTranscription = finalOutput
         deliveredText = finalOutput
         break
@@ -313,5 +322,3 @@ extension SpeechRecognitionService {
     self.historySaveGeneration += 1
   }
 }
-
-

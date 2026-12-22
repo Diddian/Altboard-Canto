@@ -19,11 +19,6 @@ extension SpeechRecognitionService {
       var firstReadyRecorded = false
       var modelReadyRecorded = false
       var firstWindow = self.settings.liveFirstWindowSamples
-      let sourceOptions = VoiceOutputConfiguration(
-        cleanupEnabled: false, target: .original,
-        register: .faithful, customLanguage: ""
-      )
-
       while !Task.isCancelled && self.isRecording {
         if self.activeLoadState == .loaded && !modelReadyRecorded {
           modelReadyRecorded = true
@@ -63,11 +58,9 @@ extension SpeechRecognitionService {
 
         var published = false
         if case .text(let output) = result {
-          let cleaned = CantoneseOutput.normalizeDictation(
-            TextSanitizer.sanitize(output.text),
-            options: sourceOptions,
-            preferredLanguages: self.recordingSpokenLanguages
-          )
+          let cleaned = CantoneseOutput.sourceText(
+            TextSanitizer.sanitize(output.text), preferredLanguages: self.recordingSpokenLanguages
+          ).text
           if !cleaned.isEmpty {
             if revision == 0 { LiveDictationLatency.mark(.firstDecoded, token: token) }
             let updated = String(ExperimentalSpeechSegments.append(cleaned, to: combined).suffix(240))
@@ -152,4 +145,3 @@ extension SpeechRecognitionService {
     return false
   }
 }
-

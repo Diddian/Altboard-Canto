@@ -81,7 +81,7 @@ struct SettingsView: View {
             Label("Text Model", systemImage: "text.bubble")
           }
         } label: {
-          Label("Models", systemImage: "internaldrive")
+          Label("AI Models", systemImage: "internaldrive")
         }
         DisclosureGroup(isExpanded: self.$showsDictation) {
           if self.showsDictation {

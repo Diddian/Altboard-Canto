@@ -236,6 +236,44 @@ struct VoiceOutputPipelineTests {
   }
 
   @Test
+  func cantoneseSourcePreservesSpokenParticlesAndCodeSwitching() {
+    let source = CantoneseOutput.sourceText(
+      "我喺香港用 iPhone，冇听到你讲乜嘢。", preferredLanguages: ["en-US", "yue-HK", "de"]
+    )
+    #expect(source.isCantonese)
+    #expect(source.text == "我喺香港用 iPhone，冇聽到你講乜嘢。")
+    let mandarin = CantoneseOutput.sourceText("打開窗戶", preferredLanguages: ["zh-Hans", "yue"])
+    #expect(!mandarin.isCantonese)
+    #expect(mandarin.text == "打开窗户")
+    let german = CantoneseOutput.sourceText("Ich fahre nach Berlin.", preferredLanguages: ["yue", "de"])
+    #expect(!german.isCantonese)
+    #expect(german.text == "Ich fahre nach Berlin.")
+    let japanese = CantoneseOutput.sourceText("これは窓です。", preferredLanguages: ["yue", "ja"])
+    #expect(!japanese.isCantonese)
+    #expect(japanese.text == "これは窓です。")
+  }
+
+  @Test
+  func cantoneseToGermanUsesDirectPromptAndRejectsHanDrafts() {
+    let german = VoiceOutputConfiguration(
+      cleanupEnabled: false, target: .german, register: .faithful, customLanguage: ""
+    )
+    for prompt in [VoiceOutputPrompt.compactPrompt(for: german, sourceIsCantonese: true),
+                   VoiceOutputPrompt.retryPrompt(for: german, sourceIsCantonese: true)] {
+      #expect(prompt.contains("colloquial Hong Kong Cantonese"))
+      #expect(prompt.contains("Do not rewrite the source into Mandarin"))
+      #expect(prompt.contains("German"))
+    }
+    #expect(!VoiceOutputPrompt.compactPrompt(for: german).contains("Source: colloquial"))
+    #expect(VoiceLanguageValidator.matches("Ich bin heute in Berlin.", target: .german,
+      checksShortUtterances: true, rejectsHan: true))
+    #expect(!VoiceLanguageValidator.matches("Ich bin heute in Berlin。話", target: .german,
+      checksShortUtterances: true, rejectsHan: true))
+    #expect(!VoiceLanguageValidator.matches("Hallo 𠵱", target: .german,
+      checksShortUtterances: true, rejectsHan: true))
+  }
+
+  @Test
   func customChineseOutputRejectsUntranslatedLatinAndPreservesScript() {
     #expect(!VoiceLanguageValidator.matches("Hallo", target: .custom, customLanguage: "zh-Hans"))
     #expect(VoiceLanguageValidator.matches("廁所", target: .custom, customLanguage: "zh-Hans"))

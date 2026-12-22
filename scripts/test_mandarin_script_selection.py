@@ -52,16 +52,16 @@ class MandarinScriptTests(unittest.TestCase):
 
     def test_explicit_mandarin_script_survives_corrections_to_keyboard_host(self):
         converter = read("Sayboard/Services/CantoneseOutput.swift")
-        self.assertIn('case "yue", "zh-hant": return normalize(text)', converter)
+        self.assertIn('case "zh-hant": return (traditionalize(text), false)', converter)
         self.assertIn('case "zh-hans":', converter)
-        self.assertIn('hasChineseText(text) ? VoiceOutputScriptPolicy.simplify(text) : text', converter)
+        self.assertIn('case "zh-hans": return (VoiceOutputScriptPolicy.simplify(text), false)', converter)
         self.assertIn('return containsHan && !containsJapaneseKana', converter)
         voice = read("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
         correction = voice.split('afterChineseConversion: true', 1)[1]
         self.assertIn('if options.target == .traditionalChinese || (options.target == .original && mandarin != nil)', correction)
         self.assertIn("CantoneseOutput.normalizeDictation(\n              finalCorrection.text", correction)
         self.assertIn("bridgeText = finalCorrection.text", correction)
-        self.assertIn('CantoneseOutput.normalizeDictation(', read(
+        self.assertIn('CantoneseOutput.sourceText(', read(
             "Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift"))
         self.assertIn("PreferredVoiceLanguages.next(", read(
             "SayboardKeyboard/Views/TranslateToggleButton.swift"))

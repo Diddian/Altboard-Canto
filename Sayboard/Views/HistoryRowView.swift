@@ -1,21 +1,26 @@
 import SwiftUI
 
+struct HistoryCorrectionAnchor: Hashable {
+  let recordID: UUID
+}
+
 struct HistoryRowView: View {
 
   let record: HistoryRecord
   let onDelete: () -> Void
   let onCorrection: (String) -> Bool
+  var onEditingChanged: (Bool) -> Void = { _ in }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       self.headerRow
-      if let source = self.record.originalASR,
+      if let source = self.originalLanguageText,
          let target = self.record.outputLanguageCode, !target.isEmpty,
          !source.isEmpty, source != self.displayedText {
         VStack(alignment: .leading, spacing: 4) {
           Text("Original Language").font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
-          Text(source).font(.body).foregroundStyle(.primary)
+          Text(verbatim: source).font(.body).foregroundStyle(.primary)
             .textSelection(.enabled)
           Text("Translation · \(PreferredVoiceLanguages.outputShortLabel(for: target))")
             .font(.caption.weight(.semibold)).foregroundStyle(.blue)
@@ -43,8 +48,15 @@ struct HistoryRowView: View {
   @State private var correctedDraft = ""
   @State private var correctionError: String?
   @FocusState private var correctionFocused: Bool
+  @ScaledMetric(relativeTo: .body) private var editorHeight: CGFloat = 110
 
   private var displayedText: String { self.record.displayedTranscription }
+
+  private var originalLanguageText: String? {
+    guard let source = self.record.originalASR else { return nil }
+    // A display-only script choice: raw ASR is still kept verbatim for local learning.
+    return CantoneseOutput.sourceText(source, preferredLanguages: self.record.recognitionLanguages).text
+  }
 
   private let truncationThreshold = 150
   private let truncationSuffixReserve = 20
@@ -150,31 +162,28 @@ struct HistoryRowView: View {
         .font(.subheadline.weight(.semibold))
       TextEditor(text: self.$correctedDraft)
         .font(.body)
-        .frame(minHeight: 110, maxHeight: 210)
+        .scrollContentBackground(.hidden)
+        .frame(height: min(self.editorHeight, 170))
+        .padding(4)
+        .background(Color(uiColor: .secondarySystemGroupedBackground),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .focused(self.$correctionFocused)
         .accessibilityLabel("Corrected spoken words")
-        .overlay(RoundedRectangle(cornerRadius: 8)
-          .stroke(Color.secondary.opacity(0.25)))
       if let correctionError = self.correctionError {
         Label(correctionError, systemImage: "exclamationmark.triangle")
           .font(.footnote)
           .foregroundStyle(.red)
       }
-      HStack {
-        Button("Cancel") { self.cancelCorrection() }
-          .buttonStyle(.bordered)
-        Spacer()
-        Button("Save & Learn") {
-          self.correctionFocused = false
-          if self.onCorrection(self.correctedDraft) {
-            self.correctionError = nil
-            self.isEditing = false
-          } else {
-            self.correctionError = "Unable to save locally. Check shared storage."
-          }
+      ViewThatFits(in: .horizontal) {
+        HStack {
+          self.cancelCorrectionButton
+          Spacer(minLength: 8)
+          self.saveCorrectionButton
         }
-        .buttonStyle(.borderedProminent)
-        .disabled(self.correctedDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        VStack(alignment: .leading, spacing: 6) {
+          self.saveCorrectionButton
+          self.cancelCorrectionButton
+        }
       }
       Text("Corrections stay on this iPhone and improve local matching; they do not retrain the speech model.")
         .font(.footnote)
@@ -183,20 +192,47 @@ struct HistoryRowView: View {
     .padding(12)
     .background(Color(uiColor: .tertiarySystemBackground),
                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    .onAppear { self.correctionFocused = true }
+    .id(HistoryCorrectionAnchor(recordID: self.record.id))
+    .task {
+      await Task.yield()
+      if !Task.isCancelled, self.isEditing { self.correctionFocused = true }
+    }
   }
 
-  private func cancelCorrection() {
+  private var cancelCorrectionButton: some View {
+    Button("Cancel") { self.cancelCorrection() }
+      .buttonStyle(.bordered)
+  }
+
+  private var saveCorrectionButton: some View {
+    Button("Save & Learn") {
+      if self.onCorrection(self.correctedDraft) {
+        self.finishCorrection()
+      } else {
+        self.correctionError = "Unable to save locally. Check shared storage."
+      }
+    }
+    .buttonStyle(.borderedProminent)
+    .disabled(self.correctedDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+  }
+
+  private func finishCorrection() {
     self.correctionFocused = false
     self.correctionError = nil
     self.isEditing = false
+    self.onEditingChanged(false)
+  }
+
+  private func cancelCorrection() {
+    self.finishCorrection()
   }
 
   private func startCorrection() {
+    guard !self.isEditing else { return }
     self.correctedDraft = self.displayedText
     self.isEditing = true
     self.correctionError = nil
-    self.correctionFocused = true
+    self.onEditingChanged(true)
   }
 
   private var copyButton: some View {

@@ -15,6 +15,20 @@ protocol ModelLoading: AnyObject {
 @MainActor
 final class SpeechRecognitionService: ObservableObject {
 
+  enum HistoryPracticeStartResult {
+    case recording(String)
+    case busy, modelRequired, locked, unavailable
+  }
+
+  struct HistoryPracticeResult: Equatable {
+    let token: String
+    let transcription: String?
+  }
+
+  @Published private(set) var historyPracticeResult: HistoryPracticeResult?
+  private var historyPracticeToken: String?
+  private var shouldEndPracticeAudioSession = false
+
   init() {
     self.setupDarwinObservers()
     self.setupSessionCallbacks()
@@ -90,6 +104,64 @@ final class SpeechRecognitionService: ObservableObject {
     }
   }
 
+  /// Use the regular AltCanto model and capture owner while keeping this test's text in the app.
+  func startHistoryPractice() -> HistoryPracticeStartResult {
+    self.settings.synchronize()
+    guard UIApplication.shared.applicationState == .active,
+          self.settings.isMicrophoneAuthorized else { return .unavailable }
+    guard !self.settings.isDictationLocked else { return .locked }
+    guard self.historyPracticeToken == nil, self.activeDictationToken == nil,
+          self.settings.dictationSessionToken == nil, self.session.captureOwner == nil,
+          !self.isModelInUse, !LocalUserDataStore.isExporting else { return .busy }
+    guard self.downloadService != nil,
+          ModelStorageManager.isDownloaded(self.settings.selectedVariant) else { return .modelRequired }
+
+    let token = UUID().uuidString
+    self.historyPracticeResult = nil
+    self.historyPracticeToken = token
+    self.shouldEndPracticeAudioSession = !self.session.isSessionActive
+    self.settings.dictationCancellationRequested = false
+    self.settings.dictationSessionToken = token
+    self.settings.synchronize()
+    self.startCapture()
+    guard self.isRecording, self.activeDictationToken == token else {
+      self.completeHistoryPractice(token: token)
+      return .unavailable
+    }
+    return .recording(token)
+  }
+
+  func stopHistoryPractice(token: String) async {
+    guard self.ownsHistoryPractice(token), self.activeDictationToken == token, self.isRecording else { return }
+    await self.stopRecording()
+  }
+
+  func cancelHistoryPractice(token: String) {
+    guard self.ownsHistoryPractice(token), self.activeDictationToken == token else { return }
+    self.cancelRecording()
+  }
+
+  func ownsHistoryPractice(_ token: String?) -> Bool {
+    guard let token else { return false }
+    return self.historyPracticeToken == token
+  }
+
+  private func completeHistoryPractice(token: String?, transcription: String? = nil) {
+    guard let token, self.ownsHistoryPractice(token) else { return }
+    self.historyPracticeToken = nil
+    let endSession = self.shouldEndPracticeAudioSession
+    self.shouldEndPracticeAudioSession = false
+    if endSession, self.session.captureOwner == nil, self.session.isSessionActive {
+      self.session.endSession()
+    }
+    self.historyPracticeResult = HistoryPracticeResult(token: token, transcription: transcription)
+  }
+
+  func clearHistoryPracticeResult(token: String) {
+    guard self.historyPracticeResult?.token == token else { return }
+    self.historyPracticeResult = nil
+  }
+
   func startRecording() {
     guard self.activeLoadState == .loaded else {
       self.rejectUnacceptedDictationRequest(reason: .modelLoadFailed)
@@ -161,10 +233,13 @@ final class SpeechRecognitionService: ObservableObject {
     self.activeDictationToken = self.settings.dictationSessionToken
     self.settings.isRecording = false
     self.settings.recordingStartedAt = 0
-    TranscriptionBridge.clearTranscription()
-    TranscriptionBridge.clearVoiceProgress()
-    ExperimentalLiveTranscription.clear()
-    self.currentAudioFileName = "\(UUID().uuidString).caf"
+    let isHistoryPractice = self.ownsHistoryPractice(self.activeDictationToken)
+    if !isHistoryPractice {
+      TranscriptionBridge.clearTranscription()
+      TranscriptionBridge.clearVoiceProgress()
+      ExperimentalLiveTranscription.clear()
+    }
+    self.currentAudioFileName = isHistoryPractice ? nil : "\(UUID().uuidString).caf"
 
     let sessionStartedHere = !self.session.isSessionHealthy
     FeatureDiagnostics.record(.speechAudio,
@@ -277,10 +352,13 @@ final class SpeechRecognitionService: ObservableObject {
       FeatureDiagnostics.record(.speech, .started,
         operationID: token, phase: .running)
     }
-    TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStarted)
+    let isHistoryPractice = self.ownsHistoryPractice(token)
+    if !isHistoryPractice {
+      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStarted)
+    }
     if firstAcknowledgment {
       self.scheduleRecognizerAfterCapture(token: token)
-      self.startExperimentalLiveIfNeeded()
+      if !isHistoryPractice { self.startExperimentalLiveIfNeeded() }
     }
     if MicrophoneHoldStopIntent.consume(
       for: self.settings.dictationSessionToken, defaults: self.settings.defaults
@@ -300,6 +378,7 @@ final class SpeechRecognitionService: ObservableObject {
     self.captureConfirmationTask = nil
     self.cancelMaxDurationTimer()
     self.isRecording = false
+    let isHistoryPractice = self.ownsHistoryPractice(token)
     let canEndSession = self.session.captureOwner == nil || self.session.captureOwner == .dictation
     self.session.endCapture(owner: .dictation)
     self.saveHistoryRecord(preserveUntranscribedAudio: true)
@@ -316,7 +395,11 @@ final class SpeechRecognitionService: ObservableObject {
       MicrophoneHoldStopIntent.clear(defaults: self.settings.defaults)
       TranscriptionBridge.clearVoiceProgress()
     }
-    if canEndSession { self.session.endSession() }
+    if isHistoryPractice {
+      self.completeHistoryPractice(token: token)
+    } else if canEndSession {
+      self.session.endSession()
+    }
     FeatureDiagnostics.record(.speechAudio, .failed,
       failureReason: reason, operationID: token, phase: .failed)
     TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
@@ -431,7 +514,9 @@ final class SpeechRecognitionService: ObservableObject {
     let finalizationToken = self.activeDictationToken
     MicrophoneHoldStopIntent.clear(defaults: self.settings.defaults)
     self.settings.synchronize()
-    TranscriptionBridge.writeVoiceProgress(.stoppingAudio)
+    if !self.ownsHistoryPractice(finalizationToken) {
+      TranscriptionBridge.writeVoiceProgress(.stoppingAudio)
+    }
     self.cancelMaxDurationTimer()
     self.session.endCapture(owner: .dictation)
     let task = Task { @MainActor in
@@ -442,11 +527,16 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   private func finishRecording(token finalizationToken: String?) async {
+    let isHistoryPractice = self.ownsHistoryPractice(finalizationToken)
+    var practiceTranscript: String?
     defer {
       if self.activeDictationToken == finalizationToken {
         self.isStopping = false
         self.activeDictationToken = nil
         self.finalizationTask = nil
+      }
+      if isHistoryPractice {
+        self.completeHistoryPractice(token: finalizationToken, transcription: practiceTranscript)
       }
     }
     guard self.isCurrentDictation(finalizationToken) else { return }
@@ -465,7 +555,7 @@ final class SpeechRecognitionService: ObservableObject {
       FeatureDiagnostics.record(.speechFinalization, .slow, operationID: finalizationToken)
     }
     let savedSamples = self.accumulator.consumeAll()
-    let stylingHost = OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
+    let stylingHost = isHistoryPractice ? nil : OnboardingTextEntry.stylingHost(self.settings.hostBundleId)
 
     while (self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true),
           clock.now < deadline {
@@ -481,7 +571,7 @@ final class SpeechRecognitionService: ObservableObject {
         operationID: finalizationToken, phase: .failed)
     } else {
       if self.activeLoadState != .loaded {
-        TranscriptionBridge.writeVoiceProgress(.loadingRecognizer)
+        if !isHistoryPractice { TranscriptionBridge.writeVoiceProgress(.loadingRecognizer) }
         if self.activeLoadState == .loading {
           await self.awaitModelLoad()
         } else if let downloadService {
@@ -490,12 +580,12 @@ final class SpeechRecognitionService: ObservableObject {
         }
       }
       guard self.isCurrentDictation(finalizationToken) else { return }
-      TranscriptionBridge.writeVoiceProgress(.transcribing)
+      if !isHistoryPractice { TranscriptionBridge.writeVoiceProgress(.transcribing) }
       await self.runFinalTranscription(samples: savedSamples, stylingHost: stylingHost)
       guard self.isCurrentDictation(finalizationToken) else { return }
     }
-    ExperimentalLiveTranscription.clear()
-    if self.settings.lastDictationOutcome == nil,
+    if !isHistoryPractice { ExperimentalLiveTranscription.clear() }
+    if !isHistoryPractice, self.settings.lastDictationOutcome == nil,
        !TranscriptionBridge.writeTranscription(self.currentTranscription, token: finalizationToken) {
       self.settings.lastDictationOutcome = .processingFailed
     }
@@ -516,11 +606,17 @@ final class SpeechRecognitionService: ObservableObject {
     self.settings.isRecording = false
     self.settings.dictationSessionToken = nil
     self.settings.synchronize()
-    TranscriptionBridge.clearVoiceProgress()
+    if !isHistoryPractice { TranscriptionBridge.clearVoiceProgress() }
     if finalizationEvent == .completed {
-      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.transcriptionReady)
+      if isHistoryPractice {
+        practiceTranscript = self.currentTranscription
+      } else {
+        TranscriptionBridge.postDarwinNotification(DarwinNotificationName.transcriptionReady)
+      }
     }
-    TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
+    if !isHistoryPractice {
+      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
+    }
 
     if finalizationEvent == .completed {
       self.settings.chargeFreeWords(WordCounter.count(self.currentTranscription))
@@ -531,6 +627,7 @@ final class SpeechRecognitionService: ObservableObject {
   func cancelRecording() {
     guard let token = self.activeDictationToken,
           self.isRecording || self.isStopping else { return }
+    let isHistoryPractice = self.ownsHistoryPractice(token)
     FeatureDiagnostics.record(.speech, .cancelled, operationID: token, phase: .cancelled)
     self.finalizationTask?.cancel()
     self.finalizationTask = nil
@@ -538,7 +635,7 @@ final class SpeechRecognitionService: ObservableObject {
     self.captureConfirmationTask = nil
     self.experimentalLiveTask?.cancel()
     self.experimentalLiveTask = nil
-    ExperimentalLiveTranscription.clear()
+    if !isHistoryPractice { ExperimentalLiveTranscription.clear() }
     self.cancelMaxDurationTimer()
     self.session.endCapture(owner: .dictation)
     if let recording = self.audioRecorder.stopRecording() {
@@ -571,7 +668,10 @@ final class SpeechRecognitionService: ObservableObject {
     ) {
       TranscriptionBridge.acknowledgeDelivery(delivery.resultID)
     }
-    TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
+    self.completeHistoryPractice(token: token)
+    if !isHistoryPractice {
+      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
+    }
   }
 
   func transcribeSamples(_ samples: [Float]) async -> TranscriptionResult {

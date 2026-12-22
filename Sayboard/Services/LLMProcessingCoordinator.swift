@@ -55,14 +55,17 @@ final class LLMProcessingCoordinator: ObservableObject {
   private var activePreviewID: UUID?
 
   func processVoiceDictation(
-    _ input: String, options: VoiceOutputConfiguration, previewToken: String? = nil
+    _ input: String, options: VoiceOutputConfiguration,
+    sourceIsCantonese: Bool = false, previewToken: String? = nil
   ) async -> String? {
     guard options.needsLLM, !input.isEmpty else { return nil }
     self.lastVoiceOutputIssue = nil
     let started = CFAbsoluteTimeGetCurrent()
     FeatureDiagnostics.record(.voiceOutput, .started)
     guard let backgroundTask = await self.beginVoiceProcessing() else { return nil }
-    let output = await self.processVoiceChunks(input, options: options, previewToken: previewToken)
+    let output = await self.processVoiceChunks(
+      input, options: options, sourceIsCantonese: sourceIsCantonese, previewToken: previewToken
+    )
     self.endVoiceProcessing(backgroundTask, successfulDictation: output != nil)
     if output != nil {
       FeatureDiagnostics.record(
@@ -136,7 +139,8 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   private func processVoiceChunks(
     _ input: String, options: VoiceOutputConfiguration,
-    conversation: ConversationTranslationContext? = nil, previewToken: String? = nil
+    conversation: ConversationTranslationContext? = nil, sourceIsCantonese: Bool = false,
+    previewToken: String? = nil
   ) async -> String? {
     var output = ""
     for chunk in MeetingTranslationPolicy.chunks(input) {
@@ -145,7 +149,7 @@ final class LLMProcessingCoordinator: ObservableObject {
         return nil
       }
       guard let processed = await self.processVoiceChunk(
-        chunk, options: options, conversation: conversation,
+        chunk, options: options, conversation: conversation, sourceIsCantonese: sourceIsCantonese,
         previewToken: previewToken, prefix: String(output.suffix(240))
       ) else { return nil }
       output = MeetingTranslationPolicy.combined(output, next: processed)
@@ -284,17 +288,21 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   private func processVoiceChunk(
     _ input: String, options: VoiceOutputConfiguration,
-    conversation: ConversationTranslationContext? = nil,
+    conversation: ConversationTranslationContext? = nil, sourceIsCantonese: Bool = false,
     previewToken: String? = nil, prefix: String = ""
   ) async -> String? {
+    let translatesCantonese = sourceIsCantonese && options.target != .original && options.target != .cantonese
+    let germanFromCantonese = sourceIsCantonese && options.target == .german
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
       guard !Task.isCancelled else { return nil }
       let prompt = conversation?.prompt(for: options, retry: attempt > 1)
-        ?? (attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options)
-          : VoiceOutputPrompt.retryPrompt(for: options))
+        ?? (attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options, sourceIsCantonese: sourceIsCantonese)
+          : VoiceOutputPrompt.retryPrompt(for: options, sourceIsCantonese: sourceIsCantonese))
+      // Until the translation is validated, leave the original Cantonese preview
+      // visible instead of showing unvalidated model fragments.
       let preview = self.previewHandler(
-        token: previewToken, options: options, prefix: prefix, retry: attempt > 1
+        token: translatesCantonese ? nil : previewToken, options: options, prefix: prefix, retry: attempt > 1
       )
       defer { self.activePreviewID = nil }
       result = await self.runInferenceWithTimeout(
@@ -307,7 +315,7 @@ final class LLMProcessingCoordinator: ObservableObject {
          !candidate.isEmpty,
          VoiceLanguageValidator.matches(
            candidate, target: options.target, customLanguage: options.customLanguage,
-           checksShortUtterances: true
+           checksShortUtterances: true, rejectsHan: germanFromCantonese
          ),
          conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
@@ -330,7 +338,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
     guard VoiceLanguageValidator.matches(
       output, target: options.target, customLanguage: options.customLanguage,
-      checksShortUtterances: true
+      checksShortUtterances: true, rejectsHan: germanFromCantonese
     ) else {
       self.lastVoiceOutputIssue = "The result was not in the requested language. Try another Text Model."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidTargetLanguage)
@@ -627,6 +635,3 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
 }
-
-
-

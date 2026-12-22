@@ -13,7 +13,7 @@ struct CustomQwenModelView: View {
   var body: some View {
     Form {
       Section {
-        LabeledContent("Model", value: self.variant.displayName)
+        LabeledContent("AI Model", value: self.variant.displayName)
         Menu {
           ForEach(CustomQwenModelSource.presets(for: self.variant), id: \.self) { source in
             Button(source) { self.repositoryID = source }
