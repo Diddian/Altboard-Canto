@@ -65,10 +65,18 @@ struct OnboardingPracticeView: View {
   private var intro: some View {
     OnboardingScreen {
       Spacer(minLength: 0)
-      OnboardingHeader(
-        title: "Try It Here",
-        subtitle: "Your first dictation — right in this field, with your new keyboard",
+      CompanionInstrumentHeader(
+        eyebrow: "Keyboard",
+        title: Text("Try It Here"),
+        symbol: "mic.fill",
       )
+      .padding(.horizontal, 20)
+      Text("Your first dictation — right in this field, with your new keyboard")
+        .font(.body)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 22)
+        .padding(.top, 12)
       if !self.hasUsableModel {
         OnboardingModelStatusView(variant: self.model, alignment: .center)
           .padding(.top, Self.sectionSpacing)
@@ -150,8 +158,6 @@ private struct OnboardingPracticeFieldView: View {
   private static let compactFieldTopPadding: CGFloat = 12
   private static let compactHeight: CGFloat = 400
   private static let fieldPadding: CGFloat = 14
-  private static let fieldCornerRadius: CGFloat = 16
-  private static let focusedBorderWidth: CGFloat = 2
   private static let focusDelay = Duration.milliseconds(400)
 
   @EnvironmentObject private var speechService: SpeechRecognitionService
@@ -208,26 +214,39 @@ private struct OnboardingPracticeFieldView: View {
   }
 
   private var field: some View {
-    TextField("Your words will appear here", text: self.$text, axis: .vertical)
-      .font(.body)
-      .focused(self.$isFieldFocused)
-      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-      .padding(Self.fieldPadding)
-      .contentShape(RoundedRectangle(cornerRadius: Self.fieldCornerRadius, style: .continuous))
-      .onTapGesture { self.isFieldFocused = true }
-      .background(
-        Color(.secondarySystemGroupedBackground),
-        in: RoundedRectangle(cornerRadius: Self.fieldCornerRadius, style: .continuous),
+    VStack(alignment: .leading, spacing: 7) {
+      Label("Keyboard", systemImage: "waveform")
+        .font(.caption.weight(.semibold).monospaced())
+        .foregroundStyle(CompanionInstrument.accent)
+        .accessibilityHidden(true)
+
+      TextField(
+        "Your words will appear here",
+        text: self.$text,
+        prompt: Text("Your words will appear here").foregroundStyle(CompanionInstrument.mutedInk),
+        axis: .vertical,
       )
-      .overlay {
-        RoundedRectangle(cornerRadius: Self.fieldCornerRadius, style: .continuous)
-          .strokeBorder(
-            self.isFieldFocused ? Color.accentColor : Color(uiColor: .separator),
-            lineWidth: self.isFieldFocused || self.contrast == .increased ? Self.focusedBorderWidth : 1,
-          )
-          .allowsHitTesting(false)
-          .accessibilityHidden(true)
+      .font(.body)
+      .foregroundStyle(CompanionInstrument.ink)
+      .tint(CompanionInstrument.accent)
+      .focused(self.$isFieldFocused)
+      .frame(
+        maxWidth: .infinity,
+        minHeight: self.isCompact ? 52 : 112,
+        alignment: .topLeading,
+      )
+      .padding(Self.fieldPadding)
+      .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+      .onTapGesture { self.isFieldFocused = true }
+      .background {
+        CompanionInstrument.editorSurface(
+          isFocused: self.isFieldFocused,
+          increaseContrast: self.contrast == .increased,
+        )
       }
+    }
+    .padding(12)
+    .background(CompanionInstrument.chassis, in: RoundedRectangle(cornerRadius: 22))
   }
 
   private func waitForSayboardKeyboard() async {

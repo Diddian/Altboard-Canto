@@ -1088,30 +1088,75 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("fm.copyItem(at: audio, to: notes.appendingPathComponent", export)
 
     def test_practice_composer_chrome_does_not_intercept_input(self):
-        for path, focus, tint_limb in (
-            ("Sayboard/Views/HistoryListView.swift", "$isKeyboardTestFocused", "self.keyboardTestFieldSurface"),
-            ("Sayboard/Views/Onboarding/OnboardingPracticeView.swift", "$isFieldFocused", ".strokeBorder("),
+        for path, focus in (
+            ("Sayboard/Views/HistoryListView.swift", "$isKeyboardTestFocused"),
+            ("Sayboard/Views/Onboarding/OnboardingPracticeView.swift", "$isFieldFocused"),
         ):
             source = read(path)
             self.assertIn(f".focused(self.{focus})", source)
             self.assertIn(".font(.body)", source.split(f".focused(self.{focus})", 1)[0].split("TextField(", 1)[-1])
-            chrome = source.split(tint_limb, 1)[1]
-            self.assertIn(".allowsHitTesting(false)", chrome)
-            self.assertIn(".accessibilityHidden(true)", chrome)
+            self.assertIn("CompanionInstrument.editorSurface(", source)
             self.assertIn("self.contrast == .increased", source)
+        surface = read("Sayboard/Views/CompanionInstrumentView.swift")
+        surface = surface.split("static func editorSurface", 1)[1].split("struct CompanionInstrumentHeader", 1)[0]
+        self.assertIn(".allowsHitTesting(false)", surface)
+        self.assertIn(".accessibilityHidden(true)", surface)
+        self.assertIn("isFocused || increaseContrast ? 2 : 1", surface)
 
     def test_history_empty_state_does_not_block_keyboard_test_field(self):
         history = read("Sayboard/Views/HistoryListView.swift")
-        overlay = history.split(".overlay {", 1)[1].split(".navigationTitle", 1)[0]
-        self.assertIn("self.emptyState", overlay)
-        self.assertIn(".allowsHitTesting(false)", overlay)
-        self.assertNotIn(".onTapGesture", overlay)
+        layout = history.split("private var recordsList:", 1)[1].split("private func loadRecordsIfChanged", 1)[0]
+        self.assertIn("if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer", layout)
+        self.assertIn("self.emptyState", layout)
+        self.assertNotIn(".overlay", layout)
+        self.assertIn(".safeAreaInset(edge: .bottom, spacing: 0)", history)
         field = history.split("private var keyboardTestingField:", 1)[1].split(
             "private var recordsList:", 1
         )[0]
-        self.assertIn('TextField("Try your keyboard here"', field)
+        self.assertIn('"Try your keyboard here"', field)
+        self.assertEqual(field.count("TextField("), 1)
         self.assertIn(".focused(self.$isKeyboardTestFocused)", field)
-        self.assertIn(".accessibilityLabel(\"Keyboard test input\")", field)
+        self.assertIn('.accessibilityLabel("Keyboard test input")', field)
+        self.assertIn(".frame(width: 44, height: 44)", field)
+
+    def test_companion_instrument_design_reaches_all_three_entry_points(self):
+        history = read("Sayboard/Views/HistoryListView.swift")
+        settings = read("Sayboard/Views/SettingsView.swift")
+        onboarding = read("Sayboard/Views/Onboarding/OnboardingPracticeView.swift")
+        for source in (history, settings, onboarding):
+            self.assertIn("CompanionInstrumentHeader(", source)
+        self.assertLess(history.index("CompanionInstrumentHeader("), history.index("ForEach(self.records)"))
+        self.assertLess(settings.index('Section("Action Required")'), settings.index("CompanionInstrumentHeader("))
+        self.assertIn("title: Text(LocalizedStringKey(self.selectedKeyboardKind.displayNameKey))", settings)
+        self.assertEqual(settings.count("KeyboardSettingsView(selectedKind: self.keyboardKindBinding, inline: true)"), 1)
+        self.assertIn('OnboardingPrimaryButton(label: Text("Start"), isEnabled: self.canStart, action: self.start)', onboarding)
+        self.assertIn('OnboardingPrimaryButton(label: Text("Done"), isEnabled: self.didSucceed, action: self.onContinue)', onboarding)
+        palette = read("Sayboard/Views/CompanionInstrumentView.swift")
+        self.assertIn("if !self.dynamicTypeSize.isAccessibilitySize", palette)
+        self.assertIn(".accessibilityAddTraits(.isHeader)", palette)
+        self.assertNotIn("@AppStorage", palette)
+        self.assertNotIn("@State", palette)
+
+    def test_companion_instrument_palette_contrast(self):
+        self.assertTrue((ROOT / "Sayboard/Views/CompanionInstrumentView.swift").is_file())
+        source = read("Sayboard/Views/CompanionInstrumentView.swift")
+        pattern = r"static var (\w+): Color \{ Color\(red: (\d+\.\d+), green: (\d+\.\d+), blue: (\d+(?:\.\d+)?)\)"
+        colors = {role: tuple(map(float, rgb)) for role, *rgb in re.findall(pattern, source)}
+
+        def luminance(rgb):
+            linear = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb)
+            return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        for fg, bg, minimum in (
+            ("ink", "cobalt", 4.5), ("accent", "cobalt", 4.5),
+            ("ink", "well", 4.5), ("mutedInk", "well", 4.5),
+            ("accent", "chassis", 4.5), ("edge", "well", 3.0),
+        ):
+            with self.subTest(foreground=fg, background=bg):
+                self.assertIn(fg, colors)
+                self.assertIn(bg, colors)
+                lo, hi = sorted((luminance(colors[fg]), luminance(colors[bg])))
+                self.assertGreaterEqual((hi + 0.05) / (lo + 0.05), minimum)
 
     def test_voice_output_requires_no_additional_keyboard_button(self):
         chrome = read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
@@ -1180,7 +1225,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn('Toggle("Enabled", isOn: self.$llmEnabled)', ai)
         self.assertIn('LabeledContent("Writing Modes")', ai)
         self.assertIn('Label("Rewrite & Translate"', home)
-        self.assertIn('self.isKeyboardTestFocused = false\n        self.keyboardTestingText = ""', history)
+        self.assertRegex(history, r'self\.isKeyboardTestFocused = false\n\s+self\.keyboardTestingText = ""')
         self.assertIn('"Close test keyboard and clear test text"', history)
         self.assertIn("Settings → Speech & AI → Speech Model",
                       read("Sayboard/Views/MeetingRecordsView.swift"))

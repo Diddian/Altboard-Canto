@@ -7,13 +7,8 @@ struct HistoryListView: View {
       .safeAreaInset(edge: .bottom, spacing: 0) {
         self.keyboardTestingField
       }
-      .overlay {
-        if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer {
-          self.emptyState
-            .allowsHitTesting(false)
-        }
-      }
       .navigationTitle("History")
+      .navigationBarTitleDisplayMode(.inline)
       .onAppear {
         self.loadRecordsIfChanged()
         HistoryKeyboardTestSession.setFocused(self.isKeyboardTestFocused && self.scenePhase == .active)
@@ -50,6 +45,7 @@ struct HistoryListView: View {
   @FocusState private var isKeyboardTestFocused: Bool
   @Environment(\.scenePhase) private var scenePhase
   @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   private let store = HistoryStore.shared
 
@@ -72,17 +68,22 @@ struct HistoryListView: View {
   }
 
   private var emptyState: some View {
-    ContentUnavailableView {
+    VStack(alignment: .leading, spacing: 9) {
       Label {
         Text("No recordings yet")
+          .font(.headline)
       } icon: {
-        Image("tab-history")
-          .resizable()
-          .frame(width: 48, height: 48)
+        Image(systemName: "waveform")
+          .accessibilityHidden(true)
       }
-    } description: {
       Text("Your transcriptions will appear here.")
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
     }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .padding(20)
+    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+    .padding(.horizontal, 16)
   }
 
   private var privacyHeader: some View {
@@ -112,67 +113,67 @@ struct HistoryListView: View {
       in: RoundedRectangle(cornerRadius: 16, style: .continuous),
     )
     .padding(.horizontal)
-    .padding(.top, 12)
-    .padding(.bottom, 4)
   }
 
   private var keyboardTestingField: some View {
-    HStack(spacing: 10) {
-      Image(systemName: "keyboard")
-        .fontWeight(.semibold)
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
-      TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
+    VStack(alignment: .leading, spacing: 6) {
+      if !self.dynamicTypeSize.isAccessibilitySize {
+        Label("Keyboard", systemImage: "keyboard")
+          .font(.caption.weight(.semibold).monospaced())
+          .foregroundStyle(CompanionInstrument.accent)
+          .accessibilityHidden(true)
+          .padding(.leading, 5)
+      }
+      HStack(spacing: 8) {
+        TextField(
+          "Try your keyboard here",
+          text: self.$keyboardTestingText,
+          prompt: Text("Try your keyboard here").foregroundStyle(CompanionInstrument.mutedInk),
+          axis: .vertical,
+        )
         .font(.body)
-        .lineLimit(1...4)
-        .frame(minHeight: 52, alignment: .leading)
+        .foregroundStyle(CompanionInstrument.ink)
+        .tint(CompanionInstrument.accent)
+        .lineLimit(1...(self.dynamicTypeSize.isAccessibilitySize ? 2 : 4))
+        .frame(minHeight: 44, alignment: .leading)
         .focused(self.$isKeyboardTestFocused)
         .textInputAutocapitalization(.sentences)
         .accessibilityLabel("Keyboard test input")
-      Button {
-        self.isKeyboardTestFocused = false
-        self.keyboardTestingText = ""
-      } label: {
-        Image(systemName: "xmark.circle.fill")
-          .foregroundStyle(.secondary)
-          .frame(width: 32, height: 44)
-          .contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel("Close test keyboard and clear test text")
-    }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 10)
-    .frame(minHeight: 76)
-    .background {
-      self.keyboardTestFieldSurface
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-    .background {
-      Color(uiColor: KeyboardPalette.backdrop)
-        .ignoresSafeArea(edges: .bottom)
-    }
-    .overlay(alignment: .top) { Divider() }
-  }
 
-  private var keyboardTestFieldSurface: some View {
-    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-    return shape
-      .fill(Color(uiColor: .secondarySystemGroupedBackground))
-      .overlay {
-        shape.strokeBorder(
-          self.isKeyboardTestFocused ? Color.accentColor : Color(uiColor: .separator),
-          lineWidth: self.isKeyboardTestFocused || self.contrast == .increased ? 2 : 1,
+        Button {
+          self.isKeyboardTestFocused = false
+          self.keyboardTestingText = ""
+        } label: {
+          Image(systemName: "xmark")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(CompanionInstrument.ink)
+            .frame(width: 44, height: 44)
+            .background(CompanionInstrument.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Close test keyboard and clear test text")
+      }
+      .padding(.leading, 12)
+      .padding(.trailing, 5)
+      .padding(.vertical, 5)
+      .background {
+        CompanionInstrument.editorSurface(
+          isFocused: self.isKeyboardTestFocused,
+          increaseContrast: self.contrast == .increased,
         )
       }
-      .padding(.horizontal, 8)
-      .padding(.vertical, 5)
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 8)
+    .background {
+      CompanionInstrument.chassis.ignoresSafeArea(edges: .bottom)
+    }
   }
 
   private var recordsList: some View {
     ScrollView {
-      LazyVStack(spacing: 0) {
+      LazyVStack(spacing: 12) {
         if self.showsSetupCard {
           SetupCardView(checklist: self.setupChecklist)
             .historyCard()
@@ -183,29 +184,37 @@ struct HistoryListView: View {
           }
           .historyCard()
         }
-        self.privacyHeader
-        ForEach(self.records) { record in
-          VStack(spacing: 0) {
-            if record.id != self.records.first?.id {
-              Divider()
-            }
-            HistoryRowView(
-              record: record,
-              onDelete: { self.deleteRecord(id: record.id) },
-              onCorrection: { corrected in
-                let saved = self.store.saveCorrectedTranscript(
-                  id: record.id, corrected: corrected
-                )
-                if saved { self.loadRecords() }
-                return saved
-              }
-            )
-            .padding(.horizontal)
-            .padding(.vertical, 18)
-          }
+        CompanionInstrumentHeader(
+          eyebrow: "History",
+          title: Text(verbatim: "AltCanto Board"),
+          symbol: "waveform",
+        )
+        .padding(.horizontal, 16)
+
+        if self.records.isEmpty, !self.showsSetupCard, !self.showsAIOffer {
+          self.emptyState
         }
+        ForEach(self.records) { record in
+          HistoryRowView(
+            record: record,
+            onDelete: { self.deleteRecord(id: record.id) },
+            onCorrection: { corrected in
+              let saved = self.store.saveCorrectedTranscript(
+                id: record.id, corrected: corrected
+              )
+              if saved { self.loadRecords() }
+              return saved
+            }
+          )
+          .historyCard()
+        }
+        self.privacyHeader
       }
+      .frame(maxWidth: 680)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, 12)
     }
+    .background(Color(uiColor: .systemGroupedBackground))
     .scrollDismissesKeyboard(.interactively)
     .simultaneousGesture(
       TapGesture().onEnded {
@@ -241,8 +250,7 @@ extension View {
     self
       .padding(.horizontal, 16)
       .padding(.vertical, 14)
-      .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-      .padding(.horizontal)
-      .padding(.top, 12)
+      .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+      .padding(.horizontal, 16)
   }
 }
