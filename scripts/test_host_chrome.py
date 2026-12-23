@@ -31,8 +31,10 @@ class HostChromeTests(unittest.TestCase):
         self.assertIn(".hostFloatingSurface(in: RoundedRectangle(cornerRadius: 24))", history)
         meeting_dock = meetings.split(".safeAreaInset(edge: .bottom", 1)[1].split("}", 2)[1]
         self.assertNotIn(".ultraThinMaterial", meeting_dock)
-        self.assertIn("HostRecordingControlLabel(recording: self.recorder.isRecording)", meetings)
-        self.assertIn("HostRecordingControlLabel(recording: recording)", conversation)
+        self.assertIn("HostRecordingControlLabel(", meetings)
+        self.assertIn("recording: self.recorder.isRecording", meetings)
+        self.assertIn("working: self.recorder.isFinalizing || self.recorder.translatingRecordID != nil", meetings)
+        self.assertIn("HostRecordingControlLabel(recording: recording, working: working)", conversation)
         self.assertIn('self.conversation.start(side, using: self.speechService', conversation)
         self.assertIn('self.recordAction()', meetings)
 

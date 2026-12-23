@@ -1,0 +1,80 @@
+"""Translation entry points may not bypass the offline quality or ownership gates."""
+
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+COORD = (ROOT / "Sayboard/Services/LLMProcessingCoordinator.swift").read_text()
+MEETING = (ROOT / "Sayboard/Services/MeetingRecordingCoordinator.swift").read_text()
+SOURCE = (ROOT / "Sayboard/Services/CantoneseOutput.swift").read_text()
+
+
+def section(source, start, end):
+    return source.split(start, 1)[1].split(end, 1)[0]
+
+
+class TranslationSurfaceCoherence(unittest.TestCase):
+    def test_meeting_infers_per_chunk_without_mutating_the_record(self):
+        meeting = section(COORD, "func translateMeetingChunks(", "private func beginVoiceProcessing(")
+        chunk = section(COORD, "private func processVoiceChunk(", "private func previewHandler(")
+        self.assertIn("self.processVoiceChunk(chunks[current], options: options)", meeting)
+        self.assertIn("sourceIsCantonese explicitSource: Bool? = nil", chunk)
+        self.assertIn("CantoneseOutput.translationSource(", chunk)
+        self.assertIn("onTranslated(current + 1, displayed)", meeting)
+        translation = section(MEETING, "func translateRecord(", "func cancelTranslation(")
+        self.assertNotRegex(translation, r"\.transcript\s*=")
+        self.assertIn("includeTranscript: false", translation)
+
+    def test_keyboard_translate_reuses_guarded_worker_not_legacy_prompt(self):
+        keyboard = section(COORD, "private func handleProcessingRequest(", "private func validateRequest(")
+        self.assertIn("result = await self.processVoiceChunks(", keyboard)
+        self.assertIn("sourceIsCantonese: knownCantonese", keyboard)
+        self.assertIn("sourceLanguage: validated.request.language", keyboard)
+        self.assertIn("keyboardRequestID: validated.request.requestID", keyboard)
+        self.assertIn("ContinuousClock.now.advanced(by: .seconds(145))", keyboard)
+        self.assertIn("deadline: translationDeadline", keyboard)
+        self.assertIn("operationDeadline: deadline", COORD)
+        self.assertIn("min(perAttemptDeadline, remainingOperationSeconds", COORD)
+        chunk = section(COORD, "private func processVoiceChunk(", "private func canContinueTranslation(")
+        self.assertLess(chunk.index("canContinueTranslation(keyboardRequestID:"),
+                        chunk.index("runInferenceWithTimeout("))
+        self.assertIn("} else {\n      let systemPrompt = self.buildSystemPrompt", keyboard)
+        self.assertNotIn("VoiceOutputPrompt.systemPrompt(for:", COORD)
+        self.assertLess(keyboard.index("LLMOperationPolicy.canPublish("),
+                        keyboard.index("LLMBridge.writeResult(finalResult"))
+        self.assertIn("cancelled: Task.isCancelled", keyboard)
+
+    def test_inference_copy_uses_explicit_language_or_lexical_evidence(self):
+        self.assertIn("static func translationSource(", SOURCE)
+        self.assertIn("ConversationTurnPolicy.sourceLanguage(", SOURCE)
+        self.assertIn("knownCantonese ??", SOURCE)
+        self.assertIn('preferredLanguages: isCantonese ? ["yue"] : []', SOURCE)
+        self.assertIn("options.target != .original", COORD)
+
+
+class VoiceControlCoherence(unittest.TestCase):
+    def test_primary_mic_has_one_shared_hierarchy_and_real_state(self):
+        for file in ("HistoryListView", "ConversationView", "MeetingRecordsView"):
+            source = (ROOT / f"Sayboard/Views/{file}.swift").read_text()
+            self.assertIn("HostRecordingControlLabel(", source, file)
+        chrome = (ROOT / "Sayboard/Views/HostChrome.swift").read_text()
+        self.assertIn('Image(systemName: "waveform")', chrome)
+        self.assertIn("if self.recording && !self.working", chrome)
+        self.assertIn('Image(systemName: "hourglass")', chrome)
+        self.assertIn("self.reduceMotion", chrome)
+        self.assertIn(".hostCircularControl(size: self.size)", chrome)
+        self.assertIn(".accessibilityHidden(true)", chrome)
+
+    def test_busy_visuals_do_not_enable_recording_or_change_geometry(self):
+        history = (ROOT / "Sayboard/Views/HistoryListView.swift").read_text()
+        meeting = (ROOT / "Sayboard/Views/MeetingRecordsView.swift").read_text()
+        conversation = (ROOT / "Sayboard/Views/ConversationView.swift").read_text()
+        self.assertIn("inline: true, size: HostChrome.touchTarget", history)
+        self.assertIn("self.practiceToken != nil && self.speechService.isRecording", history)
+        self.assertIn("self.practiceToken != nil && self.speechService.isStopping", history)
+        self.assertIn("self.recorder.isFinalizing || self.recorder.translatingRecordID != nil", meeting)
+        self.assertIn("self.conversation.processing && speakerOwnsLastTurn", conversation)
+
+
+if __name__ == "__main__":
+    unittest.main()

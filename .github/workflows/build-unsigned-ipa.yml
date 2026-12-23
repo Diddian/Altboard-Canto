@@ -6,6 +6,7 @@ on:
       - main
       - work/altcanto-board-suggestions
       - polish/companion-appearance-20261222
+      - preview/altcanto-308-coherent-translation
   workflow_dispatch:
   pull_request:
     branches:
@@ -59,12 +60,18 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' &&
+      startsWith(github.event.head_commit.message, 'build: altcanto 308 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/polish/companion-appearance-20261222' &&
       startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')))
     permissions:
       contents: write
-    runs-on: ${{ github.ref == 'refs/heads/polish/companion-appearance-20261222' && 'macos-26' || 'macos-15-intel' }}
+    runs-on: >-
+      ${{ (github.ref == 'refs/heads/polish/companion-appearance-20261222' ||
+           github.ref == 'refs/heads/preview/altcanto-308-coherent-translation') && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
+    env:
+      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -83,6 +90,19 @@ jobs:
 
       - name: Verify development download contracts
         run: python3 -m unittest discover -s scripts -p 'test_development_delivery.py'
+
+      - name: Verify coherent translation and recording controls
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_translation_surface_coherence.py'
+          python3 -m unittest discover -s scripts -p 'test_host_chrome.py'
+          python3 -m unittest discover -s scripts -p 'test_303_visual_feedback.py'
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/translation-source-coherence" \
+            Shared/ConversationTurn.swift Shared/VoiceOutputOptions.swift \
+            Shared/LanguagePriority.swift Shared/SpeechLanguages.swift \
+            Shared/CantoneseCorrections.swift Shared/VoiceOutputScriptPolicy.swift \
+            Sayboard/Services/CantoneseOutput.swift scripts/check-translation-source-coherence.swift
+          "$RUNNER_TEMP/translation-source-coherence"
 
       - name: Verify voice session and startup ownership
         run: |
@@ -500,8 +520,8 @@ jobs:
           for plist in Sayboard/Info.plist SayboardKeyboard/Info.plist; do
             /usr/libexec/PlistBuddy -c "Add :AltboardBuildSHA string $GITHUB_SHA" "$plist" ||
               /usr/libexec/PlistBuddy -c "Set :AltboardBuildSHA $GITHUB_SHA" "$plist"
-            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $GITHUB_RUN_NUMBER" "$plist"
-            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = "$GITHUB_RUN_NUMBER"
+            /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $ALT_CANTO_BUILD_NUMBER" "$plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" = "$ALT_CANTO_BUILD_NUMBER"
           done
 
       - name: Verify and stage keyboard interaction assets
@@ -647,7 +667,7 @@ jobs:
           python3 scripts/verify-ipa-bundle.py \
             dist/Altboard-Canto-SideStore.ipa \
             --expected-sha "$GITHUB_SHA" \
-            --expected-build-number "$GITHUB_RUN_NUMBER" \
+            --expected-build-number "$ALT_CANTO_BUILD_NUMBER" \
             --expected-display-name 'AltCanto Board' \
             --expected-primary-language mul \
             --expect-emoji-catalog --expect-key-sounds --expect-key-sound-gains --expect-merged-shapes
@@ -660,6 +680,8 @@ jobs:
           IPA_NAME="AltCanto-Board-Development-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
           if [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
             IPA_NAME="AltCanto-Board-UI-Preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-308-coherent-translation" ]]; then
+            IPA_NAME="AltCanto-Board-308-${GITHUB_SHA:0:7}.ipa"
           fi
           IPA="dist/$IPA_NAME"
           cp dist/Altboard-Canto-SideStore.ipa "$IPA"
@@ -706,10 +728,13 @@ jobs:
           elif [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
             TRACK="UI Preview"
             TAG="altboard-canto-ui-preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-308-coherent-translation" ]]; then
+            TRACK="Translation Preview"
+            TAG="altcanto-board-test-308-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           fi
           NOTES_FILE="$RUNNER_TEMP/development-release.md"
           {
-            echo "$TRACK build #$GITHUB_RUN_NUMBER. Install with SideStore to re-sign the IPA."
+            echo "$TRACK build #${ALT_CANTO_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}. Install with SideStore to re-sign the IPA."
             echo
             echo "Source: $GITHUB_SHA"
             echo "IPA SHA-256: $IPA_SHA256"
@@ -718,7 +743,7 @@ jobs:
           gh release create "$TAG" "$IPA" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "AltCanto Board $TRACK #$GITHUB_RUN_NUMBER (attempt $GITHUB_RUN_ATTEMPT)" \
+            --title "AltCanto Board $TRACK #${ALT_CANTO_BUILD_NUMBER:-$GITHUB_RUN_NUMBER} (attempt $GITHUB_RUN_ATTEMPT)" \
             --notes-file "$NOTES_FILE" \
             --prerelease --latest=false
           DIRECT="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$IPA_NAME"

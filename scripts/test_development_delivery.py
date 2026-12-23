@@ -56,6 +56,8 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.env = {
             **os.environ,
             "PATH": str(self.root / "bin") + os.pathsep + os.environ["PATH"],
+            "GITHUB_REF": "refs/heads/main",
+            "ALT_CANTO_BUILD_NUMBER": "260",
             "GITHUB_RUN_NUMBER": "260",
             "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_RUN_ID": "12345",
@@ -174,6 +176,22 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
         self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto ui preview ')",
                       WORKFLOW)
+
+    def test_translation_preview_is_exact_sha_and_never_promoted_to_latest(self):
+        ref = "refs/heads/preview/altcanto-308-coherent-translation"
+        self.env["GITHUB_REF"] = ref
+        self.env["ALT_CANTO_BUILD_NUMBER"] = "308"
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-308-aaaaaaa.ipa")
+        self.run_step("Publish direct development IPA download")
+        args = json.loads((self.root / "gh.jsonl").read_text())
+        self.assertEqual(args[:4], ["release", "create", "altcanto-board-test-308-12345-1",
+                                   outputs["ipa_path"]])
+        self.assertEqual(args[args.index("--target") + 1], SHA)
+        self.assertIn("Translation Preview #308", args[args.index("--title") + 1])
+        self.assertIn("--latest=false", args)
+        self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 308 ')", WORKFLOW)
 
     def test_missing_artifact_url_is_not_advertised(self):
         self.env["ARTIFACT_URL"] = ""

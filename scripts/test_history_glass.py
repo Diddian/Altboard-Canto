@@ -11,12 +11,13 @@ class HistoryGlassTests(unittest.TestCase):
         self.assertIn("Button(action: self.microphoneTapped)", text)
         self.assertEqual(text.count(".hostFloatingSurface("), 1)
         self.assertNotIn(".hostCircularControl", text)
-        self.assertIn("width: HostChrome.touchTarget, height: HostChrome.touchTarget", text)
+        self.assertIn("inline: true, size: HostChrome.touchTarget", text)
         chrome = (SOURCE.parent / "HostChrome.swift").read_text()
         self.assertIn("#available(iOS 26.0, *), !self.reduceTransparency", chrome)
         self.assertIn(".glassEffect(self.interactive && !self.reduceMotion ? .regular.interactive() : .regular,", chrome)
         self.assertIn(".secondarySystemGroupedBackground", chrome)
         self.assertIn("touchTarget: CGFloat = 44", chrome)
+        self.assertIn(".frame(width: self.size, height: self.size)", chrome)
 
 if __name__ == "__main__":
     unittest.main()

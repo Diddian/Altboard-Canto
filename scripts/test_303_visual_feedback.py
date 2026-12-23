@@ -17,9 +17,11 @@ class VisualFeedback(unittest.TestCase):
         self.assertIn('self.recording ? "stop.fill" : "mic.fill"', body)
         self.assertIn(".foregroundStyle(.red)", body)
         self.assertNotIn(".background", body)
-        self.assertIn(".hostCircularControl(size: HostChrome.recordingTarget)", body)
+        self.assertIn("var size: CGFloat = HostChrome.recordingTarget", body)
+        self.assertIn(".hostCircularControl(size: self.size)", body)
         for screen in ("MeetingRecordsView", "ConversationView"):
-            self.assertIn("HostRecordingControlLabel(recording:", read(screen))
+            self.assertIn("HostRecordingControlLabel(", read(screen))
+            self.assertIn("recording:", read(screen))
 
     def test_preview_follows_customization_without_disclosure_row_indent(self):
         source = read("KeyboardSettingsView")

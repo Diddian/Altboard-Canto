@@ -231,19 +231,13 @@ private struct HistoryKeyboardPracticeField: View {
           .accessibilityLabel("Close test keyboard and clear test text")
         }
 
-        if self.practiceToken != nil, self.speechService.isStopping {
-          ProgressView()
-            .frame(width: HostChrome.touchTarget, height: HostChrome.touchTarget)
-            .accessibilityLabel("Transcribing microphone test")
-        } else {
-          Button(action: self.microphoneTapped) {
-            self.microphoneSurface
-          }
-          .buttonStyle(.plain)
-          .disabled(self.isWaitingForPermission)
-          .accessibilityLabel(self.practiceToken == nil
-            ? Text("Test AltCanto microphone") : Text("Stop microphone test"))
+        Button(action: self.microphoneTapped) {
+          self.microphoneSurface
         }
+        .buttonStyle(.plain)
+        .disabled(self.isWaitingForPermission || self.isTranscribingPractice)
+        .accessibilityLabel(self.isTranscribingPractice ? Text("Transcribing microphone test")
+          : self.practiceToken == nil ? Text("Test AltCanto microphone") : Text("Stop microphone test"))
       }
       .padding(.leading, HostChrome.pageInset)
       .padding(.trailing, 4)
@@ -284,12 +278,15 @@ private struct HistoryKeyboardPracticeField: View {
     .onboardingTextEntry(isActive: self.isKeyboardTestFocused, isKeyboardTest: true)
   }
 
+  private var isTranscribingPractice: Bool {
+    self.practiceToken != nil && self.speechService.isStopping
+  }
+
   private var microphoneSurface: some View {
-    Image(systemName: self.practiceToken == nil ? "mic.fill" : "stop.fill")
-      .font(.body.weight(.medium))
-      .foregroundStyle(self.practiceToken == nil ? Color.accentColor : Color.red)
-      .frame(width: HostChrome.touchTarget, height: HostChrome.touchTarget)
-      .contentShape(Circle())
+    HostRecordingControlLabel(
+      recording: self.practiceToken != nil && self.speechService.isRecording,
+      working: self.isTranscribingPractice, inline: true, size: HostChrome.touchTarget
+    )
   }
 
   private func microphoneTapped() {

@@ -50,6 +50,18 @@ enum CantoneseOutput {
     return (text, false)
   }
 
+  /// Normalize a disposable inference copy, without changing history or the selected text.
+  /// A known speech language wins; otherwise use the same markers as Live Translate.
+  static func translationSource(
+    _ text: String, knownCantonese: Bool?, detectedLanguage: String?
+  ) -> (text: String, isCantonese: Bool) {
+    let isCantonese = knownCantonese ?? (
+      ConversationTurnPolicy.sourceLanguage(for: text, detected: detectedLanguage)
+        .map(LanguagePriority.code) == "yue"
+    )
+    return sourceText(text, preferredLanguages: isCantonese ? ["yue"] : [])
+  }
+
   static func normalize(_ text: String) -> String {
     guard hasChineseText(text) else { return text }
     return traditionalize(text)

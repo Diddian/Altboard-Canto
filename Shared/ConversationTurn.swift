@@ -50,7 +50,9 @@ enum ConversationTurnPolicy {
 
   static func sourceLanguage(for text: String, detected: String?) -> String? {
     let cantoneseMarkers = ["聽日", "听日", "得閒", "得闲", "會唔會", "会唔会",
-                             "唔知", "而家", "冇", "嘅", "喺", "佢", "咗", "啲"]
+                             "唔知", "而家", "冇", "嘅", "喺", "佢", "咗", "啲",
+                             "仆街", "撲街", "扑街", "黐線", "痴線", "癡線", "痴线",
+                             "黐撚", "痴撚", "癡撚", "黐鳩", "做乜卵嘢"]
     return cantoneseMarkers.contains(where: { text.contains($0) }) ? "yue" : detected
   }
 

@@ -140,22 +140,24 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   private func processVoiceChunks(
     _ input: String, options: VoiceOutputConfiguration,
-    conversation: ConversationTranslationContext? = nil, sourceIsCantonese: Bool = false,
-    previewToken: String? = nil
+    conversation: ConversationTranslationContext? = nil, sourceIsCantonese: Bool? = nil,
+    previewToken: String? = nil, sourceLanguage: String? = nil,
+    keyboardRequestID: UUID? = nil, deadline: ContinuousClock.Instant? = nil
   ) async -> String? {
     var output = ""
     for chunk in MeetingTranslationPolicy.chunks(input) {
-      guard !Task.isCancelled else {
+      guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else {
         FeatureDiagnostics.record(.voiceOutput, .cancelled)
         return nil
       }
       guard let processed = await self.processVoiceChunk(
         chunk, options: options, conversation: conversation, sourceIsCantonese: sourceIsCantonese,
-        previewToken: previewToken, prefix: String(output.suffix(240))
+        previewToken: previewToken, prefix: String(output.suffix(240)),
+        sourceLanguage: sourceLanguage, keyboardRequestID: keyboardRequestID, deadline: deadline
       ) else { return nil }
       output = MeetingTranslationPolicy.combined(output, next: processed)
     }
-    guard !Task.isCancelled else {
+    guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else {
       FeatureDiagnostics.record(.voiceOutput, .cancelled)
       return nil
     }
@@ -288,16 +290,24 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func processVoiceChunk(
-    _ input: String, options: VoiceOutputConfiguration,
-    conversation: ConversationTranslationContext? = nil, sourceIsCantonese: Bool = false,
-    previewToken: String? = nil, prefix: String = ""
+    _ rawInput: String, options: VoiceOutputConfiguration,
+    conversation: ConversationTranslationContext? = nil,
+    sourceIsCantonese explicitSource: Bool? = nil, previewToken: String? = nil,
+    prefix: String = "", sourceLanguage: String? = nil, keyboardRequestID: UUID? = nil,
+    deadline: ContinuousClock.Instant? = nil
   ) async -> String? {
+    let source = options.target != .original
+      ? CantoneseOutput.translationSource(
+        rawInput, knownCantonese: explicitSource, detectedLanguage: sourceLanguage
+      ) : (text: rawInput, isCantonese: explicitSource ?? false)
+    let input = source.text
+    let sourceIsCantonese = source.isCantonese
     let translatesCantonese = sourceIsCantonese && options.target != .original && options.target != .cantonese
     let germanFromCantonese = sourceIsCantonese && options.target == .german
     let producesCantonese = CantoneseTranslationQuality.applies(to: options)
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
-      guard !Task.isCancelled else { return nil }
+      guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else { return nil }
       let basePrompt = conversation?.prompt(for: options, retry: attempt > 1)
         ?? (attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options, sourceIsCantonese: sourceIsCantonese)
           : VoiceOutputPrompt.retryPrompt(for: options, sourceIsCantonese: sourceIsCantonese))
@@ -318,9 +328,9 @@ final class LLMProcessingCoordinator: ObservableObject {
         userText: input, assistantPrefill: "",
         maxOutputTokens: producesCantonese ? min(320, max(48, input.utf8.count + 24))
           : min(512, max(192, input.utf8.count * 2)),
-        preview: preview
+        preview: preview, operationDeadline: deadline
       )
-      guard !Task.isCancelled else { return nil }
+      guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else { return nil }
       if let candidate = result?.trimmingCharacters(in: .whitespacesAndNewlines),
          !candidate.isEmpty,
          VoiceLanguageValidator.matches(
@@ -339,7 +349,7 @@ final class LLMProcessingCoordinator: ObservableObject {
         FeatureDiagnostics.record(.voiceOutput, .fallback)
       }
     }
-    guard !Task.isCancelled else {
+    guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else {
       FeatureDiagnostics.record(.voiceOutput, .cancelled)
       return nil
     }
@@ -384,6 +394,15 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
     self.lastVoiceOutputIssue = nil
     return CantoneseOutput.normalizeForOutput(output, options: options)
+  }
+
+  private func canContinueTranslation(keyboardRequestID: UUID?) -> Bool {
+    guard !Task.isCancelled else { return false }
+    guard let keyboardRequestID else { return true }
+    return LLMOperationPolicy.canPublish(
+      requestID: keyboardRequestID, currentRequestID: LLMBridge.readRequest()?.requestID,
+      cancelled: false
+    )
   }
 
   private func previewHandler(
@@ -436,6 +455,8 @@ final class LLMProcessingCoordinator: ObservableObject {
       return
     }
 
+    // Bound all chunks/retries together and leave a buffer before the extension's 180s timeout.
+    let translationDeadline = ContinuousClock.now.advanced(by: .seconds(145))
     self.isProcessing = true
     let settings = SharedSettings()
     settings.isLLMProcessing = true
@@ -476,33 +497,32 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
     DiagnosticLog.write("llm: model loaded")
 
-    let systemPrompt = self.buildSystemPrompt(for: validated.request, settings: settings)
-    let prefill = validated.request.action.continuesInput ? validated.request.text : ""
-    let result = await self.runInferenceWithTimeout(
-      systemPrompt: systemPrompt,
-      userText: validated.request.text,
-      assistantPrefill: prefill,
-    )
+    let result: String?
+    if validated.request.action == .translate,
+       let rawTarget = validated.request.translationTarget,
+       let target = VoiceOutputTarget(rawValue: rawTarget) {
+      let outputOptions = VoiceOutputConfiguration(
+        cleanupEnabled: false, target: target, register: .faithful,
+        customLanguage: validated.request.customTranslationLanguage ?? ""
+      )
+      let knownCantonese: Bool? = validated.request.language.map(LanguagePriority.code) == "yue"
+        ? true : nil
+      result = await self.processVoiceChunks(
+        validated.request.text, options: outputOptions, sourceIsCantonese: knownCantonese,
+        sourceLanguage: validated.request.language, keyboardRequestID: validated.request.requestID,
+        deadline: translationDeadline
+      )
+    } else {
+      let systemPrompt = self.buildSystemPrompt(for: validated.request, settings: settings)
+      let prefill = validated.request.action.continuesInput ? validated.request.text : ""
+      result = await self.runInferenceWithTimeout(
+        systemPrompt: systemPrompt, userText: validated.request.text, assistantPrefill: prefill
+      )
+    }
 
     if let result, !result.isEmpty {
-      var normalizedResult = result
-      if validated.request.action == .translate,
-         let rawTarget = validated.request.translationTarget,
-         let target = VoiceOutputTarget(rawValue: rawTarget) {
-        let outputOptions = VoiceOutputConfiguration(
-          cleanupEnabled: false, target: target, register: .faithful,
-          customLanguage: validated.request.customTranslationLanguage ?? ""
-        )
-        guard VoiceLanguageValidator.matches(
-          result, target: target, customLanguage: outputOptions.customLanguage
-        ) else {
-          FeatureDiagnostics.record(.aiActions, .rejected)
-          return
-        }
-        normalizedResult = CantoneseOutput.normalizeForOutput(result, options: outputOptions)
-      }
       let finalResult = self.styled(
-        normalizedResult, action: validated.request.action, host: stylingHost, settings: settings
+        result, action: validated.request.action, host: stylingHost, settings: settings
       )
       // Check the live request and cancellation before the irreversible App Group write.
       guard LLMOperationPolicy.canPublish(
@@ -624,13 +644,6 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func buildSystemPrompt(for request: LLMRequest, settings: SharedSettings) -> String {
-    if request.action == .translate, let rawTarget = request.translationTarget,
-       let target = VoiceOutputTarget(rawValue: rawTarget) {
-      return VoiceOutputPrompt.systemPrompt(for: VoiceOutputConfiguration(
-        cleanupEnabled: false, target: target, register: .faithful,
-        customLanguage: request.customTranslationLanguage ?? ""
-      ))
-    }
     let language = request.language
     if
       let customId = request.customPromptId,
@@ -645,14 +658,19 @@ final class LLMProcessingCoordinator: ObservableObject {
     systemPrompt: String,
     userText: String,
     assistantPrefill: String,
-    maxOutputTokens: Int? = nil, preview: LLMInferenceService.Preview? = nil
+    maxOutputTokens: Int? = nil, preview: LLMInferenceService.Preview? = nil,
+    operationDeadline: ContinuousClock.Instant? = nil
   ) async -> String? {
     let remaining = UIApplication.shared.backgroundTimeRemaining
     let foregroundBudget: TimeInterval =
       SharedSettings().selectedLLMVariant == .hereticLarge ? 110 : 75
-    let deadline = remaining < .greatestFiniteMagnitude
+    let perAttemptDeadline = remaining < .greatestFiniteMagnitude
       ? min(foregroundBudget, max(0, remaining - Self.safetyMarginSeconds))
       : foregroundBudget
+    let remainingOperationSeconds = operationDeadline.map {
+      TimeInterval(ContinuousClock.now.duration(to: $0).components.seconds)
+    }
+    let deadline = min(perAttemptDeadline, remainingOperationSeconds ?? perAttemptDeadline)
     guard deadline >= 5, !Task.isCancelled else { return nil }
     let output = await self.inferenceService.process(
       systemPrompt: systemPrompt, userText: userText,

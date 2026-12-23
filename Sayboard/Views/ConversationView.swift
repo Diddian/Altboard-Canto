@@ -91,7 +91,6 @@ struct ConversationView: View {
     let speakerOwnsLastTurn = recent?.speaker == side
     let showsOriginalLanguage = speakerOwnsLastTurn || recent?.targetCode == ""
     let target = side == .other ? self.visitorOutput : self.myOutput
-    let code = side == .other ? self.visitorCode : self.myCode
     let detected = live ? self.liveLanguage : recent.flatMap {
       ConversationTurnPolicy.sourceLanguage(for: $0.sourceText, detected: $0.detectedLanguageCode)
     }
@@ -170,7 +169,10 @@ struct ConversationView: View {
       }
       HStack {
         Spacer(minLength: 0)
-        self.recordButton(side: side, recording: isSpeaking, target: target, code: code)
+        self.recordButton(
+          side: side, recording: isSpeaking,
+          working: self.conversation.processing && speakerOwnsLastTurn
+        )
         Spacer(minLength: 0)
       }
     }
@@ -181,8 +183,7 @@ struct ConversationView: View {
   }
 
   private func recordButton(
-    side: ConversationSpeaker, recording: Bool,
-    target: VoiceOutputTarget, code: String
+    side: ConversationSpeaker, recording: Bool, working: Bool
   ) -> some View {
     Button {
       if recording {
@@ -192,7 +193,7 @@ struct ConversationView: View {
           options: self.output(for: side))
       }
     } label: {
-      HostRecordingControlLabel(recording: recording)
+      HostRecordingControlLabel(recording: recording, working: working)
     }
     .buttonStyle(.plain)
     .disabled(self.conversation.processing ||
@@ -203,6 +204,7 @@ struct ConversationView: View {
       ))
     .accessibilityLabel(recording ? "Stop " + side.title + " recording"
       : "Record " + side.title + " speaking")
+    .accessibilityValue(working ? Text("Processing") : Text(""))
   }
 
   @ViewBuilder

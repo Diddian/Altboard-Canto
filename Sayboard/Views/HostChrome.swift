@@ -40,11 +40,46 @@ private struct HostFloatingSurface<S: Shape>: ViewModifier {
 
 struct HostRecordingControlLabel: View {
   let recording: Bool
+  var working = false
+  var inline = false
+  var size: CGFloat = HostChrome.recordingTarget
+
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    Image(systemName: self.recording ? "stop.fill" : "mic.fill")
-      .font(.title2.weight(.semibold))
-      .foregroundStyle(.red)
-      .hostCircularControl(size: HostChrome.recordingTarget)
+    Group {
+      if self.inline {
+        // History already has a glass dock; avoid glass on top of glass.
+        self.glyph
+          .frame(width: self.size, height: self.size)
+          .contentShape(Circle())
+      } else {
+        self.glyph.hostCircularControl(size: self.size)
+      }
+    }
+    .overlay(alignment: .bottomTrailing) {
+      if self.recording && !self.working {
+        Image(systemName: "waveform")
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(.red)
+          .padding(self.inline ? 3 : 6)
+          .accessibilityHidden(true)
+          .allowsHitTesting(false)
+      }
+    }
+  }
+
+  @ViewBuilder private var glyph: some View {
+    if self.working && !self.reduceMotion {
+      ProgressView().controlSize(.small)
+    } else if self.working {
+      Image(systemName: "hourglass")
+        .font(.body.weight(.medium))
+        .foregroundStyle(.secondary)
+    } else {
+      Image(systemName: self.recording ? "stop.fill" : "mic.fill")
+        .font(self.inline ? .body.weight(.medium) : .title2.weight(.semibold))
+        .foregroundStyle(.red)
+    }
   }
 }

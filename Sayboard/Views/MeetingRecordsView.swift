@@ -344,11 +344,16 @@ struct MeetingRecordsView: View {
     Button {
       self.recordAction()
     } label: {
-      HostRecordingControlLabel(recording: self.recorder.isRecording)
+      HostRecordingControlLabel(
+        recording: self.recorder.isRecording,
+        working: self.recorder.isFinalizing || self.recorder.translatingRecordID != nil
+      )
     }
     .buttonStyle(.plain)
     .disabled(self.recorder.isFinalizing || self.recorder.translatingRecordID != nil)
     .accessibilityLabel(self.recorder.isRecording ? "Stop and save meeting" : "Record meeting")
+    .accessibilityValue(self.recorder.isFinalizing ? Text("Saving meeting")
+      : self.recorder.translatingRecordID != nil ? Text("Translating") : Text(""))
   }
 
   private func recordAction() {
