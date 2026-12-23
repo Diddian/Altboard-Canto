@@ -655,7 +655,8 @@ class SettingsContractTests(unittest.TestCase):
         piece_body = inference.split("private nonisolated static func piece(", 1)[1].split("private nonisolated static func makeSampler", 1)[0]
         self.assertNotIn("String(bytes: bytes, encoding: .utf8)", piece_body)
         self.assertIn("return bytes", piece_body)
-        self.assertIn("maxOutputTokens: min(512, max(192, input.utf8.count * 2))", coordinator)
+        self.assertIn("maxOutputTokens: producesCantonese ? min(320, max(48, input.utf8.count + 24))", coordinator)
+        self.assertIn(": min(512, max(192, input.utf8.count * 2))", coordinator)
         self.assertIn("Task.isCancelled ? .cancelled : .failed", coordinator)
 
     def test_saved_meeting_translation_is_separate_and_resumable(self):
@@ -1036,7 +1037,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("LiveDictationChunkPolicy.samples(", live)
         self.assertIn("CantoneseOutput.sourceText(", live)
         self.assertIn("CantoneseOutput.normalizeDictation(", final)
-        self.assertIn('return (traditionalize(text), true)', converter)
+        self.assertIn('return (CantoneseCorrections.normalizeColloquialSpelling(traditionalize(text)), true)', converter)
         self.assertNotIn("guard settings.voiceOutputTarget == .original else { return }", bridge)
         self.assertIn("self.keyboardState.liveSourcePreview", bridge)
         self.assertNotIn("insertText(", bridge)

@@ -24,7 +24,7 @@ class CantoneseVoicePathTests(unittest.TestCase):
         worker = content("Sayboard/Services/LLMProcessingCoordinator.swift")
         final = content("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
         self.assertIn("let germanFromCantonese = sourceIsCantonese && options.target == .german", worker)
-        self.assertIn("token: translatesCantonese ? nil : previewToken", worker)
+        self.assertIn("token: translatesCantonese || producesCantonese ? nil : previewToken", worker)
         self.assertEqual(worker.count("rejectsHan: germanFromCantonese"), 2)
         final_result = final.split("let styledText = ", 1)[1]
         self.assertLess(final_result.index("guard self.isCurrentDictation(requestToken)"),

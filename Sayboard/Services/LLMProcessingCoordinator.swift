@@ -294,6 +294,7 @@ final class LLMProcessingCoordinator: ObservableObject {
   ) async -> String? {
     let translatesCantonese = sourceIsCantonese && options.target != .original && options.target != .cantonese
     let germanFromCantonese = sourceIsCantonese && options.target == .german
+    let producesCantonese = CantoneseTranslationQuality.applies(to: options)
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
       guard !Task.isCancelled else { return nil }
@@ -303,17 +304,21 @@ final class LLMProcessingCoordinator: ObservableObject {
       let meaningHint = CantoneseGermanMeaning.promptHint(
         source: input, enabled: germanFromCantonese, retry: attempt > 1
       )
-      let prompt = meaningHint.isEmpty ? basePrompt : basePrompt + "\n" + meaningHint
+      let localizedHint = producesCantonese
+        ? CantoneseTranslationQuality.hint(source: input, retry: attempt > 1) : meaningHint
+      let prompt = localizedHint.isEmpty ? basePrompt : basePrompt + "\n" + localizedHint
       // Until the translation is validated, leave the original Cantonese preview
       // visible instead of showing unvalidated model fragments.
       let preview = self.previewHandler(
-        token: translatesCantonese ? nil : previewToken, options: options, prefix: prefix, retry: attempt > 1
+        token: translatesCantonese || producesCantonese ? nil : previewToken, options: options, prefix: prefix, retry: attempt > 1
       )
       defer { self.activePreviewID = nil }
       result = await self.runInferenceWithTimeout(
         systemPrompt: prompt,
         userText: input, assistantPrefill: "",
-        maxOutputTokens: min(512, max(192, input.utf8.count * 2)), preview: preview
+        maxOutputTokens: producesCantonese ? min(320, max(48, input.utf8.count + 24))
+          : min(512, max(192, input.utf8.count * 2)),
+        preview: preview
       )
       guard !Task.isCancelled else { return nil }
       if let candidate = result?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -323,6 +328,7 @@ final class LLMProcessingCoordinator: ObservableObject {
            checksShortUtterances: true, rejectsHan: germanFromCantonese
          ),
          CantoneseGermanMeaning.preservesKinship(source: input, output: candidate, enabled: germanFromCantonese),
+         CantoneseTranslationQuality.usable(candidate, source: input, enabled: producesCantonese),
          conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
         self.lastVoiceOutputIssue = nil
@@ -348,6 +354,11 @@ final class LLMProcessingCoordinator: ObservableObject {
     ) else {
       self.lastVoiceOutputIssue = "The result was not in the requested language. Try another Text Model."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidTargetLanguage)
+      return nil
+    }
+    if !CantoneseTranslationQuality.usable(output, source: input, enabled: producesCantonese) {
+      self.lastVoiceOutputIssue = "The Cantonese translation did not pass the quality check. The original transcript was preserved."
+      FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidCantoneseTranslation)
       return nil
     }
     if !CantoneseGermanMeaning.preservesKinship(source: input, output: output, enabled: germanFromCantonese) {

@@ -70,6 +70,38 @@ enum CantoneseCorrections {
     return CantoneseCorrectionResult(text: text, matchedRules: count)
   }
 
+  // Cantonese only, after script conversion; ICU can also turn 仆 into 僕.
+  // Change only the confusable glyph, not punctuation, neighboring words or titles.
+  static func normalizeColloquialSpelling(_ text: String) -> String {
+    guard text.contains(where: { "撲扑僕卵".contains($0) }) else { return text }
+    let matches = self.colloquialSpelling.matches(
+      in: text, range: NSRange(text.startIndex..., in: text)
+    ).compactMap { match -> (Range<String.Index>, String)? in
+      if let range = Range(match.range(withName: "street"), in: text) {
+        return (range, "仆")
+      }
+      if let range = Range(match.range(withName: "intensifier"), in: text) {
+        return (range, "撚")
+      }
+      return nil
+    }
+    var result = text
+    for (range, replacement) in matches.reversed() {
+      result.replaceSubrange(range, with: replacement)
+    }
+    return result
+  }
+
+  private static let colloquialSpelling: NSRegularExpression = try! NSRegularExpression(
+    pattern: #"""
+      《[^《》\r\n]*》|〈[^〈〉\r\n]*〉|「[^「」\r\n]*」|『[^『』\r\n]*』|“[^“”\r\n]*”|"[^"\r\n]*"
+      |(?:(?:^|(?<=[。！？!?，,；;\r\n]))\h*|(?<=[攰餓煩笑]到))
+        (?<street>[撲扑僕])(?=街(?:啦|喇|呀|啊|囉)?\h*(?:$|[。！？!?，,；;\r\n]))
+      |(?:(?<=[做講]乜)(?=卵嘢)|(?<=[黐痴])(?=卵線)|(?<=笑)(?=卵死))(?<intensifier>卵)
+      """#,
+    options: .allowCommentsAndWhitespace
+  )
+
   private static let optionalSeparators = CharacterSet(charactersIn: " ,，、\t")
 
   private static let greetingAtStart: NSRegularExpression = try! NSRegularExpression(
