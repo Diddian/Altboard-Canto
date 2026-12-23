@@ -26,7 +26,14 @@ class KeyboardPreviewParityTests(unittest.TestCase):
             self.assertIn("KeyboardOutputPreviewGlyph(", consumer)
             self.assertNotIn('Text("AUTO")', consumer)
         self.assertIn("PreferredVoiceLanguages.next(", LIVE)
-        self.assertIn("LongPressGesture(", LIVE)
+        self.assertIn(".keyboardTapOrHold(holding:", LIVE)
+        self.assertIn("onHold: self.openHiddenSettings", LIVE)
+        self.assertIn('.accessibilityAction(named: Text("Open Settings"))', LIVE)
+        shared = (ROOT / "SayboardKeyboard/Views/KeyButton.swift").read_text().split(
+            "func keyboardTapOrHold(", 1
+        )[1].split("struct ChineseInputModeKey", 1)[0]
+        self.assertIn("LongPressGesture(", shared)
+        self.assertIn(".exclusively(before: TapGesture())", shared)
 
     def test_tutorial_gear_honors_saved_visibility_in_all_three_layouts(self):
         self.assertIn("SharedKey.keyboardShowSettingsKey", TUTORIAL)

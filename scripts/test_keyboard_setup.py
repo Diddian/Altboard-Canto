@@ -48,8 +48,14 @@ class KeyboardSetupTests(unittest.TestCase):
         cycle = layout.split("private func cycleChineseMode()", 1)[1].split("private func", 1)[0]
         self.assertLess(cycle.index("guard !self.chineseModeLocked"), cycle.index("self.clearComposition()"))
         self.assertIn("self.chineseModeRaw = next.rawValue", cycle)
-        mode_key = keys.split("struct ChineseInputModeKey", 1)[1]
-        self.assertIn(".exclusively(before: TapGesture())", mode_key)
+        owner, mode_key = keys.split("struct ChineseInputModeKey", 1)
+        shared = owner.split("func keyboardTapOrHold(", 1)[1]
+        self.assertIn(".exclusively(before: TapGesture())", shared)
+        self.assertIn("case .first: onHold()", shared)
+        self.assertIn("case .second: onTap()", shared)
+        self.assertIn(".keyboardTapOrHold(holding: self.$isHolding, onTap: self.performTap,", mode_key)
+        self.assertIn("onHold: self.performToggleLock", mode_key)
+        self.assertNotIn(".simultaneousGesture(", mode_key)
         self.assertIn('Image(systemName: "lock.fill")', mode_key)
         self.assertIn(".overlay(alignment: .bottomTrailing)", mode_key)
         self.assertIn(".accessibilityAction(named:", mode_key)

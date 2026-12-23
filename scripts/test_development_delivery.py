@@ -232,6 +232,24 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.run_step("Link the Actions download", succeeds=False)
         self.assertFalse((self.root / "summary").exists())
 
+    def test_artifact_only_place_preview_uses_verified_source_and_no_release(self):
+        ref = "refs/heads/preview/altcanto-318-verified-artifact"
+        self.env.update(GITHUB_REF=ref, ALT_CANTO_BUILD_NUMBER="318")
+        ipa = self.package()["ipa_path"]
+        self.env["PACKAGED_IPA"] = ipa
+        self.assertEqual(ipa, "dist/AltCanto-Board-318-aaaaaaa.ipa")
+        self.run_step("Link the Actions download")
+        self.assertIn(hashlib.sha256(self.payload).hexdigest(),
+                      (self.root / "summary").read_text())
+        self.run_step("Publish direct development IPA download")
+        self.assertFalse((self.root / "gh.jsonl").exists())
+        self.assertIn(f"if: github.ref != '{ref}'",
+                      step("Publish direct development IPA download"))
+        self.assertIn(f"github.ref == '{ref}' && 'macos-15'", WORKFLOW)
+        self.assertIn(f"github.ref == '{ref}' && '26.3'", WORKFLOW)
+        self.assertIn('test "$(uname -m)" = "arm64"', WORKFLOW)
+        self.assertIn("60cae3a51cde59d1bb844a9df852b62d4c0f147b", WORKFLOW)
+
 
 if __name__ == "__main__":
     unittest.main()
