@@ -1215,6 +1215,15 @@ extension KeyboardViewController {
     }
   }
 
+  private func applyTrailingTextReplacement(
+    _ typed: String, with replacement: String, in document: any UITextDocumentProxy
+  ) {
+    self.previousSpaceTap = nil
+    for _ in typed { document.deleteBackward() }
+    document.insertText(replacement)
+    self.refreshHostInputTraits()
+  }
+
   private func makeKeyboardProxy() -> KeyboardProxy {
     KeyboardProxy(
       insertText: { [weak self] text in
@@ -1319,10 +1328,20 @@ extension KeyboardViewController {
             guard approvedPhrase || contextualPhrase else { return false }
           }
         }
-        self.previousSpaceTap = nil
-        for _ in typed { document.deleteBackward() }
-        document.insertText(replacement)
-        self.refreshHostInputTraits()
+        self.applyTrailingTextReplacement(typed, with: replacement, in: document)
+        return true
+      },
+      replaceExplicitLatinWord: { [weak self] typed, replacement, expectedContext, expectedEpoch in
+        guard let self, self.keyboardState.documentEpoch == expectedEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions else { return false }
+        let document = self.textDocumentProxy
+        let before = document.documentContextBeforeInput
+        guard before == expectedContext,
+              LatinWordSuggestionPolicy.canReplaceExplicitWord(
+                typed, before: before, after: document.documentContextAfterInput,
+                selection: document.selectedText
+              ) else { return false }
+        self.applyTrailingTextReplacement(typed, with: replacement, in: document)
         return true
       },
       hongKongShorthand: { [weak self] request, intent in

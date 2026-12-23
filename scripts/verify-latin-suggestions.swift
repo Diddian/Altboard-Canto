@@ -23,6 +23,22 @@ struct VerifyLatinSuggestions {
     precondition(LatinWordSuggestionPolicy.trailingWord(in: "中文字") == nil)
     precondition(LatinWordSuggestionPolicy.canReplace("Hallo", in: "ja Hallo"))
     precondition(!LatinWordSuggestionPolicy.canReplace("Hallo", in: "ja Hallo "))
+    let canEdit = LatinWordSuggestionPolicy.canReplaceExplicitWord
+    precondition(canEdit("ok", "ja ok", nil, nil))
+    precondition(canEdit("BERLN", "nach BERLN", " now", nil))
+    precondition(canEdit("morgn", "am morgn", ". Danke", nil))
+    precondition(canEdit("morgn", "am morgn", ".", nil))
+    precondition(canEdit("verfugbar", "係verfugbar", "嗎", nil))
+    precondition(canEdit("didn't", "I didn't", " go", ""))
+    precondition(!canEdit("git", "git", "arren", nil))
+    precondition(!canEdit("git", "git", nil, "arren"))
+    precondition(!canEdit("git", "user@git", nil, nil))
+    precondition(!canEdit("git", "git", ".de", nil))
+    precondition(!canEdit("git", "https://git", nil, nil))
+    precondition(!canEdit("git", "a#git", nil, nil))
+    precondition(!canEdit("git", "git", "9", nil))
+    precondition(!canEdit("git", "guitar", nil, nil))
+    precondition(!canEdit("git", nil, nil, nil))
     precondition(LatinWordSuggestionPolicy.matchCapitalization("hello", typed: "HEL") == "HELLO")
     let fallback = LatinWordSuggestionPolicy.fallbackCandidates(
       for: "recognitjon", dictionary: ["recognition", "recording", "typing"]

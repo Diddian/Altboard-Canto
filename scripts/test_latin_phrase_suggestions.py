@@ -66,7 +66,7 @@ class PhraseSuggestionsTest(unittest.TestCase):
         self.assertIn("guard before == expectedContext", controller)
         self.assertIn("before: before, after: after, selection: selection", controller)
         self.assertLess(controller.index("LatinPhraseSuggestionPolicy.canReplace"),
-                        controller.index("document.deleteBackward()"))
+                        controller.index("self.applyTrailingTextReplacement"))
 
     def test_general_contextual_candidates_use_selected_offline_language_resources(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")

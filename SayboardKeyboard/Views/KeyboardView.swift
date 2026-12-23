@@ -60,6 +60,7 @@ struct KeyboardProxy {
   let redoLLM: () -> Void
   let setActionBarVisible: (Bool) -> Void
   var replaceTrailingLatinWord: (String, String, String) -> Bool = { _, _, _ in false }
+  var replaceExplicitLatinWord: (String, String, String, UUID) -> Bool = { _, _, _, _ in false }
   var hongKongShorthand: (HongKongShorthand.Request, HongKongShorthand.Intent) -> Bool = { _, _ in false }
   var canDeleteBackward: () -> Bool = { true }
 }

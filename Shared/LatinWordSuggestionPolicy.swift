@@ -69,6 +69,26 @@ enum LatinWordSuggestionPolicy {
     return context.hasSuffix(typed)
   }
 
+  /// Ordinary tapped completions permit short and explicitly capitalized tokens,
+  /// but must never edit an active selection or a prefix of a larger identifier.
+  static func canReplaceExplicitWord(
+    _ typed: String, before: String?, after: String?, selection: String?
+  ) -> Bool {
+    guard let before, canReplace(typed, in: before), selection?.isEmpty != false
+    else { return false }
+    let joiners = "@#_-/\\.'’+:"
+    func joinsWord(_ character: Character) -> Bool {
+      character.isNumber || isLatinLetter(character) || joiners.contains(character)
+    }
+    if before.dropLast(typed.count).last.map(joinsWord) == true { return false }
+    guard let after, let next = after.first else { return true }
+    if next == "." {
+      // A sentence period is a valid boundary; a file/domain suffix is not.
+      return after.dropFirst().first.map(joinsWord) != true
+    }
+    return !joinsWord(next)
+  }
+
   static func matchCapitalization(_ suggestion: String, typed: String) -> String {
     guard let first = typed.first, first.isUppercase else { return suggestion }
     if typed.count > 1 && typed == typed.uppercased() {

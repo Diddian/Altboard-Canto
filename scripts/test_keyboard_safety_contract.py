@@ -289,6 +289,30 @@ class KeyboardSafetyContracts(unittest.TestCase):
         dispatch = request.index("postDarwinNotification(DarwinNotificationName.requestLLMProcessing)")
         self.assertLess(request.index("guard self.keyboardState.showAIButton else { return false }"), dispatch)
 
+    def test_explicit_latin_candidates_revalidate_selection_and_cursor_before_mutation(self):
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        controller = source("SayboardKeyboard/KeyboardViewController.swift")
+        policy = source("Shared/LatinWordSuggestionPolicy.swift")
+        explicit = layout.split("private func chooseLatinSuggestion(", 1)[1].split(
+            "private func chooseTypingEmoji", 1
+        )[0]
+        self.assertIn("self.keyboardState.documentEpoch == epoch", explicit)
+        self.assertIn("self.currentLiteral == typed", explicit)
+        self.assertIn("self.proxy.replaceExplicitLatinWord(typed, text, context, epoch)", explicit)
+        self.assertNotIn("deleteBackward", explicit)
+        self.assertLess(explicit.index("replaceExplicitLatinWord"), explicit.index(".remember("))
+        self.assertIn("replacing: presentedLiteral, epoch: phraseEpoch", layout)
+        self.assertIn("replacing: presentedLiteral, epoch: epoch", layout)
+        host = controller.split("replaceExplicitLatinWord:", 1)[1].split("hongKongShorthand:", 1)[0]
+        self.assertIn("self.keyboardState.documentEpoch == expectedEpoch", host)
+        self.assertIn("self.keyboardState.hostInputTraits.allowsManualTextSuggestions", host)
+        self.assertIn("guard before == expectedContext", host)
+        self.assertIn("after: document.documentContextAfterInput", host)
+        self.assertIn("selection: document.selectedText", host)
+        self.assertLess(host.index("canReplaceExplicitWord"), host.index("applyTrailingTextReplacement"))
+        self.assertIn("selection?.isEmpty != false", policy)
+        self.assertIn("after.dropFirst().first.map(joinsWord)", policy)
+
 
 if __name__ == "__main__":
     unittest.main()
