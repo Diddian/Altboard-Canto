@@ -120,7 +120,8 @@ final class LLMProcessingCoordinator: ObservableObject {
       source, options: options,
       conversation: ConversationTranslationContext(
         sourceLanguage: sourceLanguage, isRetranslation: isRetranslation
-      )
+      ),
+      sourceIsCantonese: sourceLanguage.map(LanguagePriority.code) == "yue"
     )
     if translation != nil {
       FeatureDiagnostics.record(
@@ -296,9 +297,13 @@ final class LLMProcessingCoordinator: ObservableObject {
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
       guard !Task.isCancelled else { return nil }
-      let prompt = conversation?.prompt(for: options, retry: attempt > 1)
+      let basePrompt = conversation?.prompt(for: options, retry: attempt > 1)
         ?? (attempt == 1 ? VoiceOutputPrompt.compactPrompt(for: options, sourceIsCantonese: sourceIsCantonese)
           : VoiceOutputPrompt.retryPrompt(for: options, sourceIsCantonese: sourceIsCantonese))
+      let meaningHint = CantoneseGermanMeaning.promptHint(
+        source: input, enabled: germanFromCantonese, retry: attempt > 1
+      )
+      let prompt = meaningHint.isEmpty ? basePrompt : basePrompt + "\n" + meaningHint
       // Until the translation is validated, leave the original Cantonese preview
       // visible instead of showing unvalidated model fragments.
       let preview = self.previewHandler(
@@ -317,6 +322,7 @@ final class LLMProcessingCoordinator: ObservableObject {
            candidate, target: options.target, customLanguage: options.customLanguage,
            checksShortUtterances: true, rejectsHan: germanFromCantonese
          ),
+         CantoneseGermanMeaning.preservesKinship(source: input, output: candidate, enabled: germanFromCantonese),
          conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
         self.lastVoiceOutputIssue = nil
@@ -342,6 +348,11 @@ final class LLMProcessingCoordinator: ObservableObject {
     ) else {
       self.lastVoiceOutputIssue = "The result was not in the requested language. Try another Text Model."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidTargetLanguage)
+      return nil
+    }
+    if !CantoneseGermanMeaning.preservesKinship(source: input, output: output, enabled: germanFromCantonese) {
+      self.lastVoiceOutputIssue = "The German translation changed the meaning. The original transcript was preserved."
+      FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .changedKinship)
       return nil
     }
     if conversation?.preservesRelativeDay(source: input, output: output, options: options) == false {

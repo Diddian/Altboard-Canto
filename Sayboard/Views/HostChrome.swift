@@ -44,9 +44,7 @@ struct HostRecordingControlLabel: View {
   var body: some View {
     Image(systemName: self.recording ? "stop.fill" : "mic.fill")
       .font(.title2.weight(.semibold))
-      .foregroundStyle(.white)
-      .frame(width: HostChrome.touchTarget, height: HostChrome.touchTarget)
-      .background(Color.red, in: Circle())
+      .foregroundStyle(.red)
       .hostCircularControl(size: HostChrome.recordingTarget)
   }
 }

@@ -67,3 +67,43 @@ enum CantoneseOutput {
     return containsHan && !containsJapaneseKana
   }
 }
+
+/// Offline hints for this language pair. Do not edit the transcript or replace
+/// a term unconditionally: the intended sense depends on the surrounding turn.
+enum CantoneseGermanMeaning {
+  private static let grandfatherTerms = ["阿爺", "阿爷", "爺爺", "爷爷", "外公", "阿公", "公公", "祖父", "外祖父", "老爺", "老爷"]
+  private static let sourceGrandfather = try! NSRegularExpression(
+    pattern: #"\b(?:grandfather|granddad|grandpa|grampa|opa|opi|gro(?:ß|ss)v[aä]ter)\p{L}*\b"#,
+    options: .caseInsensitive
+  )
+  private static let germanGrandfather = try! NSRegularExpression(
+    pattern: #"\b(?:opa|opi|gro(?:ß|ss)v[aä]ter)(?:s|n)?\b"#, options: .caseInsensitive
+  )
+
+  static func promptHint(source: String, enabled: Bool, retry: Bool) -> String {
+    guard enabled else { return "" }
+    var hint = """
+      Write idiomatic spoken German. Keep the speaker's stance and address; do not make a grammatical calque. Distinguish Cantonese sentence particles from literal words. Preserve the force of a question, surprise or annoyance through normal German wording, and keep the original negation.
+      """
+    if source.contains("大佬") {
+      hint += """
+       Interpret 大佬 in context: as direct informal address, use a natural equivalent such as „Mann“, „Alter“, or „Komm schon“, depending on tone. If it actually refers to an older brother, use „älterer Bruder“; in a leadership context it may mean „Boss“. It never means „Großvater“ by itself.
+      """
+    }
+    if retry {
+      hint += " Check German verb placement and clauses before returning only the translation."
+    }
+    return hint
+  }
+
+  static func preservesKinship(source: String, output: String, enabled: Bool) -> Bool {
+    guard enabled, source.contains("大佬"),
+          !grandfatherTerms.contains(where: source.contains),
+          !matches(sourceGrandfather, in: source) else { return true }
+    return !matches(germanGrandfather, in: output)
+  }
+
+  private static func matches(_ expression: NSRegularExpression, in text: String) -> Bool {
+    expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+  }
+}

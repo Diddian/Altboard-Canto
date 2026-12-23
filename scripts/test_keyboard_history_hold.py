@@ -23,10 +23,10 @@ class HistoryAndHold(unittest.TestCase):
 
     def test_preview_is_rendered_under_customization_without_a_test_field(self):
         src = read("Sayboard/Views/KeyboardSettingsView.swift")
-        group = src.split("      DisclosureGroup {", 1)[1].split(
-            'Label("Keyboard Customization"', 1
-        )[0]
-        self.assertIn("KeyboardCustomizationView(", group)
+        self.assertIn("DisclosureGroup(isExpanded: self.$showsKeyboardCustomization)", src)
+        customization_controls, group = src.split("      if self.showsKeyboardCustomization {", 1)
+        group = group.split("        LearningDataSettingsView()", 1)[0]
+        self.assertIn("KeyboardCustomizationView(", customization_controls)
         self.assertIn("KeyboardTestPreview(", group)
         self.assertNotIn('Label("Keyboard Preview"', src)
         self.assertNotIn("TextField(", src)

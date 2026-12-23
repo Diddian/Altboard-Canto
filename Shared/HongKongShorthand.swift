@@ -11,6 +11,7 @@ enum HongKongShorthand {
   private static let expansions: [String: String] = [
     "dllm": "屌你老母",
     "dnlm": "屌你老母",
+    "dlm": "屌你老母", // App-specific spelling variant.
     "cls": "黐撚線",
     "jm9": "做乜鳩",
     "sls": "笑撚死",

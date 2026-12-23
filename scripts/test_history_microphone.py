@@ -31,9 +31,9 @@ class HistoryMicrophoneTests(unittest.TestCase):
 
     def test_settings_customization_embeds_one_preview_and_no_practice_input(self):
         settings = read("Sayboard/Views/KeyboardSettingsView.swift")
-        group = settings.split("      DisclosureGroup {", 1)[1].split(
-            'Label("Keyboard Customization"', 1
-        )[0]
+        self.assertIn("DisclosureGroup(isExpanded: self.$showsKeyboardCustomization)", settings)
+        customization_controls, group = settings.split("      if self.showsKeyboardCustomization {", 1)
+        group = group.split("        LearningDataSettingsView()", 1)[0]
         self.assertIn("KeyboardTestPreview(", group)
         self.assertNotIn("TextField(", settings)
         self.assertEqual(settings.count("KeyboardTestPreview("), 1)

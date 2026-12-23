@@ -923,9 +923,9 @@ class SettingsContractTests(unittest.TestCase):
         source = read("Sayboard/Views/KeyboardSettingsView.swift")
         self.assertIn("showsTypingOptions: self.selectedKind == .alphabetic", source)
         self.assertNotIn("Tap preview keys to test haptics.", source)
-        customization = source.split("      DisclosureGroup {", 1)[1].split(
-            'Label("Keyboard Customization"', 1
-        )[0]
+        self.assertIn("DisclosureGroup(isExpanded: self.$showsKeyboardCustomization)", source)
+        customization_controls, customization = source.split("      if self.showsKeyboardCustomization {", 1)
+        customization = customization.split("        LearningDataSettingsView()", 1)[0]
         self.assertEqual(customization.count("KeyboardTestPreview("), 1)
         self.assertNotIn('Label("Keyboard Preview"', source)
         preview = source.split("private struct KeyboardTestPreview", 1)[1]
@@ -1251,7 +1251,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("Stepper(value: self.$holdMilliseconds", layout)
         self.assertIn("if self.holdMilliseconds != KeyboardInteractionPolicy.defaultHoldMilliseconds", layout)
         self.assertLess(layout.index("KeyboardCustomizationView("), layout.index("KeyboardTestPreview("))
-        self.assertLess(layout.index("KeyboardTestPreview("), layout.index('Label("Keyboard Customization"'))
+        self.assertLess(layout.index('Label("Keyboard Customization"'), layout.index("KeyboardTestPreview("))
         self.assertNotIn("Section(", custom)
         self.assertNotIn("Slider(", custom)
         self.assertNotIn('Text("Strength")', custom)

@@ -9,6 +9,7 @@ add it to keyboard learning. Turn the option off to stop seeing it.
 | Type | Tap to insert | Evidence |
 | --- | --- | --- |
 | DLLM / DNLM | 屌你老母 | [香港粵語詞典](https://cantowords.com/dictionary/%E5%B1%8C%E4%BD%A0%E8%80%81%E6%AF%8D); [Hong Kong romanization study](https://sino-platonic.org/complete/spp317_cantonese_romanization_hong_kong_protests.pdf#page=10) |
+| DLM | 屌你老母 | App spelling variant of DLLM / DNLM; not independently attested here |
 | CLS | 黐撚線 | [PolyU chat-language research](https://ira.lib.polyu.edu.hk/bitstream/10397/110284/1/978-981-97-0583-2_8.pdf) |
 | JM9 | 做乜鳩 | Same PolyU research |
 | SLS | 笑撚死 | Same PolyU research |

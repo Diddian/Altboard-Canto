@@ -3,6 +3,7 @@ import SwiftUI
 struct KeyboardSettingsView: View {
   @Binding var selectedKind: KeyboardKind
   var inline = false
+  @State private var showsKeyboardCustomization = false
 
   @AppStorage(SharedKey.microphoneKeyboardLayout, store: UserDefaults(suiteName: AppGroup.identifier))
   private var microphoneLayoutRaw = MicrophoneKeyboardLayout.defaultLayout.rawValue
@@ -65,7 +66,7 @@ struct KeyboardSettingsView: View {
           }
         }
       }
-      DisclosureGroup {
+      DisclosureGroup(isExpanded: self.$showsKeyboardCustomization) {
         KeyboardCustomizationView(
           showsTypingOptions: self.selectedKind == .alphabetic,
           showGlobe: self.$showExtraGlobeKey,
@@ -73,18 +74,6 @@ struct KeyboardSettingsView: View {
           showOutputButton: self.$showOutputLanguageButton,
           showAIButton: self.$showAIButton
         )
-        KeyboardTestPreview(
-          kind: self.selectedKind,
-          microphoneLayout: MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw)
-            ?? .defaultLayout,
-          letterArrangement: LetterKeyArrangement(rawValue: self.letterArrangementRaw)
-            ?? .qwertz,
-          showExtraGlobeKey: self.showExtraGlobeKey,
-          showSettingsKey: self.showSettingsKey,
-          showOutputLanguageButton: self.showOutputLanguageButton,
-          showAIButton: self.showAIButton
-        )
-        .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
         Stepper(value: self.$holdMilliseconds, in: KeyboardInteractionPolicy.holdRange,
                 step: KeyboardInteractionPolicy.holdStep) {
           LabeledContent("Long-press delay", value: "\(self.holdMilliseconds) ms")
@@ -96,6 +85,21 @@ struct KeyboardSettingsView: View {
         }
       } label: {
         Label("Keyboard Customization", systemImage: "slider.horizontal.3")
+      }
+      // The preview follows the disclosure state without inheriting its child indent.
+      if self.showsKeyboardCustomization {
+        KeyboardTestPreview(
+          kind: self.selectedKind,
+          microphoneLayout: MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw)
+            ?? .defaultLayout,
+          letterArrangement: LetterKeyArrangement(rawValue: self.letterArrangementRaw)
+            ?? .qwertz,
+          showExtraGlobeKey: self.showExtraGlobeKey,
+          showSettingsKey: self.showSettingsKey,
+          showOutputLanguageButton: self.showOutputLanguageButton,
+          showAIButton: self.showAIButton
+        )
+        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
       }
       NavigationLink {
         LearningDataSettingsView()

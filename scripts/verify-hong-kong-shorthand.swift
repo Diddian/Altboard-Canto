@@ -13,6 +13,10 @@ struct VerifyHongKongShorthand {
     func lookup(_ before: String?) -> H.Match? { H.match(before: before) }
     func expansion(_ before: String) -> String? { lookup(before)?.expansion }
 
+    expect(expansion("Dllm") == "屌你老母", "History QWERTZ sentence case")
+    expect(expansion("DLM") == "屌你老母", "requested personal alias")
+    expect(expansion("Dlm") == "屌你老母", "requested alias sentence case")
+    expect(expansion("Jm9") == "做乜鳩", "History QWERTZ and number page")
     expect(expansion("DLLM") == "屌你老母", "exact user alias uppercase")
     expect(expansion("dNlM") == "屌你老母", "exact user alias mixed case")
     expect(expansion("cls") == "黐撚線", "Cantonese roman shorthand")

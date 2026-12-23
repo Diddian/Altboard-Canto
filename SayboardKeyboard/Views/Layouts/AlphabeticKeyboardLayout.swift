@@ -374,9 +374,19 @@ struct AlphabeticKeyboardLayout: View {
     }
   }
 
+  private var hasActiveLetterComposition: Bool {
+    self.page == .letters && ((self.offersCantonese && !self.composition.isEmpty)
+      || (self.usesShapeMode && !self.shapeBuffer.isEmpty) || self.activeLatinWord != nil)
+  }
+
+  private var showsTypingCandidateStrip: Bool {
+    self.showsLetterCandidates && self.hasActiveLetterComposition
+  }
+
   private var canShowHongKongShorthand: Bool {
     self.hongKongShorthandEnabled && self.offersCantonese
-      && !self.isCursorTracking && !self.keyboardState.showsVoiceStatus
+      && !self.isCursorTracking && !self.keyboardState.isStartingRecording
+      && !self.keyboardState.isRecording && !self.keyboardState.isProcessing
       && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
   }
 
@@ -384,8 +394,9 @@ struct AlphabeticKeyboardLayout: View {
     guard self.canShowHongKongShorthand,
           let before = self.proxy.documentContextBeforeInput() else { return nil }
     let request: HongKongShorthand.Request
-    if self.page == .numbers {
-      guard let pending = self.numericHongKongShorthand else { return nil }
+    guard self.page == .letters || self.page == .numbers else { return nil }
+    if let pending = self.numericHongKongShorthand, pending.before == before,
+       pending.epoch == self.keyboardState.documentEpoch, self.shapeBuffer.isEmpty {
       request = pending
     } else {
       guard self.page == .letters else { return nil }
@@ -415,6 +426,14 @@ struct AlphabeticKeyboardLayout: View {
           request.match.source.contains(where: { !$0.isASCII })
     else { return nil }
     return request
+  }
+
+  private var visibleHongKongShorthand: HongKongShorthand.Request? {
+    guard let request = self.currentHongKongShorthand else { return nil }
+    // Only an active composition, an actual digit press, or committed text
+    // such as 0傾 can show a hint. Do not revive dismissed Roman candidates.
+    if self.hasActiveLetterComposition || request == self.numericHongKongShorthand { return request }
+    return self.committedHongKongShorthand
   }
 
   private func hongKongShorthandCell(_ request: HongKongShorthand.Request,
@@ -448,6 +467,15 @@ struct AlphabeticKeyboardLayout: View {
       }
       if self.keyboardState.hostInputTraits.showsAutoFillBar {
         KeyboardAutoFillBar(keyboardState: self.keyboardState)
+      } else if let shorthand = self.visibleHongKongShorthand,
+                !self.keyboardState.showLLMActions,
+                !self.showsTypingCandidateStrip || self.keyboardState.recoverableDictationPreview != nil {
+        self.hongKongShorthandCell(shorthand)
+        if self.keyboardState.recoverableDictationPreview != nil {
+          SavedDictationRecoveryButton(keyboardState: self.keyboardState)
+        } else {
+          Spacer(minLength: 0)
+        }
       } else if self.keyboardState.recoverableDictationPreview != nil
           && !self.keyboardState.isProcessing && !self.keyboardState.isRecording
           && !self.keyboardState.isStartingRecording {
@@ -460,10 +488,7 @@ struct AlphabeticKeyboardLayout: View {
         self.nextCantoneseCandidateStrip
       } else if self.showsLetterCandidates && !self.nextLatinWords.isEmpty {
         self.nextLatinCandidateStrip
-      } else if self.showsLetterCandidates &&
-          ((self.offersCantonese && !self.composition.isEmpty)
-            || (self.usesShapeMode && !self.shapeBuffer.isEmpty)
-            || self.activeLatinWord != nil) {
+      } else if self.showsTypingCandidateStrip {
         self.candidateStrip
         Button {
           self.toggleCandidateGrid()
@@ -487,12 +512,6 @@ struct AlphabeticKeyboardLayout: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
-      } else if let shorthand = self.page == .numbers
-        ? self.currentHongKongShorthand : self.committedHongKongShorthand {
-        // Leave dismissed Roman candidates dismissed; only committed mixed
-        // text like 0傾 can enter this idle suggestion path.
-        self.hongKongShorthandCell(shorthand)
-        Spacer(minLength: 0)
       } else if let emoji = self.committedTypingEmoji, self.activeLatinWord == nil,
                 let context = self.proxy.documentContextBeforeInput() {
         self.typingEmojiCell(emoji, context: context)
@@ -619,6 +638,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func dismissCandidates() {
+    self.numericHongKongShorthand = nil
     self.cantoneseRefreshTask?.cancel()
     self.latinRefreshTask?.cancel()
     if self.usesShapeMode { self.clearShapeComposition() }
@@ -1948,7 +1968,8 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func toggleNumberPage() {
-    self.numericHongKongShorthand = nil
+    // Returning to ABC keeps the exact digit-started hint until the text/caret changes.
+    if self.page != .numbers { self.numericHongKongShorthand = nil }
     if self.usesShapeMode && !self.shapeBuffer.isEmpty {
       self.clearShapeComposition()
     }

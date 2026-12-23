@@ -48,7 +48,7 @@ enum FeatureDiagnostics {
     case coldAudioSessionStart, warmStartUnacknowledged
     case audioCaptureUnavailable, audioCaptureUnconfirmed
     case modelLoadMemoryRelease, audioSessionRestoreFailed
-    case changedRelativeDay
+    case changedRelativeDay, changedKinship
   }
 
   private static let filename = "feature-diagnostics-v1.jsonl"
