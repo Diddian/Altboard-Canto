@@ -94,6 +94,18 @@ enum ChineseShapeBoundaryPolicy {
     return original == current
   }
 
+  static func rebaseAfterOwnInsertion(
+    original: Caret?, beforeInsertion: Caret?, afterInsertion: Caret?, inserted: String
+  ) -> Caret? {
+    guard !inserted.isEmpty, let beforeInsertion, let afterInsertion,
+          Self.canCommitUnmatchedLiteral(at: original, current: beforeInsertion),
+          afterInsertion.document == beforeInsertion.document,
+          afterInsertion.epoch == beforeInsertion.epoch,
+          afterInsertion.after == beforeInsertion.after,
+          afterInsertion.before == (beforeInsertion.before ?? "") + inserted else { return nil }
+    return afterInsertion
+  }
+
   static func literalPayload(_ text: String, addSpace: Bool) -> String {
     text + (addSpace ? " " : "")
   }

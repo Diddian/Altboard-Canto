@@ -160,6 +160,34 @@ class KeyboardSetupTests(unittest.TestCase):
                             "before: before, after: after"):
             self.assertIn(requirement, current_field)
 
+    def test_emoji_preserving_shape_preedit_revalidates_both_caret_snapshots(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        policy = (ROOT / "Shared/ChineseInputMode.swift").read_text()
+        action = layout.split("private func insertEmoji(", 1)[1].split(
+            "private func closeEmojiPage(", 1
+        )[0]
+        self.assertIn("let beforeInsertion = preserveShape && self.unmatchedShapeLiteralCaret != nil", action)
+        self.assertLess(action.index("beforeInsertion"), action.index("self.proxy.insertText(emoji)"))
+        self.assertIn("original: self.unmatchedShapeLiteralCaret, beforeInsertion: beforeInsertion", action)
+        self.assertIn("afterInsertion: beforeInsertion == nil ? nil : self.proxy.shapeLiteralCaret(), inserted: emoji", action)
+        self.assertLess(action.index("self.proxy.insertText(emoji)"),
+                        action.index("self.unmatchedShapeLiteralCaret ="))
+        self.assertEqual(action.count("self.proxy.insertText(emoji)"), 1)
+        self.assertIn("self.shapeHostAnchor = self.proxy.documentContextBeforeInput()", action)
+        self.assertIn("self.clearShapeComposition()", action)
+        self.assertNotIn("commitShapeLatin(", action)
+        helper = policy.split("static func rebaseAfterOwnInsertion(", 1)[1].split(
+            "static func literalPayload(", 1
+        )[0]
+        for requirement in ("canCommitUnmatchedLiteral(at: original, current: beforeInsertion)",
+                            "afterInsertion.document == beforeInsertion.document",
+                            "afterInsertion.epoch == beforeInsertion.epoch",
+                            "afterInsertion.after == beforeInsertion.after",
+                            'afterInsertion.before == (beforeInsertion.before ?? "") + inserted'):
+            self.assertIn(requirement, helper)
+        self.assertIn("return nil", helper)
+        self.assertIn("return afterInsertion", helper)
+
     def test_setup_messages_have_real_core_language_translations(self):
         catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())
         self.assertEqual(catalog["sourceLanguage"], "en")

@@ -2023,10 +2023,18 @@ struct AlphabeticKeyboardLayout: View {
     let epoch = self.keyboardState.documentEpoch
     let preserveShape = !self.shapeBuffer.isEmpty
       && self.shapeHostAnchor == self.proxy.documentContextBeforeInput()
+    let beforeInsertion = preserveShape && self.unmatchedShapeLiteralCaret != nil
+      ? self.proxy.shapeLiteralCaret() : nil
     self.clearComposition()
     self.proxy.insertText(emoji)
     if preserveShape && epoch == self.keyboardState.documentEpoch {
       self.shapeHostAnchor = self.proxy.documentContextBeforeInput()
+      // The emoji overlay keeps shape preedit. Rebase literal proof only for
+      // our own verified insertion, never across an unproven host/caret change.
+      self.unmatchedShapeLiteralCaret = ChineseShapeBoundaryPolicy.rebaseAfterOwnInsertion(
+        original: self.unmatchedShapeLiteralCaret, beforeInsertion: beforeInsertion,
+        afterInsertion: beforeInsertion == nil ? nil : self.proxy.shapeLiteralCaret(), inserted: emoji
+      )
     } else if !self.shapeBuffer.isEmpty {
       self.clearShapeComposition()
     }

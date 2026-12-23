@@ -89,6 +89,40 @@ enum ChineseInputSmoke {
     ] {
       precondition(!policy.canCommitUnmatchedLiteral(at: original, current: other))
     }
+    let emoji = "👩🏿‍💻"
+    let inserted = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: "previous " + emoji, after: " continuation")
+    let next = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: "previous " + emoji + "🎸", after: " continuation")
+    let rebased = policy.rebaseAfterOwnInsertion(original: original, beforeInsertion: original,
+      afterInsertion: inserted, inserted: emoji)
+    precondition(rebased == inserted)
+    precondition(policy.canCommitUnmatchedLiteral(at: rebased, current: inserted))
+    precondition(policy.rebaseAfterOwnInsertion(original: rebased, beforeInsertion: inserted,
+      afterInsertion: next, inserted: "🎸") == next)
+    let empty = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: nil, after: nil)
+    let firstEmoji = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: emoji, after: nil)
+    precondition(policy.rebaseAfterOwnInsertion(original: empty, beforeInsertion: empty,
+      afterInsertion: firstEmoji, inserted: emoji) == firstEmoji)
+    for wrongAfter in [
+      nil, original,
+      .init(document: UUID(), epoch: epoch, before: inserted.before, after: inserted.after),
+      .init(document: document, epoch: UUID(), before: inserted.before, after: inserted.after),
+      .init(document: document, epoch: epoch, before: inserted.before, after: " replaced"),
+      .init(document: document, epoch: epoch, before: emoji, after: inserted.after),
+      .init(document: document, epoch: epoch, before: inserted.before.map { $0 + "!" }, after: inserted.after),
+    ] as [ChineseShapeBoundaryPolicy.Caret?] {
+      precondition(policy.rebaseAfterOwnInsertion(original: original, beforeInsertion: original,
+        afterInsertion: wrongAfter, inserted: emoji) == nil)
+    }
+    precondition(policy.rebaseAfterOwnInsertion(original: original, beforeInsertion: nil,
+      afterInsertion: inserted, inserted: emoji) == nil)
+    precondition(policy.rebaseAfterOwnInsertion(original: original, beforeInsertion: empty,
+      afterInsertion: inserted, inserted: emoji) == nil)
+    precondition(policy.rebaseAfterOwnInsertion(original: original, beforeInsertion: original,
+      afterInsertion: original, inserted: "") == nil)
     print("Chinese mode, shape fallback, exact caret, stroke keys and preference: PASS")
   }
 }
