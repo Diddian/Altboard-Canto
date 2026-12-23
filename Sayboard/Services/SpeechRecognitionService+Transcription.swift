@@ -267,7 +267,22 @@ extension SpeechRecognitionService {
       self.currentAudioFileName = nil
       self.currentWordBoundaries = nil
     }
-    var usableAudio = self.audioRecorder.stopRecording()
+    let capturedAudio = self.audioRecorder.stopRecording()
+    // Never delete or attach a different capture's audio. The planned basename
+    // is unique to this dictation and nil when it never entered History.
+    var usableAudio = capturedAudio.flatMap { audio in
+      audio.url.lastPathComponent == fileName ? audio : nil
+    }
+    self.settings.synchronize()
+    if self.settings.retentionPolicy == .never {
+      // If the preference changed after recording began, close and delete only
+      // this session's audio. Do not write a row or trim/reopen its attachment.
+      if let usableAudio {
+        do { try FileManager.default.removeItem(at: usableAudio.url) }
+        catch { FeatureDiagnostics.record(.data, .failed) }
+      }
+      return
+    }
     if let result = usableAudio,
        (!HistoryCapturePolicy.canKeepAudio(duration: result.duration, writeFailed: result.writeFailed)
         || !FileManager.default.fileExists(atPath: result.url.path)) {

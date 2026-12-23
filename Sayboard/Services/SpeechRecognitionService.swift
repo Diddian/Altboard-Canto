@@ -239,7 +239,9 @@ final class SpeechRecognitionService: ObservableObject {
       TranscriptionBridge.clearVoiceProgress()
       ExperimentalLiveTranscription.clear()
     }
-    self.currentAudioFileName = isHistoryPractice ? nil : "\(UUID().uuidString).caf"
+    self.currentAudioFileName = HistoryCapturePolicy.allowsAudioRecording(
+      isPractice: isHistoryPractice, retainsVoiceNotes: self.settings.retentionPolicy != .never
+    ) ? "\(UUID().uuidString).caf" : nil
 
     let sessionStartedHere = !self.session.isSessionHealthy
     FeatureDiagnostics.record(.speechAudio,
@@ -829,6 +831,12 @@ final class SpeechRecognitionService: ObservableObject {
     let inputNode = self.session.audioEngine.inputNode
     let recordingFormat = inputNode.outputFormat(forBus: 0)
 
+    // Recheck the App Group preference at the actual file-opening boundary.
+    // The hardware tap still captures in-memory samples for transcription.
+    self.settings.synchronize()
+    if self.settings.retentionPolicy == .never {
+      self.currentAudioFileName = nil
+    }
     if let fileName = self.currentAudioFileName,
        self.audioRecorder.startRecording(fileName: fileName, format: recordingFormat) == nil {
       // The in-memory recognizer still runs. Keep the history attempt eligible

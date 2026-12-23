@@ -71,7 +71,8 @@ class HistoryMicrophoneTests(unittest.TestCase):
     def test_test_text_skips_cross_app_bridge_and_persisting_audio(self):
         source = read("Sayboard/Services/SpeechRecognitionService.swift")
         final = source.split("private func finishRecording", 1)[1].split("func cancelRecording", 1)[0]
-        self.assertIn("self.currentAudioFileName = isHistoryPractice ? nil", source)
+        self.assertIn("self.currentAudioFileName = HistoryCapturePolicy.allowsAudioRecording(", source)
+        self.assertIn("isPractice: isHistoryPractice", source)
         self.assertIn("if !isHistoryPractice, self.settings.lastDictationOutcome == nil", final)
         self.assertIn("practiceTranscript = self.currentTranscription", final)
         self.assertIn("self.settings.chargeFreeWords(", final)
@@ -82,4 +83,4 @@ class HistoryMicrophoneTests(unittest.TestCase):
         self.assertIn("experimentalLiveDictationEnabled && !isHistoryPractice", transcript)
         self.assertEqual(transcript.count("if !isHistoryPractice {\n" + "          TranscriptionBridge.writeVoiceProgress("), 2)
         self.assertIn("previewToken: sharesLivePreview ? requestToken : nil", transcript)
-        self.assertIn('guard let fileName = currentAudioFileName else { return }', transcript)
+        self.assertIn('guard let fileName = self.currentAudioFileName else { return }', transcript)

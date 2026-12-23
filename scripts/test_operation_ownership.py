@@ -778,7 +778,8 @@ class OperationOwnershipTests(unittest.TestCase):
         )[0]
         self.assertNotIn("self.currentAudioFileName = nil", failed_creation)
         self.assertIn("try? FileManager.default.removeItem(at: incomplete)", failed_creation)
-        self.assertIn('self.currentAudioFileName = isHistoryPractice ? nil :', main)
+        self.assertIn("self.currentAudioFileName = HistoryCapturePolicy.allowsAudioRecording(", main)
+        self.assertIn("isPractice: isHistoryPractice", main)
 
         history = function("Sayboard/Services/SpeechRecognitionService+Transcription.swift",
                            "func saveHistoryRecord(")
@@ -795,6 +796,41 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("delivered: self.currentTranscription, raw: self.currentRawTranscription", history)
         self.assertIn('audioFileName: usableAudio == nil ? "" : fileName', history)
         self.assertIn("HistoryStore.shared.saveRecord(record)", history)
+
+    def test_never_voice_notes_is_enforced_at_audio_open_and_finalization(self):
+        main = source("Sayboard/Services/SpeechRecognitionService.swift")
+        policy = source("Shared/HistoryRecord.swift")
+        audio = source("Sayboard/Services/BackgroundAudioSession.swift")
+        history_store = source("Shared/HistoryStore.swift")
+        start = function("Sayboard/Services/SpeechRecognitionService.swift",
+                         "func startCapture()", "private func startAudioCapture()")
+        self.assertIn("self.currentAudioFileName = HistoryCapturePolicy.allowsAudioRecording(", start)
+        self.assertIn("isPractice: isHistoryPractice, retainsVoiceNotes: self.settings.retentionPolicy != .never", start)
+        self.assertIn("!isPractice && retainsVoiceNotes", policy)
+        open_audio = main.split("private func startAudioCapture()", 1)[1]
+        privacy_gate = open_audio.split("if self.settings.retentionPolicy == .never {", 1)[1].split(
+            "self.audioRecorder.startRecording(", 1
+        )[0]
+        self.assertIn("self.currentAudioFileName = nil", privacy_gate)
+        self.assertIn("if let fileName = self.currentAudioFileName", privacy_gate)
+        self.assertIn("try self.session.beginCapture(owner: .dictation", open_audio)
+        self.assertIn("active.recorder.appendBuffer(buffer)", audio)
+        self.assertIn("active.accumulator.append(samples)", audio)
+
+        history = function("Sayboard/Services/SpeechRecognitionService+Transcription.swift",
+                           "func saveHistoryRecord(")
+        self.assertIn("audio.url.lastPathComponent == fileName ? audio : nil", history)
+        late_gate_start = history.index("if self.settings.retentionPolicy == .never {")
+        self.assertLess(history.index("self.audioRecorder.stopRecording()"), late_gate_start)
+        self.assertLess(history.index("self.settings.synchronize()"), late_gate_start)
+        late_gate = history[late_gate_start:].split("if let result = usableAudio", 1)[0]
+        self.assertIn("if let usableAudio", late_gate)
+        self.assertIn("try FileManager.default.removeItem(at: usableAudio.url)", late_gate)
+        self.assertIn("return", late_gate)
+        self.assertNotIn("HistoryStore.shared.saveRecord", late_gate)
+        self.assertLess(late_gate_start, history.index("AudioTrimmer.trimToSpeech("))
+        self.assertIn("guard SharedSettings().retentionPolicy != .never else {", history_store)
+        self.assertIn("TranscriptionBridge.writeTranscription(self.currentTranscription, token: finalizationToken)", main)
 
     def test_text_only_history_keeps_schema_retention_export_and_playback_contracts(self):
         record = source("Shared/HistoryRecord.swift")

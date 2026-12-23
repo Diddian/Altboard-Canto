@@ -258,6 +258,7 @@ jobs:
             Shared/DictationCapturePolicy.swift scripts/verify-dictation-capture.swift
           "$RUNNER_TEMP/dictation-capture-smoke"
           python3 -m unittest discover -s scripts -p 'test_storage_usage_contract.py'
+          python3 -m unittest discover -s scripts -p 'test_history_microphone.py'
           swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors \
             Sayboard/Services/StorageUsageInventory.swift scripts/verify-storage-usage.swift \
             -o "$RUNNER_TEMP/storage-usage-smoke"

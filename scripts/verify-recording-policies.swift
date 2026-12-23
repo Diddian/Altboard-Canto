@@ -6,6 +6,10 @@ struct RecordingPolicyChecks {
     let source = "聽日會唔會到？"
     let translated = "Kommst du morgen?"
     let history = HistoryCapturePolicy.self
+    precondition(history.allowsAudioRecording(isPractice: false, retainsVoiceNotes: true))
+    precondition(!history.allowsAudioRecording(isPractice: true, retainsVoiceNotes: true))
+    precondition(!history.allowsAudioRecording(isPractice: false, retainsVoiceNotes: false))
+    precondition(!history.allowsAudioRecording(isPractice: true, retainsVoiceNotes: false))
     for (duration, failed, keep) in [
       (1.3, false, true), (2, true, false), (0, false, false),
       (-1, false, false), (Double.infinity, false, false), (Double.nan, false, false),
