@@ -11,55 +11,50 @@ struct AIButton: View {
   var shape = KeyShape.rounded
 
   var body: some View {
-    if self.longPressEnabled {
-      self.label
-        .scaleEffect(self.isPressed ? Self.pressedScale : 1.0)
-        .animation(.spring(duration: 0.25, bounce: 0.3), value: self.isPressed)
-        .onLongPressGesture(
-          minimumDuration: Double(SharedSettings().keyboardHoldMilliseconds) / 1_000,
-          pressing: { pressing in
-            self.isPressed = pressing
-            if pressing {
-              self.longPressFired = false
-              KeyboardHaptics.key()
-            }
-          },
-          perform: {
-            self.longPressFired = true
-            FeatureDiagnostics.record(.keyboardHold, .completed)
-            KeyboardHaptics.key(strength: 0.8)
-            self.onLongPress()
-          },
-        )
-        .simultaneousGesture(
-          TapGesture()
-            .onEnded {
-              if !self.longPressFired {
-                self.onTap()
-              }
-            }
-        )
-    } else {
-      Button {
-        self.onTap()
-      } label: {
-        self.iconView
-      }
-      .buttonStyle(RectKeyStyle(
-        fixedWidth: self.fixedWidth,
-        shape: self.shape,
-        pressedBinding: self.$isPressed
-      ))
-      .onChange(of: self.isPressed) { _, pressed in
-        if pressed { KeyboardHaptics.key() }
+    Group {
+      if self.longPressEnabled {
+        self.label
+          .scaleEffect(self.isHolding ? Self.pressedScale : 1.0)
+          .animation(.spring(duration: 0.25, bounce: 0.3), value: self.isHolding)
+          .keyboardTapOrHold(holding: self.$isHolding, onTap: self.tapWithFeedback,
+                             onHold: self.holdWithFeedback)
+          .accessibilityElement(children: .ignore)
+          .accessibilityAddTraits(.isButton)
+          .accessibilityAction { self.tapWithFeedback() }
+          .accessibilityAction(named: Text("Run assigned AI action", tableName: "AIControls")) {
+            self.holdWithFeedback()
+          }
+      } else {
+        Button(action: self.onTap) { self.iconView }
+          .buttonStyle(RectKeyStyle(
+            fixedWidth: self.fixedWidth,
+            shape: self.shape,
+            pressedBinding: self.$isPressed
+          ))
+          .onChange(of: self.isPressed) { _, pressed in
+            if pressed { KeyboardHaptics.key() }
+          }
       }
     }
+    .accessibilityLabel(self.isActive
+      ? Text("Close AI actions", tableName: "AIControls") : Text("AI"))
+  }
+
+  private func tapWithFeedback() {
+    KeyboardHaptics.key()
+    self.onTap()
+  }
+
+  private func holdWithFeedback() {
+    FeatureDiagnostics.record(.keyboardHold, .completed)
+    KeyboardHaptics.key(strength: 0.8)
+    self.onLongPress()
   }
 
   private static let pressedScale: CGFloat = 1.15
 
   @State private var isPressed = false
-  @State private var longPressFired = false
+  @GestureState private var isHolding = false
 
   private var iconView: some View {
     Image(systemName: self.isActive ? "xmark" : "sparkles")
@@ -70,10 +65,10 @@ struct AIButton: View {
   }
 
   private var label: some View {
-    let fill = Color(self.isPressed ? .keyPressedBackground : .keyBackground)
+    let fill = Color(self.isHolding ? .keyPressedBackground : .keyBackground)
     return self.iconView
       .frame(width: self.fixedWidth, height: 45.kbScaled)
-      .keyBackground(shape: self.shape, fill: fill, isPressed: self.isPressed)
+      .keyBackground(shape: self.shape, fill: fill, isPressed: self.isHolding)
   }
 
 }

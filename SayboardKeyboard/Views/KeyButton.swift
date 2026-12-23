@@ -158,6 +158,31 @@ struct KeyButton: View {
   }
 }
 
+extension View {
+  /// One contact resolves either a hold or a tap, never a delayed combination.
+  /// A later contact starts fresh regardless of how quickly it follows.
+  @MainActor
+  func keyboardTapOrHold(
+    holding: GestureState<Bool>, onTap: @escaping () -> Void,
+    onHold: @escaping () -> Void
+  ) -> some View {
+    self.contentShape(Rectangle())
+      .gesture(
+        LongPressGesture(
+          minimumDuration: Double(SharedSettings().keyboardHoldMilliseconds) / 1_000
+        )
+        .updating(holding) { value, state, _ in state = value }
+        .exclusively(before: TapGesture())
+        .onEnded { result in
+          switch result {
+          case .first: onHold()
+          case .second: onTap()
+          }
+        }
+      )
+  }
+}
+
 struct ChineseInputModeKey: View {
   let mode: ChineseInputMode
   let locked: Bool
@@ -185,22 +210,8 @@ struct ChineseInputModeKey: View {
             .accessibilityHidden(true)
         }
       }
-      .contentShape(Rectangle())
-      .gesture(
-        LongPressGesture(
-          minimumDuration: Double(SharedSettings().keyboardHoldMilliseconds) / 1_000
-        )
-        .updating(self.$isHolding) { value, state, _ in state = value }
-        .exclusively(before: TapGesture())
-        .onEnded { result in
-          switch result {
-          case .first:
-            self.performToggleLock()
-          case .second:
-            self.performTap()
-          }
-        }
-      )
+      .keyboardTapOrHold(holding: self.$isHolding, onTap: self.performTap,
+                         onHold: self.performToggleLock)
       .accessibilityElement(children: .ignore)
       .accessibilityAddTraits(.isButton)
       .accessibilityLabel(Text("中文輸入：\(self.mode.title)"))
