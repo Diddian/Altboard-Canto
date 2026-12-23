@@ -84,18 +84,14 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private var offersCantonese: Bool {
-    !self.keyboardState.hostInputTraits.usesASCIITypingOnly
-      && SharedSettings().preferredTypingLanguages.contains("yue")
-  }
-
-  private var offersChineseInput: Bool {
-    !InputMethodCatalog.available(
-      for: SharedSettings().preferredTypingLanguages
-    ).isEmpty
+    InputMethodCatalog.isAvailable(
+      for: SharedSettings().preferredTypingLanguages,
+      asciiOnly: self.keyboardState.hostInputTraits.usesASCIITypingOnly
+    )
   }
 
   private var chineseMode: ChineseInputMode {
-    guard self.offersChineseInput else { return .phonetic }
+    guard self.offersCantonese else { return .phonetic }
     return ChineseInputMode(rawValue: self.chineseModeRaw) ?? .phonetic
   }
 
@@ -305,11 +301,17 @@ struct AlphabeticKeyboardLayout: View {
       self.swipeTrail.clear()
       self.updateCandidates()
     }
-    .onChange(of: SharedSettings().preferredTypingLanguages) { _, _ in
+    .onChange(of: SharedSettings().preferredTypingLanguages) { previous, current in
       self.latinRefreshTask?.cancel()
       self.cantoneseRefreshTask?.cancel()
-      self.clearComposition()
-      self.clearShapeComposition()
+      // Changing Latin suggestions doesn't change the meaning of an ongoing Yue code.
+      if InputMethodCatalog.shouldResetComposition(
+        from: previous, to: current,
+        asciiOnly: self.keyboardState.hostInputTraits.usesASCIITypingOnly
+      ) {
+        self.clearComposition()
+        self.clearShapeComposition()
+      }
       self.nextCantoneseWords.removeAll()
       self.nextLatinWords.removeAll()
       self.expandedLatinSuggestions.removeAll()
@@ -534,7 +536,7 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          if self.offersChineseInput {
+          if self.offersCantonese {
             ChineseInputModeKey(
               mode: self.chineseMode,
               locked: self.chineseModeLocked,
@@ -1746,11 +1748,13 @@ struct AlphabeticKeyboardLayout: View {
 
 
   private func toggleChineseModeLock() {
+    guard self.offersCantonese else { return }
     self.chineseModeLocked.toggle()
     FeatureDiagnostics.record(.chineseInput, self.chineseModeLocked ? .started : .stopped)
   }
 
   private func cycleChineseMode() {
+    guard self.offersCantonese else { return }
     guard !self.chineseModeLocked else {
       FeatureDiagnostics.record(.chineseInput, .blocked)
       return

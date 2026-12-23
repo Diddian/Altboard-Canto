@@ -23,6 +23,32 @@ enum KeyboardSetupSmoke {
     precondition(!KeyboardSetupPolicy.canFinishTypingTest(confirmedKeyboard: true, text: " \n "))
     precondition(KeyboardSetupPolicy.canFinishTypingTest(confirmedKeyboard: true, text: "你好"))
 
+    let plans = [["yue", "en"], ["de", "yue"], ["yue"], ["zh", "en"], ["en"], []]
+    let expectsYue = [true, true, true, false, false, false]
+    for asciiOnly in [false, true] {
+      for (index, languages) in plans.enumerated() {
+        let eligible = !asciiOnly && expectsYue[index]
+        precondition(InputMethodCatalog.isAvailable(for: languages, asciiOnly: asciiOnly) == eligible)
+        let configured = InputMethodCatalog.available(for: languages)
+        precondition(configured.count == (expectsYue[index] ? 4 : 0))
+        if expectsYue[index] {
+          precondition(configured.map(\.identifier) == [
+            "yue.phonetic", "yue.quick", "yue.cangjie", "yue.stroke",
+          ])
+        }
+        for (nextIndex, next) in plans.enumerated() {
+          precondition(InputMethodCatalog.shouldResetComposition(
+            from: languages, to: next, asciiOnly: asciiOnly
+          ) == (!asciiOnly && expectsYue[index] != expectsYue[nextIndex]))
+        }
+      }
+    }
+    let nextModes: [ChineseInputMode] = [.quick, .cangjie, .stroke, .phonetic]
+    for (mode, next) in zip(ChineseInputMode.allCases, nextModes) {
+      precondition(ChineseInputMode(rawValue: mode.rawValue) == mode)
+      precondition(mode.next == next)
+    }
+
     precondition(progress(OnboardingRecord()).currentStep == .inputMethod)
     var record = OnboardingRecord()
     record.pass(.inputMethod)

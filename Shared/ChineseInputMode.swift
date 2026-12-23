@@ -42,11 +42,24 @@ struct InputMethodDescriptor: Hashable, Sendable {
 }
 
 enum InputMethodCatalog {
+  private static let cantoneseLanguageTag = "yue"
+
   static let methods: [InputMethodDescriptor] = ChineseInputMode.allCases.map {
     InputMethodDescriptor(
-      languageTag: "yue", identifier: "yue." + $0.rawValue,
+      languageTag: cantoneseLanguageTag, identifier: cantoneseLanguageTag + "." + $0.rawValue,
       title: $0.title, shortTitle: $0.shortTitle
     )
+  }
+
+  static func isAvailable(for preferredLanguages: [String], asciiOnly: Bool) -> Bool {
+    !asciiOnly && preferredLanguages.contains(cantoneseLanguageTag)
+  }
+
+  static func shouldResetComposition(
+    from previous: [String], to current: [String], asciiOnly: Bool
+  ) -> Bool {
+    isAvailable(for: previous, asciiOnly: asciiOnly)
+      != isAvailable(for: current, asciiOnly: asciiOnly)
   }
 
   static func available(for preferredLanguages: [String]) -> [InputMethodDescriptor] {

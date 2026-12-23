@@ -26,7 +26,7 @@ class KeyboardSetupTests(unittest.TestCase):
     def test_typing_consumers_do_not_follow_speech_language_changes(self):
         layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
         self.assertNotIn("SharedSettings().preferredSpokenLanguages", layout)
-        self.assertIn('preferredTypingLanguages.contains("yue")', layout)
+        self.assertIn("InputMethodCatalog.isAvailable(", layout)
         self.assertIn("for: SharedSettings().preferredTypingLanguages", layout)
         self.assertIn("let preferred = SharedSettings().preferredTypingLanguages", layout)
         self.assertIn(".onChange(of: SharedSettings().preferredTypingLanguages)", layout)
@@ -59,6 +59,39 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn('Image(systemName: "lock.fill")', mode_key)
         self.assertIn(".overlay(alignment: .bottomTrailing)", mode_key)
         self.assertIn(".accessibilityAction(named:", mode_key)
+
+    def test_live_cantonese_controls_respect_host_eligibility_without_writing_preferences(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        availability = layout.split("private var offersCantonese:", 1)[1].split(
+            "private var chineseMode:", 1
+        )[0]
+        self.assertIn("InputMethodCatalog.isAvailable(", availability)
+        self.assertIn("asciiOnly: self.keyboardState.hostInputTraits.usesASCIITypingOnly", availability)
+        self.assertIn("guard self.offersCantonese else { return .phonetic }", layout)
+        self.assertRegex(layout, r"if self\.offersCantonese \{\s+ChineseInputModeKey\(")
+        for action, write in (("toggleChineseModeLock", "self.chineseModeLocked.toggle()"),
+                              ("cycleChineseMode", "self.chineseModeRaw = next.rawValue")):
+            function = layout.split(f"private func {action}()", 1)[1].split("private func", 1)[0]
+            self.assertLess(function.index("guard self.offersCantonese else { return }"),
+                            function.index(write))
+
+    def test_unrelated_typing_preferences_refresh_candidates_without_abandoning_preedit(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        changed = layout.split(".onChange(of: SharedSettings().preferredTypingLanguages)", 1)[1].split(
+            ".onChange(of:", 1
+        )[0]
+        self.assertIn("{ previous, current in", changed)
+        self.assertRegex(changed, r"InputMethodCatalog\.shouldResetComposition\([\s\S]+?"
+                                 r"\) \{\s+self\.clearComposition\(\)\s+"
+                                 r"self\.clearShapeComposition\(\)\s+\}")
+        self.assertEqual(changed.count("self.clearComposition()"), 1)
+        self.assertEqual(changed.count("self.clearShapeComposition()"), 1)
+        self.assertIn("self.updateCandidates()", changed)
+        epoch = layout.split(".onChange(of: self.keyboardState.documentEpoch)", 1)[1].split(
+            ".onChange(of:", 1
+        )[0]
+        for clear in ("self.clearComposition()", "self.clearShapeComposition()"):
+            self.assertIn(clear, epoch)
 
     def test_setup_messages_have_real_core_language_translations(self):
         catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())
