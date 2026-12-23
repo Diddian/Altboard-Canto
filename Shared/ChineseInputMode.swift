@@ -73,6 +73,32 @@ enum InputMethodCatalog {
   }
 }
 
+enum ChineseShapeBoundaryPolicy {
+  struct Caret: Equatable {
+    let document: UUID
+    let epoch: UUID
+    let before: String?
+    let after: String?
+  }
+
+  static func unmatchedLiteral(
+    mode: ChineseInputMode, typed: String, hasShapeCandidate: Bool
+  ) -> String? {
+    guard mode == .quick || mode == .cangjie, !hasShapeCandidate,
+          !typed.isEmpty, typed.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+    return typed
+  }
+
+  static func canCommitUnmatchedLiteral(at original: Caret?, current: Caret?) -> Bool {
+    guard let original, let current else { return false }
+    return original == current
+  }
+
+  static func literalPayload(_ text: String, addSpace: Bool) -> String {
+    text + (addSpace ? " " : "")
+  }
+}
+
 enum ChineseShapeKeys {
   private static let radicals = Array("日月金木水火土竹戈十大中一弓人心手口尸廿山女田難卜重")
   private static let alphabet = Array("abcdefghijklmnopqrstuvwxyz")

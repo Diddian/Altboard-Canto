@@ -44,6 +44,7 @@ struct AlphabeticKeyboardLayout: View {
   @State private var shapeCandidates = [ChineseShapeCandidate]()
   @State private var expandedShapeCandidates = [ChineseShapeCandidate]()
   @State private var shapeHostAnchor: String?
+  @State private var unmatchedShapeLiteralCaret: ChineseShapeBoundaryPolicy.Caret?
   @State private var composition = JyutpingComposition()
   @State private var candidates = [JyutpingCandidate]()
   @State private var candidateLookupSpelling = ""
@@ -1802,6 +1803,7 @@ struct AlphabeticKeyboardLayout: View {
           self.shapeBuffer.count < maximum else { return }
     if self.shapeBuffer.isEmpty {
       self.shapeHostAnchor = self.proxy.documentContextBeforeInput()
+      self.unmatchedShapeLiteralCaret = self.chineseMode == .stroke ? nil : self.proxy.shapeLiteralCaret()
     }
     self.shapeBuffer += code
     if self.chineseMode != .stroke { self.shapeLatinBuffer += raw }
@@ -1828,21 +1830,29 @@ struct AlphabeticKeyboardLayout: View {
     self.latinRefreshTask?.cancel()
     self.latinSuggestions.removeAll()
     self.shapeHostAnchor = nil
+    self.unmatchedShapeLiteralCaret = nil
     self.shapeCandidates.removeAll()
     self.expandedShapeCandidates.removeAll()
     self.showsCandidateGrid = false
   }
 
   @discardableResult
-  private func commitShapeLatin(_ text: String, addSpace: Bool) -> Bool {
+  private func commitShapeLatin(
+    _ text: String, addSpace: Bool, requiresVerifiedCaret: Bool = false
+  ) -> Bool {
+    if requiresVerifiedCaret && !ChineseShapeBoundaryPolicy.canCommitUnmatchedLiteral(
+      at: self.unmatchedShapeLiteralCaret, current: self.proxy.shapeLiteralCaret()
+    ) {
+      return false
+    }
     guard self.usesShapeMode, self.chineseMode != .stroke,
           !self.shapeLatinBuffer.isEmpty,
           self.shapeHostAnchor == self.proxy.documentContextBeforeInput() else {
-      self.clearShapeComposition()
+      if !requiresVerifiedCaret { self.clearShapeComposition() }
       return false
     }
     self.clearShapeComposition()
-    self.proxy.insertText(text + (addSpace ? " " : ""))
+    self.proxy.insertText(ChineseShapeBoundaryPolicy.literalPayload(text, addSpace: addSpace))
     self.nextCantoneseWords.removeAll()
     self.predictionAnchor = nil
     KeyboardInputTrace.record(.latinKept)
@@ -1885,6 +1895,11 @@ struct AlphabeticKeyboardLayout: View {
          self.shapeLatinBuffer, preferred: SharedSettings().preferredTypingLanguages
        ) {
       return self.commitShapeLatin(self.shapeLatinBuffer, addSpace: addSpace)
+    }
+    if let literal = ChineseShapeBoundaryPolicy.unmatchedLiteral(
+      mode: self.chineseMode, typed: self.shapeLatinBuffer, hasShapeCandidate: first != nil
+    ) {
+      return self.commitShapeLatin(literal, addSpace: addSpace, requiresVerifiedCaret: true)
     }
     if let first {
       guard !first.requiresSelection else { return false }

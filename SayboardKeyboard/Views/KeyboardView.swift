@@ -63,6 +63,7 @@ struct KeyboardProxy {
   var replaceExplicitLatinWord: (String, String, String, UUID) -> Bool = { _, _, _, _ in false }
   var hongKongShorthand: (HongKongShorthand.Request, HongKongShorthand.Intent) -> Bool = { _, _ in false }
   var canDeleteBackward: () -> Bool = { true }
+  var shapeLiteralCaret: () -> ChineseShapeBoundaryPolicy.Caret? = { nil }
 }
 
 enum SetupBlocker {

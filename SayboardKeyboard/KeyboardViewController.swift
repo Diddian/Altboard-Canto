@@ -1254,6 +1254,21 @@ extension KeyboardViewController {
     self.refreshHostInputTraits()
   }
 
+  private func currentShapeLiteralCaret() -> ChineseShapeBoundaryPolicy.Caret? {
+    let proxy = self.textDocumentProxy
+    let contentType = proxy.textContentType
+    guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil,
+          self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          proxy.isSecureTextEntry != true, contentType != .password, contentType != .newPassword,
+          proxy.selectedText?.isEmpty != false,
+          let document = self.availableDocumentIdentifier() else { return nil }
+    let before = proxy.documentContextBeforeInput
+    let after = proxy.documentContextAfterInput
+    guard before != nil || after != nil || !proxy.hasText else { return nil }
+    return .init(document: document, epoch: self.keyboardState.documentEpoch,
+                 before: before, after: after)
+  }
+
   private func makeKeyboardProxy() -> KeyboardProxy {
     KeyboardProxy(
       insertText: { [weak self] text in
@@ -1402,6 +1417,7 @@ extension KeyboardViewController {
         if let before = document.documentContextBeforeInput { return !before.isEmpty }
         return document.hasText
       },
+      shapeLiteralCaret: { [weak self] in self?.currentShapeLiteralCaret() },
     )
   }
 }

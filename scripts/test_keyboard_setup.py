@@ -123,6 +123,43 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn("self.swipeAlternatives.prefix(3)", layout)
         self.assertIn("let width = geometry.size.width / 3", layout)
 
+    def test_unmatched_shape_letters_are_not_erased_by_explicit_space_or_return(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        ctrl = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text()
+        boundary = layout.split("private func commitShapeBoundary(", 1)[1].split(
+            "private func handleSpace()", 1
+        )[0]
+        self.assertIn("ChineseShapeBoundaryPolicy.unmatchedLiteral(", boundary)
+        self.assertIn("hasShapeCandidate: first != nil", boundary)
+        self.assertLess(boundary.index("requiresVerifiedCaret: true"), boundary.index("self.clearShapeComposition()"))
+        self.assertIn("self.chooseShape(first)", boundary)
+        self.assertIn("guard !first.requiresSelection", boundary)
+        self.assertIn("_ = self.commitShapeBoundary(addSpace: true)", layout)
+        self.assertIn("!self.commitShapeBoundary(addSpace: false) { return }", layout)
+        self.assertEqual(layout.count("requiresVerifiedCaret: true"), 1)
+        capture = layout.split("private func appendShapeCode(", 1)[1].split(
+            "private func deleteShapeStroke()", 1
+        )[0]
+        self.assertIn("self.chineseMode == .stroke ? nil : self.proxy.shapeLiteralCaret()", capture)
+        commit = layout.split("private func commitShapeLatin(", 1)[1].split(
+            "private func insertShapePunctuation(", 1
+        )[0]
+        verify = commit.split("if requiresVerifiedCaret", 1)[1].split("guard self.usesShapeMode", 1)[0]
+        self.assertIn("at: self.unmatchedShapeLiteralCaret, current: self.proxy.shapeLiteralCaret()", verify)
+        self.assertIn("return false", verify)
+        self.assertNotIn("clearShapeComposition", verify)
+        self.assertLess(commit.index("canCommitUnmatchedLiteral"), commit.index("self.proxy.insertText"))
+        self.assertEqual(commit.count("self.proxy.insertText"), 1)
+        current_field = ctrl.split("private func currentShapeLiteralCaret()", 1)[1].split(
+            "private func makeKeyboardProxy", 1
+        )[0]
+        for requirement in ("self.keyboardState.hostInputTraits.allowsManualTextSuggestions",
+                            "proxy.isSecureTextEntry != true", "contentType != .password",
+                            "proxy.selectedText?.isEmpty != false", "self.availableDocumentIdentifier()",
+                            "before != nil || after != nil || !proxy.hasText",
+                            "before: before, after: after"):
+            self.assertIn(requirement, current_field)
+
     def test_setup_messages_have_real_core_language_translations(self):
         catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())
         self.assertEqual(catalog["sourceLanguage"], "en")

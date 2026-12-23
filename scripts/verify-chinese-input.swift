@@ -62,6 +62,33 @@ enum ChineseInputSmoke {
       ["quick.5": 8], mode: .quick) == 5)
     precondition(ChineseShapeRanking.preferredVariant(
       ["cangjie.3": 8], mode: .cangjie) == 3)
-    print("Chinese mode, stroke keys, radical hints and preference: PASS")
+    let policy = ChineseShapeBoundaryPolicy.self
+    for mode in [ChineseInputMode.quick, .cangjie] {
+      let literal = policy.unmatchedLiteral(mode: mode, typed: "Qzx", hasShapeCandidate: false)
+      precondition(literal == "Qzx")
+      precondition(policy.literalPayload(literal!, addSpace: true) == "Qzx ")
+      precondition(policy.literalPayload(literal!, addSpace: false) == "Qzx")
+      precondition(policy.unmatchedLiteral(mode: mode, typed: "Qzx", hasShapeCandidate: true) == nil)
+      precondition(policy.unmatchedLiteral(mode: mode, typed: "", hasShapeCandidate: false) == nil)
+      precondition(policy.unmatchedLiteral(mode: mode, typed: "Qz5", hasShapeCandidate: false) == nil)
+    }
+    precondition(policy.unmatchedLiteral(mode: .stroke, typed: "nm", hasShapeCandidate: false) == nil)
+    precondition(policy.unmatchedLiteral(mode: .phonetic, typed: "nei", hasShapeCandidate: false) == nil)
+    let document = UUID(), epoch = UUID()
+    let original = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: "previous ", after: " continuation")
+    precondition(policy.canCommitUnmatchedLiteral(at: original, current: original))
+    precondition(!policy.canCommitUnmatchedLiteral(at: original, current: nil))
+    precondition(!policy.canCommitUnmatchedLiteral(at: nil, current: nil))
+    for other in [
+      ChineseShapeBoundaryPolicy.Caret(document: UUID(), epoch: epoch, before: "previous ", after: " continuation"),
+      .init(document: document, epoch: UUID(), before: "previous ", after: " continuation"),
+      .init(document: document, epoch: epoch, before: nil, after: " continuation"),
+      .init(document: document, epoch: epoch, before: "previous ", after: nil),
+      .init(document: document, epoch: epoch, before: "previous ", after: " replacement"),
+    ] {
+      precondition(!policy.canCommitUnmatchedLiteral(at: original, current: other))
+    }
+    print("Chinese mode, shape fallback, exact caret, stroke keys and preference: PASS")
   }
 }
