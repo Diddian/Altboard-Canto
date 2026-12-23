@@ -133,8 +133,10 @@ private struct KeyboardTestPreview: View {
   private var systemSwitchRequired = false
   @AppStorage(SharedKey.hasUsableLLMModel, store: UserDefaults(suiteName: AppGroup.identifier))
   private var hasUsableLLMModel = false
-  private var outputKeyEnabled: Bool {
-    self.showOutputLanguageButton
+  private var showsAI: Bool {
+    KeyboardPreviewPolicy.showsAI(
+      kind: self.kind, enabled: self.showAIButton, hasUsableModel: self.hasUsableLLMModel
+    )
   }
 
   private var compact: Bool {
@@ -169,8 +171,8 @@ private struct KeyboardTestPreview: View {
         HStack(spacing: 6) {
           if self.showExtraGlobeKey { self.key("globe", width: 45) }
           if self.showSettingsKey { self.key("gearshape", width: 45) }
-          if self.outputKeyEnabled { self.key("character.bubble", width: 45) }
-          if self.showAIButton {
+          if self.showOutputLanguageButton { self.translatePreview(width: 45) }
+          if self.showsAI {
             self.key("sparkles", width: 45)
               .opacity(self.hasUsableLLMModel ? 1 : 0.42)
           }
@@ -197,8 +199,8 @@ private struct KeyboardTestPreview: View {
           let side: CGFloat = 45
           let leftCount = (self.showExtraGlobeKey ? 1 : 0)
             + (self.showSettingsKey ? 1 : 0)
-            + (self.outputKeyEnabled ? 1 : 0)
-          let rightCount = (self.showAIButton ? 1 : 0) + 1
+            + (self.showOutputLanguageButton ? 1 : 0)
+          let rightCount = (self.showsAI ? 1 : 0) + 1
           let leftWidth = CGFloat(leftCount) * side + CGFloat(max(0, leftCount - 1)) * 6
           let rightWidth = CGFloat(rightCount) * side + CGFloat(max(0, rightCount - 1)) * 6
           let micWidth = max(45, min(160, geometry.size.width
@@ -207,9 +209,9 @@ private struct KeyboardTestPreview: View {
             HStack(spacing: 6) {
               if self.showExtraGlobeKey { self.key("globe", width: side) }
               if self.showSettingsKey { self.key("gearshape", width: side) }
-              if self.outputKeyEnabled { self.key("character.bubble", width: side) }
+              if self.showOutputLanguageButton { self.translatePreview(width: side) }
               Spacer(minLength: 0)
-              if self.showAIButton {
+              if self.showsAI {
                 self.key("sparkles", width: side)
                   .opacity(self.hasUsableLLMModel ? 1 : 0.42)
               }
@@ -240,8 +242,8 @@ private struct KeyboardTestPreview: View {
     HStack(spacing: 6) {
       if self.showExtraGlobeKey || self.systemSwitchRequired { self.key("globe", width: 48) }
       if self.showSettingsKey { self.key("gearshape", width: 48) }
-      if self.outputKeyEnabled { self.translatePreview }
-      if self.showAIButton {
+      if self.showOutputLanguageButton { self.translatePreview(width: 48) }
+      if self.showsAI {
         self.key("sparkles", width: 48)
           .opacity(self.hasUsableLLMModel ? 1 : 0.42)
       }
@@ -252,16 +254,12 @@ private struct KeyboardTestPreview: View {
     .frame(height: 45)
   }
 
-  private var translatePreview: some View {
+  private func translatePreview(width: CGFloat) -> some View {
     Button { KeyboardHaptics.key() } label: {
-      VStack(spacing: 0) {
-        Image(systemName: "translate").font(.system(size: 17))
-        Text("AUTO").font(.system(size: 8, weight: .bold, design: .rounded))
-      }
-      .foregroundStyle(.primary)
-      .frame(width: 48, height: 45)
-      .background(Color(uiColor: KeyboardPalette.keyFill),
-                  in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+      KeyboardOutputPreviewGlyph(kind: self.kind)
+        .frame(width: width, height: KeyboardLayoutGeometry.keyHeight)
+        .background(Color(uiColor: KeyboardPalette.keyFill),
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Output language preview")

@@ -17,6 +17,8 @@ struct KeyboardLayoutPreview: View {
   private var showExtraGlobeKey = false
   @AppStorage(SharedKey.needsInputModeSwitchKey, store: AppGroup.sharedDefaults ?? .standard)
   private var systemSwitchRequired = false
+  @AppStorage(SharedKey.keyboardShowSettingsKey, store: AppGroup.sharedDefaults ?? .standard)
+  private var showSettingsKey = true
   @AppStorage(SharedKey.keyboardShowOutputLanguageButton, store: AppGroup.sharedDefaults ?? .standard)
   private var showOutputKey = true
   @AppStorage(SharedKey.keyboardShowAIButton, store: AppGroup.sharedDefaults ?? .standard)
@@ -28,6 +30,12 @@ struct KeyboardLayoutPreview: View {
     store: UserDefaults(suiteName: AppGroup.identifier)
   )
   private var letterArrangementRaw = LetterKeyArrangement.qwertz.rawValue
+
+  private var showsAI: Bool {
+    KeyboardPreviewPolicy.showsAI(
+      kind: self.kind, enabled: self.showAIKey, hasUsableModel: self.hasUsableLLMModel
+    )
+  }
 
   private var letters: [[String]] {
     (LetterKeyArrangement(rawValue: self.letterArrangementRaw) ?? .qwertz).rows
@@ -85,8 +93,10 @@ struct KeyboardLayoutPreview: View {
       ZStack(alignment: .top) {
         HStack(alignment: .bottom, spacing: Self.keySpacing) {
           if self.showExtraGlobeKey { self.symbolKey("globe", width: Self.sideKeyWidth) }
-          self.symbolKey("gearshape", width: Self.sideKeyWidth)
+          if self.showSettingsKey { self.symbolKey("gearshape", width: Self.sideKeyWidth) }
+          if self.showOutputKey { self.outputKey(width: Self.sideKeyWidth) }
           Spacer(minLength: 0)
+          if self.showsAI { self.symbolKey("sparkles", width: Self.sideKeyWidth) }
           self.symbolKey("delete.left", width: Self.sideKeyWidth)
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
@@ -107,11 +117,9 @@ struct KeyboardLayoutPreview: View {
     VStack(spacing: Self.rowSpacing) {
       HStack(spacing: Self.keySpacing) {
         if self.showExtraGlobeKey { self.symbolKey("globe", width: Self.sideKeyWidth) }
-        self.symbolKey("gearshape", width: Self.sideKeyWidth, shape: .pill)
-        if self.showOutputKey {
-          self.symbolKey("character.bubble", width: Self.sideKeyWidth)
-        }
-        if self.showAIKey {
+        if self.showSettingsKey { self.symbolKey("gearshape", width: Self.sideKeyWidth, shape: .pill) }
+        if self.showOutputKey { self.outputKey(width: Self.sideKeyWidth) }
+        if self.showsAI {
           self.symbolKey("sparkles", width: Self.sideKeyWidth)
             .opacity(self.hasUsableLLMModel ? 1 : 0.42)
         }
@@ -145,11 +153,9 @@ struct KeyboardLayoutPreview: View {
         if self.showExtraGlobeKey || self.systemSwitchRequired {
           self.symbolKey("globe", width: 38)
         }
-        self.symbolKey("gearshape", width: 38)
-        if self.showOutputKey {
-          self.symbolKey("character.bubble", width: 38)
-        }
-        if self.showAIKey {
+        if self.showSettingsKey { self.symbolKey("gearshape", width: 38) }
+        if self.showOutputKey { self.outputKey(width: 38) }
+        if self.showsAI {
           self.symbolKey("sparkles", width: 38)
             .opacity(self.hasUsableLLMModel ? 1 : 0.42)
         }
@@ -209,6 +215,12 @@ struct KeyboardLayoutPreview: View {
       ForEach(characters, id: \.self) { self.textKey($0, width: nil) }
     }
     .padding(.horizontal, inset ?? Self.edgeInset)
+  }
+
+  private func outputKey(width: CGFloat) -> some View {
+    KeyboardOutputPreviewGlyph(kind: self.kind)
+      .frame(width: width, height: Self.keyHeight)
+      .background(Self.keyFill, in: RoundedRectangle(cornerRadius: Self.keyRadius, style: .continuous))
   }
 
   private func emojiKey(width: CGFloat) -> some View {

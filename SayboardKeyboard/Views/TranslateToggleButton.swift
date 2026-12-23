@@ -44,10 +44,6 @@ struct TranslateToggleButton: View {
     VoiceOutputTarget(rawValue: self.targetRawValue) ?? .original
   }
 
-  private var currentLabel: String {
-    self.target.abbreviatedLabel(customLanguage: self.customLanguage)
-  }
-
   var body: some View {
     Button {
       if let held = self.lastSettingsHold, Date().timeIntervalSince(held) < 0.65 {
@@ -69,13 +65,10 @@ struct TranslateToggleButton: View {
       SharedSettings().synchronize()
       FeatureDiagnostics.record(.voiceOutput, .selected)
     } label: {
-      VStack(spacing: 0) {
-        Image(systemName: "translate")
-          .font(.system(size: 17.kbScaled))
-        Text(verbatim: self.currentLabel)
-          .font(.system(size: 8.kbScaled, weight: .bold, design: .rounded))
-      }
-      .foregroundStyle(self.target == .original ? Color.primary : Color.accentColor)
+      KeyboardOutputControlLabel(
+        target: self.target, customLanguage: self.customLanguage,
+        iconSize: 17.kbScaled, captionSize: 8.kbScaled
+      )
     }
     .buttonStyle(TranslateKeyStyle(
       fixedWidth: self.fixedWidth,

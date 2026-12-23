@@ -1389,7 +1389,9 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('voicePunctuationEnabled', settings)
         self.assertIn('VoicePunctuationPolicy.render(', speech)
         self.assertIn('get { self.keyboardShowAIButton }', settings)
-        self.assertIn('abbreviatedLabel(customLanguage:', language_button)
+        self.assertIn('KeyboardOutputControlLabel(', language_button)
+        self.assertIn('abbreviatedLabel(customLanguage:',
+                      read("Shared/KeyboardOutputControlLabel.swift"))
         self.assertIn('Menu {', output)
         self.assertNotIn('copyFinalTextToClipboardIfEnabled', keyboard + llm_keyboard)
         self.assertIn('UIPasteboard.general.string = result', llm_keyboard)
