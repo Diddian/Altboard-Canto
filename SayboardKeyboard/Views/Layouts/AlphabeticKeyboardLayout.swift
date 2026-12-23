@@ -479,6 +479,9 @@ struct AlphabeticKeyboardLayout: View {
       } else if let shorthand,
                 !self.keyboardState.showLLMActions,
                 !self.showsTypingCandidateStrip || self.keyboardState.recoverableDictationPreview != nil {
+        if self.keyboardState.recoverableDictationPreview == nil {
+          self.idleCantoneseModeKey
+        }
         self.hongKongShorthandCell(shorthand)
         if self.keyboardState.recoverableDictationPreview != nil {
           SavedDictationRecoveryButton(keyboardState: self.keyboardState)
@@ -518,13 +521,17 @@ struct AlphabeticKeyboardLayout: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
       } else if self.showsLetterCandidates && !self.swipeAlternatives.isEmpty {
+        self.idleCantoneseModeKey
         self.swipeCandidateStrip
       } else if self.showsLetterCandidates && !self.nextCantoneseWords.isEmpty {
+        self.idleCantoneseModeKey
         self.nextCantoneseCandidateStrip
       } else if self.showsLetterCandidates && !self.nextLatinWords.isEmpty {
+        self.idleCantoneseModeKey
         self.nextLatinCandidateStrip
       } else if let emoji = self.committedTypingEmoji, self.activeLatinWord == nil,
                 let context = self.proxy.documentContextBeforeInput() {
+        self.idleCantoneseModeKey
         self.typingEmojiCell(emoji, context: context)
         Spacer(minLength: 0)
       } else {
@@ -537,13 +544,7 @@ struct AlphabeticKeyboardLayout: View {
           }
 
           if self.offersCantonese {
-            ChineseInputModeKey(
-              mode: self.chineseMode,
-              locked: self.chineseModeLocked,
-              fixedWidth: self.chrome.sideButtonWidth,
-              onTap: self.cycleChineseMode,
-              onToggleLock: self.toggleChineseModeLock
-            )
+            self.cantoneseModeKey
           }
 
         }
@@ -621,6 +622,28 @@ struct AlphabeticKeyboardLayout: View {
     .padding(.horizontal, Self.edgeInset.kbScaled)
     .frame(height: KeyboardChromeMetrics.keyHeight)
     .transaction { $0.animation = nil }
+  }
+
+  private var cantoneseModeKey: some View {
+    ChineseInputModeKey(
+      mode: self.chineseMode, locked: self.chineseModeLocked,
+      fixedWidth: self.chrome.sideButtonWidth,
+      onTap: self.cycleChineseMode, onToggleLock: self.toggleChineseModeLock
+    )
+  }
+
+  // Optional post-commit suggestions may outlive a caret pause. They must not
+  // strand the input-method control, but active preedit still owns the strip.
+  @ViewBuilder
+  private var idleCantoneseModeKey: some View {
+    if InputMethodCatalog.showsAlongsideIdleSuggestions(
+      cantoneseAvailable: self.offersCantonese,
+      hasActiveTypingInteraction: self.hasActiveLetterComposition
+        || self.showsCandidateGrid || self.isCursorTracking,
+      showsVoiceStatus: self.keyboardState.showsVoiceStatus
+    ) {
+      self.cantoneseModeKey
+    }
   }
 
   private func toggleCandidateGrid() {

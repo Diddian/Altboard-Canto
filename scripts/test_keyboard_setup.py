@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import pathlib
+import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -68,7 +69,9 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn("InputMethodCatalog.isAvailable(", availability)
         self.assertIn("asciiOnly: self.keyboardState.hostInputTraits.usesASCIITypingOnly", availability)
         self.assertIn("guard self.offersCantonese else { return .phonetic }", layout)
-        self.assertRegex(layout, r"if self\.offersCantonese \{\s+ChineseInputModeKey\(")
+        self.assertRegex(layout, r"if self\.offersCantonese \{\s+self\.cantoneseModeKey")
+        self.assertIn("cantoneseAvailable: self.offersCantonese", layout)
+        self.assertEqual(layout.count("ChineseInputModeKey("), 1)
         for action, write in (("toggleChineseModeLock", "self.chineseModeLocked.toggle()"),
                               ("cycleChineseMode", "self.chineseModeRaw = next.rawValue")):
             function = layout.split(f"private func {action}()", 1)[1].split("private func", 1)[0]
@@ -92,6 +95,33 @@ class KeyboardSetupTests(unittest.TestCase):
         )[0]
         for clear in ("self.clearComposition()", "self.clearShapeComposition()"):
             self.assertIn(clear, epoch)
+
+    def test_committed_suggestions_keep_the_existing_mode_control_reachable(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        toolbar = layout.split("private var toolbar:", 1)[1].split(
+            "private var cantoneseModeKey:", 1
+        )[0]
+        self.assertEqual(toolbar.count("self.idleCantoneseModeKey"), 5)
+        for surface in ("self.swipeCandidateStrip", "self.nextCantoneseCandidateStrip",
+                        "self.nextLatinCandidateStrip", "self.typingEmojiCell(emoji, context: context)"):
+            self.assertRegex(toolbar, r"self\.idleCantoneseModeKey\s+" + re.escape(surface))
+        self.assertRegex(toolbar, r"recoverableDictationPreview == nil \{\s+"
+                                  r"self\.idleCantoneseModeKey\s+\}\s+self\.hongKongShorthandCell")
+        active = toolbar.split("self.candidateStrip(shorthand: shorthand)", 1)[1].split(
+            "self.swipeAlternatives.isEmpty {", 1
+        )[0]
+        self.assertNotIn("self.idleCantoneseModeKey", active)
+        self.assertIn("self.dismissCandidates()", active)
+        helper = layout.split("private var idleCantoneseModeKey:", 1)[1].split(
+            "private func toggleCandidateGrid", 1
+        )[0]
+        for gate in ("self.hasActiveLetterComposition", "self.showsCandidateGrid",
+                     "self.isCursorTracking", "self.keyboardState.showsVoiceStatus"):
+            self.assertIn(gate, helper)
+        self.assertIn("self.cantoneseModeKey", helper)
+        self.assertIn("onTap: self.cycleChineseMode, onToggleLock: self.toggleChineseModeLock", layout)
+        self.assertIn("self.swipeAlternatives.prefix(3)", layout)
+        self.assertIn("let width = geometry.size.width / 3", layout)
 
     def test_setup_messages_have_real_core_language_translations(self):
         catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())

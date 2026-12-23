@@ -62,6 +62,12 @@ enum InputMethodCatalog {
       != isAvailable(for: current, asciiOnly: asciiOnly)
   }
 
+  static func showsAlongsideIdleSuggestions(
+    cantoneseAvailable: Bool, hasActiveTypingInteraction: Bool, showsVoiceStatus: Bool
+  ) -> Bool {
+    cantoneseAvailable && !hasActiveTypingInteraction && !showsVoiceStatus
+  }
+
   static func available(for preferredLanguages: [String]) -> [InputMethodDescriptor] {
     methods.filter { preferredLanguages.contains($0.languageTag) }
   }

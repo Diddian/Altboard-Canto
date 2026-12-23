@@ -49,6 +49,18 @@ enum KeyboardSetupSmoke {
       precondition(mode.next == next)
     }
 
+    for cantoneseAvailable in [false, true] {
+      for hasActiveTypingInteraction in [false, true] {
+        for showsVoiceStatus in [false, true] {
+          precondition(InputMethodCatalog.showsAlongsideIdleSuggestions(
+            cantoneseAvailable: cantoneseAvailable,
+            hasActiveTypingInteraction: hasActiveTypingInteraction,
+            showsVoiceStatus: showsVoiceStatus
+          ) == (cantoneseAvailable && !hasActiveTypingInteraction && !showsVoiceStatus))
+        }
+      }
+    }
+
     precondition(progress(OnboardingRecord()).currentStep == .inputMethod)
     var record = OnboardingRecord()
     record.pass(.inputMethod)
