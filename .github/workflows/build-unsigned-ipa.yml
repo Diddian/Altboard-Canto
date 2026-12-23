@@ -9,6 +9,7 @@ on:
       - preview/altcanto-308-coherent-translation
       - preview/altcanto-312-candidate-clarity
       - preview/altcanto-313-language-meaning
+      - preview/altcanto-314-canonical-place-artifact
   workflow_dispatch:
   pull_request:
     branches:
@@ -62,6 +63,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-314-canonical-place-artifact' &&
+      startsWith(github.event.head_commit.message, 'build: altcanto 314 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-313-language-meaning' &&
       startsWith(github.event.head_commit.message, 'build: altcanto 313 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' &&
@@ -73,28 +76,42 @@ jobs:
     permissions:
       contents: write
     runs-on: >-
-      ${{ (github.ref == 'refs/heads/polish/companion-appearance-20261222' ||
+      ${{ github.ref == 'refs/heads/preview/altcanto-314-canonical-place-artifact' && 'macos-15' ||
+           (github.ref == 'refs/heads/polish/companion-appearance-20261222' ||
            github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' ||
            github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' ||
            github.ref == 'refs/heads/preview/altcanto-313-language-meaning') && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
     env:
-      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
+      ALT_CANTO_XCODE_VERSION: ${{ github.ref == 'refs/heads/preview/altcanto-314-canonical-place-artifact' && '26.3' || '26.2' }}
+      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-314-canonical-place-artifact' && '314' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
 
-      - name: Select Xcode 26.2
+      - name: Select pinned Xcode version
         run: |
           set -euo pipefail
-          XCODE="/Applications/Xcode_26.2.app/Contents/Developer"
+          XCODE="/Applications/Xcode_$ALT_CANTO_XCODE_VERSION.app/Contents/Developer"
           if [ ! -d "$XCODE" ]; then
-            echo "ERROR: Xcode 26.2 unavailable on this runner"
+            echo "ERROR: Xcode $ALT_CANTO_XCODE_VERSION unavailable on this runner"
             ls -d /Applications/Xcode*.app 2>/dev/null || true
             exit 1
           fi
+          if [[ "$GITHUB_REF" == "refs/heads/preview/altcanto-314-canonical-place-artifact" ]]; then
+            test "$(uname -m)" = "arm64"
+            # Ensure the build-only commit changes no product source.
+            test "$(git rev-parse HEAD^)" = "98bfc2c4aa7ff1dd0c02e43d634e2934ef3bfa53"
+            diff -u <(printf '%s\n' .github/workflows/build-unsigned-ipa.yml scripts/test_development_delivery.py) \
+              <(git diff-tree --no-commit-id --name-only -r HEAD)
+          fi
           sudo xcode-select -s "$XCODE"
-          xcodebuild -version
+          xcodebuild -version | tee "$RUNNER_TEMP/altcanto-selected-xcode"
+          grep -Fx "Xcode $ALT_CANTO_XCODE_VERSION" "$RUNNER_TEMP/altcanto-selected-xcode"
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Verify development download contracts
         run: python3 -m unittest discover -s scripts -p 'test_development_delivery.py'
@@ -118,7 +135,8 @@ jobs:
             Shared/LatinSpeechCorrectionLearning.swift Shared/HistoryRecord.swift \
             Sayboard/Services/CantoneseOutput.swift scripts/check-translation-source-coherence.swift
           "$RUNNER_TEMP/translation-source-coherence"
-          if [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-313-language-meaning" ]]; then
+          if [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-313-language-meaning" ||
+                "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-314-canonical-place-artifact" ]]; then
             python3 -m unittest discover -s scripts -p 'test_cantonese_target_quality.py'
             python3 -m unittest discover -s scripts -p 'test_cantonese_german_meaning.py'
             python3 -m unittest discover -s scripts -p 'test_cantonese_voice_path.py'
@@ -569,7 +587,7 @@ jobs:
           path: |
             ~/Library/Caches/org.swift.swiftpm/repositories
             ${{ runner.temp }}/AltboardDerived/SourcePackages/repositories
-          key: swiftpm-repositories-v1-${{ runner.arch == 'ARM64' && 'macos-26-arm64' || 'macos-15-intel' }}-xcode-26.2-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
+          key: swiftpm-repositories-v1-${{ runner.arch == 'ARM64' && 'macos-26-arm64' || 'macos-15-intel' }}-xcode-${{ env.ALT_CANTO_XCODE_VERSION }}-${{ hashFiles('project.yml', 'Packages/**/Package.swift') }}
 
       - name: Compile for physical iPhone without code signing
         shell: bash
@@ -713,6 +731,8 @@ jobs:
             IPA_NAME="AltCanto-Board-312-${GITHUB_SHA:0:7}.ipa"
           elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-313-language-meaning" ]]; then
             IPA_NAME="AltCanto-Board-313-${GITHUB_SHA:0:7}.ipa"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-314-canonical-place-artifact" ]]; then
+            IPA_NAME="AltCanto-Board-314-${GITHUB_SHA:0:7}.ipa"
           fi
           IPA="dist/$IPA_NAME"
           cp dist/Altboard-Canto-SideStore.ipa "$IPA"
@@ -732,23 +752,32 @@ jobs:
       - name: Link the Actions download
         env:
           ARTIFACT_URL: ${{ steps.ipa.outputs.artifact-url }}
+          PACKAGED_IPA: ${{ steps.package.outputs.ipa_path }}
         shell: bash
         run: |
           set -euo pipefail
           test -n "$ARTIFACT_URL"
           {
-            echo "### Development build #$GITHUB_RUN_NUMBER"
+            echo "### Development build #${ALT_CANTO_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
             echo "[Download IPA from this run]($ARTIFACT_URL) (GitHub sign-in required)"
             echo "Source: \`$GITHUB_SHA\`"
+            if [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-314-canonical-place-artifact" ]]; then
+              echo "IPA SHA-256: \`$(shasum -a 256 "$PACKAGED_IPA" | awk '{print $1}')\`"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish direct development IPA download
+        if: github.ref != 'refs/heads/preview/altcanto-314-canonical-place-artifact'
         env:
           GH_TOKEN: ${{ github.token }}
           IPA_NAME: ${{ steps.package.outputs.ipa_name }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-314-canonical-place-artifact" ]]; then
+            echo "Artifact-only preview: no release was created."
+            exit 0
+          fi
           TAG="altboard-canto-dev-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           IPA="dist/$IPA_NAME"
           test -s "$IPA"
