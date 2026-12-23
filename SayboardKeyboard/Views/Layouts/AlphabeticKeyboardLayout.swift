@@ -863,7 +863,16 @@ struct AlphabeticKeyboardLayout: View {
       let corrected = self.usesShapeMode || prioritizesChinese ? nil
         : EnglishCaseSuggestion.replacement(for: self.currentLiteral)
       let phrase = prioritizesChinese ? nil : self.currentLatinPhrase
-      let phraseContext = phrase == nil ? nil : self.proxy.documentContextBeforeInput()
+      let typedContext = self.proxy.documentContextBeforeInput()
+      let phraseContext = phrase == nil ? nil : typedContext
+      let visiblePhrase = phrase.flatMap { LatinWordSuggestions.shared.canSuggest($0.replacement) ? $0 : nil }
+      let visibleCase = LatinPhraseSuggestionPolicy.distinctCaseCorrection(
+        corrected.flatMap { LatinWordSuggestions.shared.canSuggest($0) ? $0 : nil },
+        phrase: visiblePhrase?.replacement
+      )
+      let emoji = self.typingEmojiIndexReady && !self.usesShapeMode
+        && !self.isCursorTracking && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
+        ? typedContext.flatMap { context in EmojiCatalog.typingMatch(before: context) } : nil
       let phraseEpoch = self.keyboardState.documentEpoch
       let learnable = self.learnableLatinWord
       let hideLatinLiteral = CantonesePhraseCommitPolicy.hidesLatinLiteral(
@@ -913,25 +922,22 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          if let phrase, let phraseContext,
-             LatinWordSuggestions.shared.canSuggest(phrase.replacement) {
+          if let phrase = visiblePhrase, let phraseContext {
             self.suggestionCell(phrase.replacement, width: width, showDivider: true) {
               self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)
             }
           }
 
-          if let corrected, LatinWordSuggestions.shared.canSuggest(corrected) {
-            self.suggestionCell(corrected, width: width, showDivider: true) {
-              self.chooseLatinSuggestion(corrected)
-            }
+          // The Latin strip has three visible slots. Preserve literal + top text
+          // proposal + exact emoji; show secondary casing beyond that if needed.
+          if let emoji, let typedContext, !prioritizesChinese || self.candidates.isEmpty {
+            self.typingEmojiCell(emoji, context: typedContext, width: width)
           }
 
-          if self.typingEmojiIndexReady, !prioritizesChinese, !self.usesShapeMode,
-             !self.isCursorTracking,
-             !self.keyboardState.hostInputTraits.disallowsAutoCorrection,
-             let context = self.proxy.documentContextBeforeInput(),
-             let emoji = EmojiCatalog.typingMatch(before: context) {
-            self.typingEmojiCell(emoji, context: context, width: width)
+          if let visibleCase {
+            self.suggestionCell(visibleCase, width: width, showDivider: true) {
+              self.chooseLatinSuggestion(visibleCase)
+            }
           }
 
           ForEach(Array(self.shapeCandidates.enumerated()), id: \.offset) { _, candidate in
@@ -940,18 +946,25 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          ForEach(Array(self.candidates.enumerated()), id: \.offset) { _, candidate in
+          ForEach(Array(self.candidates.enumerated()), id: \.offset) { index, candidate in
             self.suggestionCell(
               candidate.text, width: width, showDivider: true,
               pronunciationHints: candidate.pronunciationHints
             ) {
               self.choose(candidate)
             }
+            // Do not hide an exact tap-only emoji in mixed Cantonese typing.
+            // Keep the first Chinese result ahead of it and other results intact.
+            if index == 0, prioritizesChinese, let emoji, let typedContext {
+              self.typingEmojiCell(emoji, context: typedContext, width: width)
+            }
           }
 
           if (!prioritizesChinese || self.showsSpellingCorrections) && self.chineseMode != .stroke {
             let distinct = self.latinSuggestions.filter {
-              $0.text.caseInsensitiveCompare(phrase?.replacement ?? "") != .orderedSame
+              LatinPhraseSuggestionPolicy.isDistinctCompletion(
+                $0.text, from: [visiblePhrase?.replacement, visibleCase].compactMap { $0 }
+              )
             }
             ForEach(Array(distinct.enumerated()), id: \.offset) { _, suggestion in
               self.suggestionCell(suggestion.text, width: width, showDivider: true) {

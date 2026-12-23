@@ -52,6 +52,12 @@ struct VerifyLatinPhraseSuggestions {
     precondition(P.contextualSuggestion(before: "really unkown", variants: variants) == nil)
     precondition(P.contextualSuggestion(before: "@broken hert", variants: variants) == nil)
     precondition(!P.isContextualReplacement("bule winter lgiht", with: "blue winter light"))
-    print("Latin phrase policy checks passed")
+    precondition(P.distinctCaseCorrection("Hong Kong", phrase: "HONG KONG") == nil)
+    precondition(P.distinctCaseCorrection("German", phrase: nil) == "German")
+    precondition(P.distinctCaseCorrection("Straße", phrase: "Straßenbahn") == "Straße")
+    precondition(!P.isDistinctCompletion("gErMaN", from: ["German"]))
+    precondition(P.isDistinctCompletion("Gitarre", from: ["Gitarren", "Guitar"]))
+    precondition(P.isDistinctCompletion("結他", from: ["吉他"]))
+    print("Latin phrase and distinct candidate checks passed")
   }
 }

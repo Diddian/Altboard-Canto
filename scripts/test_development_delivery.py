@@ -193,6 +193,23 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
         self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 308 ')", WORKFLOW)
 
+    def test_candidate_clarity_preview_never_changes_default_release(self):
+        ref = "refs/heads/preview/altcanto-312-candidate-clarity"
+        self.env["GITHUB_REF"] = ref
+        self.env["ALT_CANTO_BUILD_NUMBER"] = "312"
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-312-aaaaaaa.ipa")
+        self.run_step("Publish direct development IPA download")
+        args = json.loads((self.root / "gh.jsonl").read_text())
+        self.assertEqual(args[:4], ["release", "create", "altcanto-board-test-312-12345-1",
+                                   outputs["ipa_path"]])
+        self.assertEqual(args[args.index("--target") + 1], SHA)
+        self.assertIn("Candidate Clarity Preview #312", args[args.index("--title") + 1])
+        self.assertIn("--prerelease", args)
+        self.assertIn("--latest=false", args)
+        self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 312 ')", WORKFLOW)
+
     def test_missing_artifact_url_is_not_advertised(self):
         self.env["ARTIFACT_URL"] = ""
         self.run_step("Link the Actions download", succeeds=False)

@@ -18,10 +18,26 @@ class PhraseSuggestionsTest(unittest.TestCase):
         self.assertIn("prioritizesChinese ? nil : self.currentLatinPhrase", strip)
         self.assertIn("self.suggestionCell(phrase.replacement", strip)
         self.assertIn("self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)", strip)
-        self.assertIn("caseInsensitiveCompare(phrase?.replacement", strip)
+        self.assertIn("LatinPhraseSuggestionPolicy.isDistinctCompletion(", strip)
+        self.assertIn("[visiblePhrase?.replacement, visibleCase].compactMap", strip)
         self.assertNotIn("LatinPhraseSuggestionPolicy", layout.split(
             "private func applyAutomaticLatinCorrection", 1
         )[1].split("private func handleReturn", 1)[0])
+
+    def test_exact_emoji_stays_visible_beside_text_or_first_cantonese_candidate(self):
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        strip = layout.split("private func candidateStrip(", 1)[1].split(
+            "private var expandedLatinCandidateGrid:", 1
+        )[0]
+        self.assertIn("geometry.size.width / 3", strip)
+        self.assertIn("self.typingEmojiCell(emoji, context: typedContext", strip)
+        self.assertLess(strip.index("self.suggestionCell(phrase.replacement"),
+                        strip.index("self.typingEmojiCell(emoji, context: typedContext"))
+        self.assertLess(strip.index("self.typingEmojiCell(emoji, context: typedContext"),
+                        strip.index("self.suggestionCell(visibleCase"))
+        self.assertIn("if index == 0, prioritizesChinese, let emoji, let typedContext", strip)
+        self.assertIn("!prioritizesChinese || self.candidates.isEmpty", strip)
+        self.assertIn("distinctCaseCorrection(", strip)
 
     def test_stale_host_cursor_and_selection_are_checked_before_writes(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")

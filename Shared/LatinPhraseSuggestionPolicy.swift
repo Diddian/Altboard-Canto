@@ -8,6 +8,17 @@ enum LatinPhraseSuggestionPolicy {
     let replacement: String
   }
 
+  /// A whole-phrase action subsumes the same case-only target. Compare only
+  /// displayed actions; hidden preferences are already applied at the caller.
+  static func distinctCaseCorrection(_ correction: String?, phrase: String?) -> String? {
+    guard let correction, isDistinctCompletion(correction, from: [phrase].compactMap({ $0 })) else { return nil }
+    return correction
+  }
+
+  static func isDistinctCompletion(_ candidate: String, from displayed: [String]) -> Bool {
+    !displayed.contains { candidate.caseInsensitiveCompare($0) == .orderedSame }
+  }
+
   private static let phrases = [
     "black heart", "broken heart", "red heart", "white heart", "blue heart",
     "green heart", "purple heart", "yellow heart", "good morning", "good night",

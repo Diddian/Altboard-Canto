@@ -20,6 +20,12 @@
             "state": "translated",
             "value": "Deine Tastatur einrichten"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打造适合你的键盘"
+          }
         }
       }
     },
@@ -41,6 +47,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle deine Eingabemethode. Danach kannst du Diktieren einrichten oder direkt offline tippen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先选择打字方式。接下来可以设置语音听写，也可以直接开始离线打字。"
           }
         }
       }
@@ -64,6 +76,12 @@
             "state": "translated",
             "value": "Tipp-Sprachen und Eingabemethoden"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字语言与输入法"
+          }
         }
       }
     },
@@ -85,6 +103,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tipp-Sprachen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字语言"
           }
         }
       }
@@ -108,6 +132,12 @@
             "state": "translated",
             "value": "Wie tippst du Chinesisch?"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你平时如何输入中文？"
+          }
         }
       }
     },
@@ -129,6 +159,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick und Cangjie unterstützen Codes der dritten und fünften Generation. Du musst keine Generation auswählen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速成和仓颉均支持第三代和第五代编码，无需预先选择代数。"
           }
         }
       }
@@ -152,6 +188,12 @@
             "state": "translated",
             "value": "Gib den Code oder die Radikale für 你 ein. Bei Strichen reichen die ersten fünf. Nur bei genauer Übereinstimmung wird eine Methode vorgeschlagen."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入你平时用来打“你”的编码或字根。如果使用笔画输入，请输入前五笔。只有完全匹配时才会推荐输入法。"
+          }
         }
       }
     },
@@ -173,6 +215,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zum Beispiel: nei5, OF, ONF oder 丿丨丿乛丨"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：nei5、OF、ONF 或 丿丨丿乛丨"
           }
         }
       }
@@ -196,6 +244,12 @@
             "state": "translated",
             "value": "Diese Methode verwenden"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用此输入法"
+          }
         }
       }
     },
@@ -217,6 +271,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine genaue Übereinstimmung. Du kannst oben eine Methode wählen. Dieses kurze Beispiel erkennt nicht jede Schreibweise oder Generation."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时没有完全匹配的结果。你可以直接选择上方任意输入法；仅凭这个示例无法识别所有拼写或代数。"
           }
         }
       }
@@ -240,6 +300,12 @@
             "state": "translated",
             "value": "Unsicher? Probiere ein Zeichen"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不确定？试着输入一个字"
+          }
         }
       }
     },
@@ -261,6 +327,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diktieren hinzufügen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加语音听写"
           }
         }
       }
@@ -284,6 +356,12 @@
             "state": "translated",
             "value": "Wähle deine gesprochenen Sprachen unabhängig von deinen Tipp-Sprachen. Diktieren braucht ein Sprachmodell; Tippen nicht."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择你使用的口语语言。打字语言仍独立设置。语音听写需要语音模型，打字则不需要。"
+          }
         }
       }
     },
@@ -305,6 +383,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ohne Download mit Tippen beginnen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无需下载，直接开始打字"
           }
         }
       }
@@ -328,6 +412,12 @@
             "state": "translated",
             "value": "Ich habe AltCanto Board über die Globus-Taste gewählt und hier getippt"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已使用地球仪键选择 AltCanto Board，并在这里试着输入了文字"
+          }
         }
       }
     },
@@ -349,6 +439,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Du hast die Tippeinrichtung bestätigt. Diktieren kannst du später hinzufügen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已确认打字设置。之后可以再添加语音听写。"
           }
         }
       }
@@ -372,6 +468,12 @@
             "state": "translated",
             "value": "Wähle AltCanto Board über die Globus-Taste, tippe einige Zeichen und bestätige unten. Zum Tippen ist kein Vollzugriff nötig."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用地球仪键选择 AltCanto Board，输入几个字后在下方确认。打字不需要“完全访问”权限。"
+          }
         }
       }
     },
@@ -393,6 +495,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kantonesische Lautschrift · 粵語拼音"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粤语拼音"
           }
         }
       }
@@ -416,6 +524,12 @@
             "state": "translated",
             "value": "Quick · 速成"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速成"
+          }
         }
       }
     },
@@ -437,6 +551,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cangjie · 倉頡"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仓颉"
           }
         }
       }
@@ -460,6 +580,12 @@
             "state": "translated",
             "value": "Striche · 筆畫"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "笔画"
+          }
         }
       }
     },
@@ -481,6 +607,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tippe auf die Vorschautasten, um die Haptik zu testen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点预览按键以测试触感反馈。"
           }
         }
       }
@@ -504,6 +636,12 @@
             "state": "translated",
             "value": "Wortvorschläge"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词语建议"
+          }
         }
       }
     },
@@ -525,6 +663,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wörter suchen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜索词语"
           }
         }
       }
@@ -548,6 +692,12 @@
             "state": "translated",
             "value": "Tastaturdaten sind nicht verfügbar."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "键盘数据暂不可用。"
+          }
         }
       }
     },
@@ -569,6 +719,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wortvorschläge konnten nicht aktualisiert werden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法更新词语建议。"
           }
         }
       }
@@ -592,6 +748,12 @@
             "state": "translated",
             "value": "Gelernte Vorschläge zurücksetzen?"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置已学习的词语建议？"
+          }
         }
       }
     },
@@ -613,6 +775,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurücksetzen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置"
           }
         }
       }
@@ -636,6 +804,12 @@
             "state": "translated",
             "value": "Gelernte und ausgeblendete Wörter, Tipppräferenzen und Touch-Kalibrierung werden gelöscht. Sprachkorrekturen bleiben erhalten."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除已学习和已隐藏的词语、打字偏好及触控校准数据。保留语音纠正记录。"
+          }
         }
       }
     },
@@ -657,6 +831,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ ausblenden"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏“%@”"
           }
         }
       }
@@ -680,6 +860,12 @@
             "state": "translated",
             "value": "Einblenden"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消隐藏"
+          }
         }
       }
     },
@@ -701,6 +887,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ einblenden"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消隐藏“%@”"
           }
         }
       }
@@ -724,6 +916,12 @@
             "state": "translated",
             "value": "Ausgeblendete Wörter"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隐藏的词语"
+          }
         }
       }
     },
@@ -745,6 +943,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine gelernten Wörter gefunden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到已学习的词语。"
           }
         }
       }
@@ -768,6 +972,12 @@
             "state": "translated",
             "value": "Gelernte Vorschläge"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已学习的词语建议"
+          }
         }
       }
     },
@@ -789,6 +999,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "„Vergessen“ löscht einen gelernten Eintrag. „Ausblenden“ sperrt das Wort für alle Eingabesprachen."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“忘记”会删除一条学习记录。“隐藏”会在所有打字语言中屏蔽该词的建议。"
           }
         }
       }
@@ -812,6 +1028,12 @@
             "state": "translated",
             "value": "Ausblenden"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隐藏"
+          }
         }
       }
     },
@@ -833,6 +1055,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vergessen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘记"
           }
         }
       }
@@ -856,6 +1084,12 @@
             "state": "translated",
             "value": "Gemeinsam"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共享"
+          }
         }
       }
     },
@@ -877,6 +1111,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Korrekturen und Vorschläge exportieren (JSON)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出纠正记录与词语建议（JSON）"
           }
         }
       }
@@ -900,6 +1140,12 @@
             "state": "translated",
             "value": "Gelernte Vorschläge zurücksetzen"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重置已学习的词语建议"
+          }
         }
       }
     },
@@ -921,6 +1167,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Daten"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的数据"
           }
         }
       }
@@ -944,6 +1196,12 @@
             "state": "translated",
             "value": "Der Export enthält gelernte und ausgeblendete Wörter sowie Sprachkorrekturen."
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出内容包含已学习和已隐藏的词语，以及语音纠正记录。"
+          }
         }
       }
     },
@@ -966,6 +1224,12 @@
             "state": "translated",
             "value": "Weitere Rechtschreibwörterbücher"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多拼写词典"
+          }
         }
       }
     },
@@ -987,6 +1251,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blende zuerst ein Wort wieder ein, um ein anderes auszublenden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先取消隐藏一个词语，再隐藏其他词语。"
           }
         }
       }

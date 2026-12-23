@@ -21,6 +21,12 @@
             "state": "translated",
             "value": "儲存空間及用量"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存储空间与用量"
+          }
         }
       }
     },
@@ -43,6 +49,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "iPhone 儲存空間"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备存储空间"
           }
         }
       }
@@ -67,6 +79,12 @@
             "state": "translated",
             "value": "正在計算儲存用量"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在计算存储用量"
+          }
         }
       }
     },
@@ -89,6 +107,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "重新計算儲存用量"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新存储用量"
           }
         }
       }
@@ -113,6 +137,12 @@
             "state": "translated",
             "value": "已用 %1$@，共 %2$@"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已使用 %1$@，共 %2$@"
+          }
         }
       }
     },
@@ -135,6 +165,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已用 %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已使用 %@"
           }
         }
       }
@@ -159,6 +195,12 @@
             "state": "translated",
             "value": "尚餘 %@"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "剩余 %@"
+          }
         }
       }
     },
@@ -181,6 +223,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "暫時無法讀取裝置容量。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂时无法获取设备容量。"
           }
         }
       }
@@ -205,6 +253,12 @@
             "state": "translated",
             "value": "無法計算儲存用量。請按重新整理再試。"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法计算存储用量。请轻点刷新后重试。"
+          }
         }
       }
     },
@@ -227,6 +281,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在計算此 iPhone 的檔案用量⋯"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在计算此 iPhone 上的文件用量…"
           }
         }
       }
@@ -251,6 +311,12 @@
             "state": "translated",
             "value": "AltCanto Board 檔案"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AltCanto Board 文件"
+          }
         }
       }
     },
@@ -273,6 +339,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "部分檔案無法讀取；此總數未包括全部檔案。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分文件无法计算用量，所示总量不完整。"
           }
         }
       }
@@ -297,6 +369,12 @@
             "state": "translated",
             "value": "部分檔案無法讀取實際佔用空間，改用檔案大小估算。"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分文件无法获取实际占用空间，因此使用估算大小。"
+          }
         }
       }
     },
@@ -319,6 +397,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到可計算用量的檔案。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未找到可计算用量的文件。"
           }
         }
       }
@@ -343,6 +427,12 @@
             "state": "translated",
             "value": "此 iPhone 的檔案"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 iPhone 上的文件"
+          }
         }
       }
     },
@@ -365,6 +455,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型項目包括下載中的檔案及待清理資料。展開項目可查看檔案。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型包含正在下载或等待清理的文件。展开条目可查看文件。"
           }
         }
       }
@@ -389,6 +485,12 @@
             "state": "translated",
             "value": "此處列出最大的檔案；總用量已包括全部可讀取檔案。"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此处显示最大的文件。总量包含所有已计算的文件。"
+          }
         }
       }
     },
@@ -411,6 +513,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "檔案數"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件数"
           }
         }
       }
@@ -435,6 +543,12 @@
             "state": "translated",
             "value": "管理本機資料"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理本地数据"
+          }
         }
       }
     },
@@ -457,6 +571,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "語音辨識模型"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音识别模型"
           }
         }
       }
@@ -481,6 +601,12 @@
             "state": "translated",
             "value": "AI 文字模型"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 文本模型"
+          }
         }
       }
     },
@@ -503,6 +629,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "已編譯模型快取"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已编译模型缓存"
           }
         }
       }
@@ -527,6 +659,12 @@
             "state": "translated",
             "value": "語音筆記"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "语音笔记"
+          }
         }
       }
     },
@@ -549,6 +687,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "會議"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议"
           }
         }
       }
@@ -573,6 +717,12 @@
             "state": "translated",
             "value": "對話草稿"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对话草稿"
+          }
         }
       }
     },
@@ -595,6 +745,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "快取及暫存檔案"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存与临时文件"
           }
         }
       }
@@ -619,6 +775,12 @@
             "state": "translated",
             "value": "設定及已學習詞彙"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置与已学习词汇"
+          }
         }
       }
     },
@@ -641,6 +803,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "診斷資料"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "诊断数据"
           }
         }
       }
@@ -665,6 +833,12 @@
             "state": "translated",
             "value": "其他 App 檔案"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他 App 文件"
+          }
         }
       }
     },
@@ -687,6 +861,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法更新儲存用量；目前顯示上次計算結果。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法刷新存储用量，正在显示上次计算的结果。"
           }
         }
       }
@@ -711,6 +891,12 @@
             "state": "translated",
             "value": "App 本體"
           }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 安装文件"
+          }
         }
       }
     },
@@ -733,6 +919,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "包括 App 本體及鍵盤共用檔案；不包括 App 以外由系統管理的空間。總數可能與 iOS 設定不同。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括 App 安装文件和键盘共享文件，不包括 App 之外由系统管理的存储空间。总量可能与 iOS 设置中的数值不同。"
           }
         }
       }

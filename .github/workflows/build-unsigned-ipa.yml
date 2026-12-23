@@ -7,6 +7,7 @@ on:
       - work/altcanto-board-suggestions
       - polish/companion-appearance-20261222
       - preview/altcanto-308-coherent-translation
+      - preview/altcanto-312-candidate-clarity
   workflow_dispatch:
   pull_request:
     branches:
@@ -60,6 +61,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' &&
+      startsWith(github.event.head_commit.message, 'build: altcanto 312 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' &&
       startsWith(github.event.head_commit.message, 'build: altcanto 308 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/polish/companion-appearance-20261222' &&
@@ -68,10 +71,11 @@ jobs:
       contents: write
     runs-on: >-
       ${{ (github.ref == 'refs/heads/polish/companion-appearance-20261222' ||
-           github.ref == 'refs/heads/preview/altcanto-308-coherent-translation') && 'macos-26' || 'macos-15-intel' }}
+           github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' ||
+           github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity') && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
     env:
-      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
+      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -91,6 +95,12 @@ jobs:
       - name: Verify development download contracts
         run: python3 -m unittest discover -s scripts -p 'test_development_delivery.py'
 
+      - name: Verify candidate strip and companion localization
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_latin_phrase_suggestions.py'
+          python3 -m unittest discover -s scripts -p 'test_interface_localizations.py'
+
       - name: Verify coherent translation and recording controls
         run: |
           set -euo pipefail
@@ -101,6 +111,7 @@ jobs:
             Shared/ConversationTurn.swift Shared/VoiceOutputOptions.swift \
             Shared/LanguagePriority.swift Shared/SpeechLanguages.swift \
             Shared/CantoneseCorrections.swift Shared/VoiceOutputScriptPolicy.swift \
+            Shared/LatinSpeechCorrectionLearning.swift Shared/HistoryRecord.swift \
             Sayboard/Services/CantoneseOutput.swift scripts/check-translation-source-coherence.swift
           "$RUNNER_TEMP/translation-source-coherence"
 
@@ -682,6 +693,8 @@ jobs:
             IPA_NAME="AltCanto-Board-UI-Preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
           elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-308-coherent-translation" ]]; then
             IPA_NAME="AltCanto-Board-308-${GITHUB_SHA:0:7}.ipa"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-312-candidate-clarity" ]]; then
+            IPA_NAME="AltCanto-Board-312-${GITHUB_SHA:0:7}.ipa"
           fi
           IPA="dist/$IPA_NAME"
           cp dist/Altboard-Canto-SideStore.ipa "$IPA"
@@ -731,6 +744,9 @@ jobs:
           elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-308-coherent-translation" ]]; then
             TRACK="Translation Preview"
             TAG="altcanto-board-test-308-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-312-candidate-clarity" ]]; then
+            TRACK="Candidate Clarity Preview"
+            TAG="altcanto-board-test-312-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           fi
           NOTES_FILE="$RUNNER_TEMP/development-release.md"
           {

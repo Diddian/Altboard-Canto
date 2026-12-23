@@ -72,6 +72,26 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 f"Expected different Chinese wording for {key}",
             )
 
+    def test_simplified_chinese_setup_and_storage_have_complete_translations(self):
+        def signature(value):
+            # Localized %@ substitutions can reorder via %1$@, %2$@, etc.
+            args = []
+            for i, match in enumerate(re.finditer(r"%(?:(\d+)\$)?(@|lld|ld|d|f|s)", value), 1):
+                args.append((int(match.group(1) or i), match.group(2)))
+            return sorted(args)
+        for path, minimum in (("Sayboard/Storage.xcstrings", 32), ("Shared/KeyboardSetup.xcstrings", 45)):
+            entries = catalog(path)["strings"]
+            self.assertGreaterEqual(len(entries), minimum)
+            for key, entry in entries.items():
+                with self.subTest(path=path, key=key):
+                    localizations = entry["localizations"]
+                    hans = localizations.get("zh-Hans", {}).get("stringUnit", {})
+                    self.assertEqual(hans.get("state"), "translated")
+                    value = hans.get("value", "")
+                    self.assertRegex(value, r"[\u3400-\u9fff]", "Expected a Chinese translation, not English fallback")
+                    self.assertEqual(signature(value), signature(localizations["en"]["stringUnit"]["value"]))
+                    self.assertTrue(localizations["zh-Hant"]["stringUnit"]["value"])
+
     def test_locale_routing_and_legacy_migration(self):
         code = (ROOT / "Shared/Constants.swift").read_text(encoding="utf-8")
         root = (ROOT / "Sayboard/SayboardApp.swift").read_text(encoding="utf-8")
