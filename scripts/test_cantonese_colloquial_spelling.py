@@ -16,6 +16,7 @@ class CantoneseColloquialSpellingIntegration(unittest.TestCase):
         names = (
             "VoiceOutputOptions", "VoiceOutputScriptPolicy", "SpeechLanguages", "LanguagePriority",
             "HistoryRecord", "LatinSpeechCorrectionLearning", "CantoneseCorrections",
+            "ConversationTurn",
         )
         with tempfile.TemporaryDirectory() as output:
             executable = str(Path(output) / "colloquial-spelling")
