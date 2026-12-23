@@ -4,17 +4,18 @@ import UIKit
 private struct TranslateKeyStyle: ButtonStyle {
   let fixedWidth: CGFloat
   let isActive: Bool
-  var shape = KeyShape.rounded
+  var kind: KeyboardKind = .standard
   var pressedBinding: Binding<Bool>?
 
   func makeBody(configuration: Configuration) -> some View {
     let pressed = configuration.isPressed
-    let fill = self.isActive
-      ? Color.accentColor.opacity(pressed ? 0.2 : 0.12)
-      : Color(pressed ? .keyPressedBackground : .keyBackground)
     return configuration.label
       .frame(width: self.fixedWidth, height: 45.kbScaled)
-      .keyBackground(shape: self.shape, fill: fill, isPressed: pressed)
+      .background {
+        KeyboardOutputControlSurface(kind: self.kind, isActive: self.isActive,
+                                     pressed: pressed, cornerRadius: KeyboardChromeMetrics.keyCornerRadius)
+          .keyPressTransition(isPressed: pressed)
+      }
       .animation(.easeOut(duration: 0.12), value: self.isActive)
       .onChange(of: configuration.isPressed) { _, down in
         self.pressedBinding?.wrappedValue = down
@@ -24,7 +25,7 @@ private struct TranslateKeyStyle: ButtonStyle {
 
 struct TranslateToggleButton: View {
   let fixedWidth: CGFloat
-  var shape = KeyShape.rounded
+  var kind: KeyboardKind = .standard
   var compactStyle = false
 
   @ObservedObject var keyboardState: KeyboardState
@@ -73,7 +74,7 @@ struct TranslateToggleButton: View {
     .buttonStyle(TranslateKeyStyle(
       fixedWidth: self.fixedWidth,
       isActive: self.target != .original,
-      shape: self.shape,
+      kind: self.kind,
       pressedBinding: self.$isPressed
     ))
     .onChange(of: self.isPressed) { _, down in

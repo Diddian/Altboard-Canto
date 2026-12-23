@@ -13,6 +13,7 @@ struct KeyboardLayoutPreview: View {
   static let keyFill = Color(uiColor: KeyboardPalette.keyFill)
 
   let kind: KeyboardKind
+  var microphoneLayout: MicrophoneKeyboardLayout = .defaultLayout
   @AppStorage(SharedKey.keyboardShowGlobeKey, store: AppGroup.sharedDefaults ?? .standard)
   private var showExtraGlobeKey = false
   @AppStorage(SharedKey.needsInputModeSwitchKey, store: AppGroup.sharedDefaults ?? .standard)
@@ -41,6 +42,10 @@ struct KeyboardLayoutPreview: View {
     (LetterKeyArrangement(rawValue: self.letterArrangementRaw) ?? .qwertz).rows
   }
 
+  private var compact: Bool {
+    KeyboardLayoutGeometry.usesCompactMicrophone(kind: self.kind, layout: self.microphoneLayout)
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       switch self.kind {
@@ -50,16 +55,18 @@ struct KeyboardLayoutPreview: View {
       }
     }
     .padding(.top, self.kind == .alphabetic
-      ? KeyboardLayoutGeometry.alphabetToolbarTopInset : Self.topPadding)
-    .frame(width: Self.width, height: Self.size(for: self.kind).height, alignment: .top)
+      ? KeyboardLayoutGeometry.alphabetToolbarTopInset : (self.compact ? 0 : Self.topPadding))
+    .frame(width: Self.width,
+           height: Self.size(for: self.kind, microphoneLayout: self.microphoneLayout).height,
+           alignment: self.compact ? .center : .top)
     .background(Self.backdrop)
     .accessibilityHidden(true)
   }
 
-  static func size(for kind: KeyboardKind) -> CGSize {
+  static func size(for kind: KeyboardKind, microphoneLayout: MicrophoneKeyboardLayout = .defaultLayout) -> CGSize {
     CGSize(
       width: Self.width,
-      height: KeyboardLayoutGeometry.height(kind: kind, microphoneLayout: .defaultLayout)
+      height: KeyboardLayoutGeometry.height(kind: kind, microphoneLayout: microphoneLayout)
     )
   }
 
@@ -89,26 +96,36 @@ struct KeyboardLayoutPreview: View {
   private static let punctuationRow = [".", ",", "?", "!", "'"]
 
   private var standardLayout: some View {
-    VStack(spacing: Self.rowSpacing) {
+    let widths = KeyboardLayoutGeometry.compactMicPreviewWidths(
+      availableWidth: Self.width - 2 * Self.edgeInset,
+      leftCount: (self.showExtraGlobeKey ? 1 : 0) + (self.showSettingsKey ? 1 : 0) + (self.showOutputKey ? 1 : 0),
+      rightCount: (self.showsAI ? 1 : 0) + 1
+    )
+    let side = self.compact ? widths.side : Self.sideKeyWidth
+    return VStack(spacing: self.compact ? KeyboardLayoutGeometry.keySpacing : Self.rowSpacing) {
       ZStack(alignment: .top) {
         HStack(alignment: .bottom, spacing: Self.keySpacing) {
-          if self.showExtraGlobeKey { self.symbolKey("globe", width: Self.sideKeyWidth) }
-          if self.showSettingsKey { self.symbolKey("gearshape", width: Self.sideKeyWidth) }
-          if self.showOutputKey { self.outputKey(width: Self.sideKeyWidth) }
+          if self.showExtraGlobeKey { self.symbolKey("globe", width: side) }
+          if self.showSettingsKey { self.symbolKey("gearshape", width: side) }
+          if self.showOutputKey { self.outputKey(width: side) }
           Spacer(minLength: 0)
-          if self.showsAI { self.symbolKey("sparkles", width: Self.sideKeyWidth) }
-          self.symbolKey("delete.left", width: Self.sideKeyWidth)
+          if self.showsAI { self.symbolKey("sparkles", width: side) }
+          self.symbolKey("delete.left", width: side)
         }
         .frame(maxHeight: .infinity, alignment: .bottom)
-        MicMorphShape(frameIndex: 0)
-          .fill(.primary)
-          .frame(width: Self.micGlyph.width, height: Self.micGlyph.height)
-          .frame(width: Self.micDiameter, height: Self.micDiameter)
-          .background(Self.keyFill, in: Circle())
-          .padding(.top, Self.micTop)
+        if self.compact {
+          KeyboardCompactMicPreview(width: widths.mic)
+        } else {
+          MicMorphShape(frameIndex: 0)
+            .fill(.primary)
+            .frame(width: Self.micGlyph.width, height: Self.micGlyph.height)
+            .frame(width: Self.micDiameter, height: Self.micDiameter)
+            .background(Self.keyFill, in: Circle())
+            .padding(.top, Self.micTop)
+        }
       }
       .padding(.horizontal, Self.edgeInset)
-      .frame(height: Self.micRowHeight)
+      .frame(height: self.compact ? Self.keyHeight : Self.micRowHeight)
       self.bottomRow
     }
   }
@@ -218,9 +235,7 @@ struct KeyboardLayoutPreview: View {
   }
 
   private func outputKey(width: CGFloat) -> some View {
-    KeyboardOutputPreviewGlyph(kind: self.kind)
-      .frame(width: width, height: Self.keyHeight)
-      .background(Self.keyFill, in: RoundedRectangle(cornerRadius: Self.keyRadius, style: .continuous))
+    KeyboardOutputPreviewGlyph(kind: self.kind, width: width)
   }
 
   private func emojiKey(width: CGFloat) -> some View {

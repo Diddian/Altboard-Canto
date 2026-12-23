@@ -87,9 +87,10 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         self.assertIn(".ignoresSafeArea(edges: .bottom)", view)
         self.assertIn(".padding(.top, 2.kbScaled)", extended)
 
-    def test_onboarding_preview_uses_fixed_full_height(self):
+    def test_onboarding_preview_uses_shared_height_for_fixed_and_compact_modes(self):
         preview = (ROOT / "Sayboard/Views/Onboarding/KeyboardLayoutPreview.swift").read_text()
-        self.assertIn("KeyboardLayoutGeometry.height(kind: kind, microphoneLayout: .defaultLayout)", preview)
+        self.assertIn("KeyboardLayoutGeometry.height(kind: kind, microphoneLayout: microphoneLayout)", preview)
+        self.assertIn("microphoneLayout: MicrophoneKeyboardLayout = .defaultLayout", preview)
         self.assertNotIn("KeyboardLayoutGeometry.microphoneDefaultHeight", preview)
         self.assertNotIn("static let standardHeight", preview)
         self.assertNotIn("static let extendedHeight", preview)

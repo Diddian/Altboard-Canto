@@ -4,6 +4,14 @@ import UIKit
 
 struct KeyboardSwitchTutorialView: View {
 
+  @AppStorage(SharedKey.microphoneKeyboardLayout, store: AppGroup.sharedDefaults ?? .standard)
+  private var microphoneLayoutRaw = MicrophoneKeyboardLayout.defaultLayout.rawValue
+
+  private var microphoneLayout: MicrophoneKeyboardLayout {
+    MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw) ?? .defaultLayout
+  }
+
+
   var body: some View {
     Color.clear
       .frame(maxWidth: .infinity, minHeight: Self.minHeight, maxHeight: .infinity)
@@ -87,7 +95,7 @@ struct KeyboardSwitchTutorialView: View {
   private let kind = SharedSettings().keyboardKind
 
   private var sayboardKeysHeight: CGFloat {
-    KeyboardLayoutPreview.size(for: self.kind).height
+    KeyboardLayoutPreview.size(for: self.kind, microphoneLayout: self.microphoneLayout).height
   }
 
   private var canvasHeight: CGFloat {
@@ -138,7 +146,7 @@ struct KeyboardSwitchTutorialView: View {
       ZStack(alignment: .bottom) {
         self.systemKeys
           .opacity(self.isSayboardShown ? 0 : 1)
-        KeyboardLayoutPreview(kind: self.kind)
+        KeyboardLayoutPreview(kind: self.kind, microphoneLayout: self.microphoneLayout)
           .opacity(self.isSayboardShown ? 1 : 0)
       }
       .frame(height: self.isSayboardShown ? self.sayboardKeysHeight : Self.systemKeysHeight, alignment: .bottom)

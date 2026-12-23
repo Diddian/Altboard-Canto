@@ -140,7 +140,7 @@ private struct KeyboardTestPreview: View {
   }
 
   private var compact: Bool {
-    self.kind == .standard && self.microphoneLayout == .compact
+    KeyboardLayoutGeometry.usesCompactMicrophone(kind: self.kind, layout: self.microphoneLayout)
   }
 
   private var previewHeight: CGFloat {
@@ -196,15 +196,13 @@ private struct KeyboardTestPreview: View {
             .padding(.bottom, 8)
         }
         GeometryReader { geometry in
-          let side: CGFloat = 45
           let leftCount = (self.showExtraGlobeKey ? 1 : 0)
             + (self.showSettingsKey ? 1 : 0)
             + (self.showOutputLanguageButton ? 1 : 0)
           let rightCount = (self.showsAI ? 1 : 0) + 1
-          let leftWidth = CGFloat(leftCount) * side + CGFloat(max(0, leftCount - 1)) * 6
-          let rightWidth = CGFloat(rightCount) * side + CGFloat(max(0, rightCount - 1)) * 6
-          let micWidth = max(45, min(160, geometry.size.width
-            - 2 * max(leftWidth, rightWidth) - 14))
+          let sizes = KeyboardLayoutGeometry.compactMicPreviewWidths(
+            availableWidth: geometry.size.width, leftCount: leftCount, rightCount: rightCount)
+          let side: CGFloat = self.compact ? sizes.side : 45
           ZStack {
             HStack(spacing: 6) {
               if self.showExtraGlobeKey { self.key("globe", width: side) }
@@ -218,8 +216,11 @@ private struct KeyboardTestPreview: View {
               self.key("delete.left", width: side)
             }
             if self.compact {
-              self.key("mic.fill", width: micWidth)
-                .frame(maxWidth: .infinity, alignment: .center)
+              Button { KeyboardHaptics.key() } label: {
+                KeyboardCompactMicPreview(width: sizes.mic)
+              }
+              .buttonStyle(.plain)
+              .frame(maxWidth: .infinity, alignment: .center)
             }
           }
         }.padding(.horizontal, 4).frame(height: 45)
@@ -256,10 +257,7 @@ private struct KeyboardTestPreview: View {
 
   private func translatePreview(width: CGFloat) -> some View {
     Button { KeyboardHaptics.key() } label: {
-      KeyboardOutputPreviewGlyph(kind: self.kind)
-        .frame(width: width, height: KeyboardLayoutGeometry.keyHeight)
-        .background(Color(uiColor: KeyboardPalette.keyFill),
-                    in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+      KeyboardOutputPreviewGlyph(kind: self.kind, width: width)
     }
     .buttonStyle(.plain)
     .accessibilityLabel("Output language preview")

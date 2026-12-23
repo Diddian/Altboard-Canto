@@ -41,6 +41,29 @@ class KeyboardPreviewParityTests(unittest.TestCase):
             self.assertIn("KeyboardPreviewPolicy.showsAI(", consumer)
         self.assertIn("enabled && (hasUsableModel || kind == .alphabetic)", POLICY.read_text())
 
+    def test_onboarding_compact_mic_follows_same_preference_and_shared_geometry(self):
+        switch = (ROOT / "Sayboard/Views/Onboarding/KeyboardSwitchTutorialView.swift").read_text()
+        phone = (ROOT / "Sayboard/Views/Onboarding/KeyboardPhonePreview.swift").read_text()
+        self.assertIn("usesCompactMicrophone(kind:", TUTORIAL)
+        self.assertIn("usesCompactMicrophone(kind:", SETTINGS)
+        for consumer in (TUTORIAL, SETTINGS):
+            self.assertIn("KeyboardCompactMicPreview(", consumer)
+            self.assertIn("compactMicPreviewWidths(", consumer)
+        for consumer in (switch, phone):
+            self.assertIn("SharedKey.microphoneKeyboardLayout", consumer)
+            self.assertIn("microphoneLayout: self.microphoneLayout", consumer)
+        self.assertIn("height(kind: kind, microphoneLayout: microphoneLayout)", TUTORIAL)
+
+    def test_symbols_output_background_matches_live_while_unavailable_stays_neutral(self):
+        self.assertIn("KeyboardOutputControlSurface(", LIVE)
+        self.assertIn("KeyboardOutputControlSurface(", GLYPH.read_text())
+        self.assertIn("isActive: self.available && self.target != .original", GLYPH.read_text())
+        self.assertIn("self.kind == .extended", LABEL.read_text())
+        self.assertIn("Capsule(style: .continuous).fill(fill)", LABEL.read_text())
+        self.assertIn("pressed ? 0.2 : 0.12", LABEL.read_text())
+        symbols = (ROOT / "SayboardKeyboard/Views/Layouts/ExtendedKeyboardLayout.swift").read_text()
+        self.assertIn("kind: .extended", symbols)
+
 
 if __name__ == "__main__":
     unittest.main()

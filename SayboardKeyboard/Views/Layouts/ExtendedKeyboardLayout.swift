@@ -131,7 +131,7 @@ extension ExtendedKeyboardLayout {
   private var outputKey: some View {
     TranslateToggleButton(
       fixedWidth: self.chrome.sideButtonWidth,
-      shape: .pill,
+      kind: .extended,
       compactStyle: true,
       keyboardState: self.keyboardState,
       onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {

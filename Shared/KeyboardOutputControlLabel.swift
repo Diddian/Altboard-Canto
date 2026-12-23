@@ -18,3 +18,22 @@ struct KeyboardOutputControlLabel: View {
     .foregroundStyle(self.target == .original ? Color.primary : Color.accentColor)
   }
 }
+
+/// Shared resting/selected key appearance. Only the live extension supplies a press.
+struct KeyboardOutputControlSurface: View {
+  let kind: KeyboardKind
+  let isActive: Bool
+  var pressed = false
+  let cornerRadius: CGFloat
+
+  var body: some View {
+    let fill = self.isActive
+      ? Color.accentColor.opacity(self.pressed ? 0.2 : 0.12)
+      : Color(uiColor: self.pressed ? KeyboardPalette.pressedFill : KeyboardPalette.keyFill)
+    if self.kind == .extended {
+      Capsule(style: .continuous).fill(fill)
+    } else {
+      RoundedRectangle(cornerRadius: self.cornerRadius, style: .continuous).fill(fill)
+    }
+  }
+}

@@ -19,13 +19,28 @@ enum KeyboardLayoutGeometry {
   static let alphabetToolbarBottomInset: CGFloat = 6
   static let alphabetMicWidth: CGFloat = 86
 
+  static func usesCompactMicrophone(kind: KeyboardKind, layout: MicrophoneKeyboardLayout) -> Bool {
+    kind == .standard && layout == .compact
+  }
+
+  /// Reserve equal left and right control regions around the centered illustrated mic.
+  static func compactMicPreviewWidths(availableWidth: CGFloat, leftCount: Int, rightCount: Int)
+    -> (side: CGFloat, mic: CGFloat) {
+    let count = max(1, leftCount, rightCount)
+    let interKeySpace = CGFloat(count - 1) * Self.keySpacing
+    let clearance: CGFloat = 14
+    let side = min(45, max(0, ((availableWidth - 44 - clearance) / 2 - interKeySpace) / CGFloat(count)))
+    let mic = max(0, min(160, availableWidth - 2 * (CGFloat(count) * side + interKeySpace) - clearance))
+    return (side, mic)
+  }
+
   static func height(
     kind: KeyboardKind,
     microphoneLayout: MicrophoneKeyboardLayout
   ) -> CGFloat {
     switch kind {
     case .standard:
-      microphoneLayout == .compact ? microphoneCompactHeight : fullTypingHeight
+      usesCompactMicrophone(kind: kind, layout: microphoneLayout) ? microphoneCompactHeight : fullTypingHeight
     case .extended, .alphabetic:
       fullTypingHeight
     }

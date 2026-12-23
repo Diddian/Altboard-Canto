@@ -6,6 +6,14 @@ struct KeyboardPhonePreview: View {
 
   let kind: KeyboardKind
 
+  @AppStorage(SharedKey.microphoneKeyboardLayout, store: AppGroup.sharedDefaults ?? .standard)
+  private var microphoneLayoutRaw = MicrophoneKeyboardLayout.defaultLayout.rawValue
+
+  private var microphoneLayout: MicrophoneKeyboardLayout {
+    MicrophoneKeyboardLayout(rawValue: self.microphoneLayoutRaw) ?? .defaultLayout
+  }
+
+
   var body: some View {
     Color.clear
       .frame(minWidth: 0, maxWidth: .infinity)
@@ -45,7 +53,7 @@ struct KeyboardPhonePreview: View {
     VStack(spacing: 0) {
       Spacer(minLength: 0)
       VStack(spacing: 0) {
-        KeyboardLayoutPreview(kind: self.kind)
+        KeyboardLayoutPreview(kind: self.kind, microphoneLayout: self.microphoneLayout)
         Capsule()
           .fill(Color(.label))
           .frame(width: Self.homeIndicatorSize.width, height: Self.homeIndicatorSize.height)
