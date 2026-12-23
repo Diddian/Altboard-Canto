@@ -58,9 +58,10 @@ extension SpeechRecognitionService {
 
         var published = false
         if case .text(let output) = result {
-          let cleaned = CantoneseOutput.sourceText(
-            TextSanitizer.sanitize(output.text), preferredLanguages: self.recordingSpokenLanguages
-          ).text
+          let cleaned = CantoneseOutput.sourceForDictation(
+            TextSanitizer.sanitize(output.text), preferredLanguages: self.recordingSpokenLanguages,
+            target: self.settings.voiceOutputConfiguration.target
+          ).previewText
           if !cleaned.isEmpty {
             if revision == 0 { LiveDictationLatency.mark(.firstDecoded, token: token) }
             let updated = String(ExperimentalSpeechSegments.append(cleaned, to: combined).suffix(240))

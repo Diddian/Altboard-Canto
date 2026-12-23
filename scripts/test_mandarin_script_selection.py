@@ -73,7 +73,8 @@ class MandarinScriptTests(unittest.TestCase):
         self.assertIn("VoiceOutputScriptPolicy.simplify(styledText)", correction)
         self.assertIn("CantoneseOutput.normalizeDictation(\n              finalCorrection.text", correction)
         self.assertIn("bridgeText = finalCorrection.text", correction)
-        self.assertIn('CantoneseOutput.sourceText(', read(
+        self.assertIn('CantoneseOutput.sourceForDictation(', read(
             "Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift"))
+        self.assertIn("if target == .original", read("Sayboard/Services/CantoneseOutput.swift"))
         self.assertIn("PreferredVoiceLanguages.next(", read(
             "SayboardKeyboard/Views/TranslateToggleButton.swift"))

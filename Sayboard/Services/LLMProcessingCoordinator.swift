@@ -56,7 +56,7 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   func processVoiceDictation(
     _ input: String, options: VoiceOutputConfiguration,
-    sourceIsCantonese: Bool = false, previewToken: String? = nil, sourceLanguage: String? = nil
+    sourceIsCantonese: Bool? = nil, previewToken: String? = nil, sourceLanguage: String? = nil
   ) async -> String? {
     guard options.needsLLM, !input.isEmpty else { return nil }
     self.lastVoiceOutputIssue = nil

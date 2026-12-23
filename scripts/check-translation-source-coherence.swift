@@ -27,6 +27,53 @@ struct TranslationSourceCoherenceRegression {
     precondition(CantoneseGermanMeaning.avoidsLiteralCalque(
       source: cases[11].0, output: "An welcher Leitung klebt das Telefonkabel?", enabled: true
     ))
-    print("PASS 13 source-routing, preservation and literal-line checks.")
+    let raw = "扑街。做乜卵嘢呀？"
+    for preferences in [["zh-Hans", "yue"], ["yue", "zh-Hant"], ["en", "zh-Hans", "yue"]] {
+      let mic = CantoneseOutput.sourceForDictation(raw, preferredLanguages: preferences, target: .german)
+      precondition(mic.text == raw && mic.knownCantonese == nil)
+      let translatedSource = CantoneseOutput.translationSource(
+        mic.text, knownCantonese: mic.knownCantonese, detectedLanguage: mic.languageHint
+      )
+      precondition(translatedSource.isCantonese && mic.previewText == "仆街。做乜撚嘢呀？")
+      precondition(translatedSource.text == cases[0].3)
+    }
+    let rawMandarin = "请问青岛在哪里？"
+    let mixed = CantoneseOutput.sourceForDictation(
+      rawMandarin, preferredLanguages: ["yue", "zh-Hans"], target: .german
+    )
+    precondition(mixed.text == rawMandarin && mixed.knownCantonese == nil && mixed.previewText == rawMandarin)
+    let nativeMandarin = CantoneseOutput.sourceForDictation(
+      rawMandarin, preferredLanguages: ["zh-Hans"], target: .german
+    )
+    precondition(nativeMandarin.languageHint == "zh-Hans" && nativeMandarin.previewText == rawMandarin)
+    let japanese = "これは撲街。"
+    let mixedJapanese = CantoneseOutput.sourceForDictation(
+      japanese, preferredLanguages: ["yue", "ja"], target: .german
+    )
+    precondition(mixedJapanese.knownCantonese == nil && mixedJapanese.previewText == japanese)
+    let onlyYueHan = CantoneseOutput.sourceForDictation(
+      raw, preferredLanguages: ["de", "yue"], target: .german
+    )
+    precondition(onlyYueHan.knownCantonese == true && onlyYueHan.text == raw)
+    for preference in ["zh-Hant", "zh-Hans", "yue"] {
+      let original = CantoneseOutput.sourceForDictation(
+        rawMandarin, preferredLanguages: ["en", preference], target: .original
+      )
+      let established = CantoneseOutput.sourceText(rawMandarin, preferredLanguages: ["en", preference])
+      precondition(original.text == established.text && original.previewText == established.text)
+      precondition(original.knownCantonese == established.isCantonese)
+    }
+    let idiom = "大佬，你痴撚線啊？"
+    let idiomMic = CantoneseOutput.sourceForDictation(
+      idiom, preferredLanguages: ["zh-Hans", "yue"], target: .german
+    )
+    let idiomSource = CantoneseOutput.translationSource(
+      idiomMic.text, knownCantonese: idiomMic.knownCantonese, detectedLanguage: idiomMic.languageHint
+    )
+    precondition(idiomSource.isCantonese)
+    precondition(!CantoneseGermanMeaning.preservesKinship(
+      source: idiomSource.text, output: "Opa, bist du verrückt?", enabled: idiomSource.isCantonese
+    ))
+    print("PASS translation source routing, spoken register and original script preservation.")
   }
 }

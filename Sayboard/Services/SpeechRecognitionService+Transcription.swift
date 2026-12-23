@@ -116,18 +116,18 @@ extension SpeechRecognitionService {
         "voice: saved correction rules=\(savedCorrections.count) matches=\(corrections.matchedRules)"
       )
 
-      let source = CantoneseOutput.sourceText(
-        correctedText, preferredLanguages: self.recordingSpokenLanguages
-      )
       var deliveredText: String?
       for attempt in 1...VoiceOutputSelectionPolicy.maximumAttempts {
         self.settings.synchronize()
         let options = self.settings.voiceOutputConfiguration
+        let source = CantoneseOutput.sourceForDictation(
+          correctedText, preferredLanguages: self.recordingSpokenLanguages, target: options.target
+        )
         let stage: VoiceProcessingStage = options.target != .original ? .translating
           : (options.needsLLM ? .editing : .finalizing)
         if !isHistoryPractice {
           TranscriptionBridge.writeVoiceProgress(
-            stage, rawPreview: sharesLivePreview ? source.text : nil,
+            stage, rawPreview: sharesLivePreview ? source.previewText : nil,
             for: requestToken
           )
         }
@@ -135,10 +135,9 @@ extension SpeechRecognitionService {
         var finalText = source.text
         var modelOutputMissing = false
         if options.needsLLM {
-          let sourceLanguage = self.recordingSpokenLanguages.count == 1 ? self.recordingSpokenLanguages.first : nil
           let processed = await self.llmCoordinator?.processVoiceDictation(
-            source.text, options: options, sourceIsCantonese: source.isCantonese,
-            previewToken: sharesLivePreview ? requestToken : nil, sourceLanguage: sourceLanguage
+            source.text, options: options, sourceIsCantonese: source.knownCantonese,
+            previewToken: sharesLivePreview ? requestToken : nil, sourceLanguage: source.languageHint
           )
           if let processed, !processed.isEmpty {
             finalText = processed

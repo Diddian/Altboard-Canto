@@ -59,6 +59,40 @@ enum CantoneseOutput {
     Self.firstHanLanguage(in: preferredLanguages).flatMap(SpeechLanguages.explicitMandarinScript)
   }
 
+  struct DictationInferenceSource {
+    let text: String
+    let knownCantonese: Bool?
+    let languageHint: String?
+    fileprivate let translates: Bool
+
+    var previewText: String {
+      guard self.translates else { return self.text }
+      return CantoneseOutput.translationSource(
+        self.text, knownCantonese: self.knownCantonese, detectedLanguage: self.languageHint
+      ).text
+    }
+  }
+
+  /// Display script belongs to Same as Spoken, not the source a translator interprets.
+  /// Multiple competing Han preferences are not a detection of the spoken language.
+  static func sourceForDictation(
+    _ text: String, preferredLanguages: [String], target: VoiceOutputTarget
+  ) -> DictationInferenceSource {
+    let languageHint = preferredLanguages.count == 1 ? preferredLanguages.first : nil
+    if target == .original {
+      let source = sourceText(text, preferredLanguages: preferredLanguages)
+      return .init(text: source.text, knownCantonese: source.isCantonese,
+                   languageHint: languageHint, translates: false)
+    }
+    let hanLanguages = Set(preferredLanguages.map(LanguagePriority.code).filter {
+      ["yue", "zh", "ja"].contains($0)
+    })
+    let onlyCantoneseHanPreference = hanLanguages.count == 1 && hanLanguages.contains("yue")
+    let knownCantonese: Bool? = onlyCantoneseHanPreference && hasChineseText(text) ? true : nil
+    return .init(text: text, knownCantonese: knownCantonese, languageHint: languageHint,
+                 translates: true)
+  }
+
   /// Normalize a disposable inference copy, without changing history or the selected text.
   /// A known speech language wins; otherwise use the same markers as Live Translate.
   static func translationSource(

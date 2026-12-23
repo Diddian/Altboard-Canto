@@ -13,10 +13,11 @@ class CantoneseVoicePathTests(unittest.TestCase):
     def test_partial_and_final_preview_share_source_policy(self):
         live = content("Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift")
         final = content("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
-        self.assertIn("CantoneseOutput.sourceText(", live)
-        self.assertIn("CantoneseOutput.sourceText(", final)
-        self.assertRegex(final, r"rawPreview: [^\n]*\? source\.text : nil")
-        self.assertIn("source.text, options: options, sourceIsCantonese: source.isCantonese", final)
+        self.assertIn("CantoneseOutput.sourceForDictation(", live)
+        self.assertIn("CantoneseOutput.sourceForDictation(", final)
+        self.assertIn(").previewText", live)
+        self.assertRegex(final, r"rawPreview: [^\n]*\? source\.previewText : nil")
+        self.assertIn("source.text, options: options, sourceIsCantonese: source.knownCantonese", final)
         self.assertIn("self.currentRawTranscription = rawText", final)
         self.assertIn("originalASR: self.currentRawTranscription.isEmpty ? nil : self.currentRawTranscription", final)
 

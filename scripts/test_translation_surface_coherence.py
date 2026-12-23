@@ -52,8 +52,8 @@ class TranslationSurfaceCoherence(unittest.TestCase):
         self.assertIn("!dayContext.preservesRelativeDay(source: input, output: output, options: options)", chunk)
         self.assertNotIn("conversation?.preservesRelativeDay", chunk)
         dictation = (ROOT / "Sayboard/Services/SpeechRecognitionService+Transcription.swift").read_text()
-        self.assertIn("self.recordingSpokenLanguages.count == 1 ? self.recordingSpokenLanguages.first : nil", dictation)
-        self.assertIn("sourceLanguage: sourceLanguage", dictation)
+        self.assertIn("preferredLanguages.count == 1 ? preferredLanguages.first : nil", SOURCE)
+        self.assertIn("sourceLanguage: source.languageHint", dictation)
 
     def test_one_known_source_day_does_not_allow_added_conflicting_days(self):
         day_policy = (ROOT / "Shared/ConversationTurn.swift").read_text()
@@ -63,6 +63,23 @@ class TranslationSurfaceCoherence(unittest.TestCase):
         fixture = (ROOT / "scripts/verify-conversation-turns.swift").read_text()
         self.assertIn("morgen oder gestern", fixture)
         self.assertIn("Heute am frühen Morgen", fixture)
+
+    def test_dictation_translation_does_not_convert_or_dismiss_the_spoken_source(self):
+        dictation = (ROOT / "Sayboard/Services/SpeechRecognitionService+Transcription.swift").read_text()
+        live = (ROOT / "Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift").read_text()
+        self.assertIn("CantoneseOutput.sourceForDictation(", dictation)
+        self.assertIn("CantoneseOutput.sourceForDictation(", live)
+        self.assertIn("target: self.settings.voiceOutputConfiguration.target", live)
+        self.assertIn("sourceIsCantonese: source.knownCantonese", dictation)
+        self.assertIn("sourceIsCantonese: Bool? = nil", COORD)
+        route = section(SOURCE, "static func sourceForDictation(", "static func translationSource(")
+        self.assertIn("if target == .original", route)
+        self.assertIn("let source = sourceText(text, preferredLanguages: preferredLanguages)", route)
+        self.assertIn('hanLanguages.count == 1 && hanLanguages.contains("yue")', route)
+        self.assertIn("onlyCantoneseHanPreference && hasChineseText(text) ? true : nil", route)
+        self.assertIn("return .init(text: text, knownCantonese: knownCantonese", route)
+        self.assertNotIn("VoiceOutputScriptPolicy.simplify(", route)
+        self.assertIn("self.currentRawTranscription = rawText", dictation)
 
     def test_inference_copy_uses_explicit_language_or_lexical_evidence(self):
         self.assertIn("static func translationSource(", SOURCE)
