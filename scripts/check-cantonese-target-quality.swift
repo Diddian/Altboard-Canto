@@ -20,13 +20,37 @@ struct CantoneseTargetQualityChecks {
       ("19.50", "19.50", true, true),
       ("Morgen früh", "Morgen früh", true, false),
       ("唔唔唔唔唔唔", "Ich", false, true),
+      ("今天我們沒有辦法過去。", "Wir können heute nicht vorbeikommen.", true, false),
+      ("今天我们没有办法过去。", "Wir können heute nicht vorbeikommen.", true, false),
+      ("你們現在想怎麼辦？", "Was wollt ihr jetzt machen?", true, false),
+      ("今日我哋過唔到嚟。", "Wir können heute nicht vorbeikommen.", true, true),
+      ("你哋而家想點做呀？", "Was wollt ihr jetzt machen?", true, true),
+      ("下午三點，柏林中央車站。", "Drei Uhr am Berliner Hauptbahnhof.", true, true),
+      ("好。今天我們沒有辦法過去。", "Okay. Wir können heute nicht vorbeikommen.", true, false),
+      ("聽日見。今天我們沒有辦法過去。", "Bis morgen. Wir können heute nicht vorbeikommen.", true, false),
+      ("「今天我們沒有辦法過去」呢本書。", "Das Buch „今天我們沒有辦法過去“.", true, true),
+      ("「今天我們沒有辦法過去」。", "Wir können heute nicht vorbeikommen.", true, false),
     ]
     for (i, row) in inputs.enumerated() {
       precondition(CantoneseTranslationQuality.usable(row.0, source: row.1, enabled: row.2) == row.3,
                    "Output case \(i) failed")
     }
     precondition(CantoneseTranslationQuality.hint(source: choice, retry: false).contains("定係"))
-    precondition(CantoneseTranslationQuality.hint(source: "Guten Morgen", retry: true).contains("complete sentence"))
+    precondition(CantoneseTranslationQuality.hint(source: "Guten Morgen", retry: true)
+                 .contains("Keep each source sentence complete"))
+    precondition(CantoneseTranslationQuality.hint(
+      source: "Ist das dein Ernst?", retry: false, sourceLanguage: "de-DE"
+    ).contains("你講真㗎？"))
+    precondition(!CantoneseTranslationQuality.hint(
+      source: "Ist das Ihr Ernst?", retry: false, sourceLanguage: "de", register: .formal
+    ).contains("你講真㗎？"))
+    precondition(!CantoneseTranslationQuality.hint(
+      source: "Bonjour", retry: false, sourceLanguage: "fr"
+    ).contains("doch"))
+    precondition(CantoneseTranslationQuality.usable(
+      "今天我們沒有辦法過去。", source: "Wir können heute nicht vorbeikommen.",
+      enabled: true, register: .formal
+    ))
     precondition(!CantoneseTranslationQuality.hint(source: "Guten Morgen", retry: false).contains("拎走"))
     let spoken = VoiceOutputConfiguration(cleanupEnabled: false, target: .cantonese,
                                          register: .faithful, customLanguage: "")

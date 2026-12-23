@@ -194,20 +194,34 @@ enum CantoneseTranslationQuality {
     options.effectiveTarget == .cantonese
   }
 
-  static func hint(source: String, retry: Bool) -> String {
+  static func hint(
+    source: String, retry: Bool, sourceLanguage: String? = nil,
+    register: VoiceOutputRegister = .faithful
+  ) -> String {
     var instruction = """
-      Translate into everyday Hong Kong spoken Cantonese (Traditional Chinese). Give a short, natural translation,       not a word-by-word gloss. Never echo source clauses, add fillers, or repeat characters.       Keep a question a question, and a choice between alternatives a choice, not a denial or answer.
+      Translate into natural Hong Kong Cantonese (Traditional Chinese). Keep it spoken unless the requested \
+      register is formal. Do not copy source clauses, add fillers, repeat characters or answer a question. \
+      Keep a question a question and alternatives a choice. Preserve names, amounts, negation and tone.
       """
+    if sourceLanguage.map(LanguagePriority.code) == "de" {
+      instruction += " Preserve German politeness (du/Sie) and the emotion of particles like doch, mal and eben; do not translate those particles word for word. Keep quoted names intact."
+      if register != .formal {
+        instruction += " Use Cantonese grammar, not Mandarin in Traditional characters. For informal disbelief, „Ist das dein Ernst?“ can be 「你講真㗎？」. Match the context; do not make a neutral question ruder."
+      }
+    }
     if dineInChoice(source) {
       instruction += " In ordering food, dine-in and takeaway are 「喺度食」 and 「拎走」. Use 「定係」 to ask which one."
     }
     if retry {
-      instruction += " Use one short, complete sentence. Do not copy German words that are not proper names."
+      instruction += " Keep each source sentence complete. Do not copy ordinary source words. Names or technical terms may stay unchanged."
     }
     return instruction
   }
 
-  static func usable(_ output: String, source: String, enabled: Bool) -> Bool {
+  static func usable(
+    _ output: String, source: String, enabled: Bool,
+    register: VoiceOutputRegister = .faithful
+  ) -> Bool {
     guard enabled else { return true }
     guard output.count <= max(32, min(320, source.count * 3 + 12)) else { return false }
     let stream = output.unicodeScalars.filter {
@@ -230,6 +244,7 @@ enum CantoneseTranslationQuality {
         }
       }
     }
+    if register != .formal && !hasSpokenRegister(output, source: source) { return false }
     if dineInChoice(source) {
       let lower = output.lowercased()
       let choices = ["定係", "定系", "或者", "抑或", "還是", "还是"]
@@ -239,6 +254,53 @@ enum CantoneseTranslationQuality {
       return hasChoice && !hasDineInWord(lower) && !lower.contains("mitnehmen")
     }
     return true
+  }
+
+  // Do not guess dialect from only one shared written expression. Reject an
+  // otherwise unmarked sentence only when two distinct Mandarin grammar signals
+  // agree. Preserve genuine code-switching and quoted names, not generated quotes.
+  private static let writtenGrammarGroups = [
+    ["我們", "我们", "你們", "你们", "他們", "他们", "她們", "她们"],
+    ["沒有", "没有", "並不", "并不", "不會", "不会", "不想"],
+    ["什麼", "什么", "怎麼", "怎么", "哪裡", "哪里"],
+    ["現在", "现在", "剛才", "刚才", "今天", "明天", "昨天"]
+  ]
+  private static let spokenGrammar = [
+    "哋", "喺", "冇", "唔", "佢", "嘅", "咗", "啲", "畀", "而家",
+    "嚟", "嘢", "嗰", "咩", "㗎", "咁", "點解", "邊度", "聽日", "听日"
+  ]
+  private static let quotePattern = try! NSRegularExpression(
+    pattern: #"[「『“„"]([^」』“”"\r\n]{2,120})[」』“”"]"#
+  )
+
+  private static func hasSpokenRegister(_ output: String, source: String) -> Bool {
+    guard hasUnmarkedWrittenSentence(output) else { return true }
+    let sourceQuotes = Self.quotePattern.matches(
+      in: source, range: NSRange(source.startIndex..., in: source)
+    ).compactMap { match -> String? in
+      Range(match.range(at: 1), in: source).map { String(source[$0]) }
+    }
+    let preservedQuotes = Set(sourceQuotes)
+    guard !preservedQuotes.isEmpty else { return false }
+    let comparable = NSMutableString(string: output)
+    let matchingQuotes = Self.quotePattern.matches(
+      in: output, range: NSRange(output.startIndex..., in: output)
+    )
+    for match in matchingQuotes.reversed() {
+      guard let content = Range(match.range(at: 1), in: output),
+            preservedQuotes.contains(String(output[content])) else { continue }
+      comparable.replaceCharacters(in: match.range, with: " ")
+    }
+    return !hasUnmarkedWrittenSentence(comparable as String)
+  }
+
+  private static func hasUnmarkedWrittenSentence(_ text: String) -> Bool {
+    text.split(whereSeparator: { "。！？!?；;\n".contains($0) }).contains { sentence in
+      guard !Self.spokenGrammar.contains(where: { sentence.contains($0) }) else { return false }
+      return Self.writtenGrammarGroups.lazy.filter { group in
+        group.contains(where: { sentence.contains($0) })
+      }.prefix(2).count == 2
+    }
   }
 
   private static func dineInChoice(_ source: String) -> Bool {

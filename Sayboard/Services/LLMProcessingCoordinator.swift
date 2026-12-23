@@ -322,7 +322,10 @@ final class LLMProcessingCoordinator: ObservableObject {
         source: input, enabled: germanFromCantonese, retry: attempt > 1
       )
       let localizedHint = producesCantonese
-        ? CantoneseTranslationQuality.hint(source: input, retry: attempt > 1) : meaningHint
+        ? CantoneseTranslationQuality.hint(
+          source: input, retry: attempt > 1, sourceLanguage: dayContext.sourceLanguage,
+          register: options.register
+        ) : meaningHint
       let prompt = localizedHint.isEmpty ? basePrompt : basePrompt + "\n" + localizedHint
       // Until the translation is validated, leave the original Cantonese preview
       // visible instead of showing unvalidated model fragments.
@@ -346,7 +349,9 @@ final class LLMProcessingCoordinator: ObservableObject {
          ),
          CantoneseGermanMeaning.avoidsLiteralCalque(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseGermanMeaning.preservesKinship(source: input, output: candidate, enabled: germanFromCantonese),
-         CantoneseTranslationQuality.usable(candidate, source: input, enabled: producesCantonese),
+         CantoneseTranslationQuality.usable(
+           candidate, source: input, enabled: producesCantonese, register: options.register
+         ),
          dayContext.preservesRelativeDay(source: input, output: candidate, options: options),
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
         self.lastVoiceOutputIssue = nil
@@ -374,7 +379,9 @@ final class LLMProcessingCoordinator: ObservableObject {
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidTargetLanguage)
       return nil
     }
-    if !CantoneseTranslationQuality.usable(output, source: input, enabled: producesCantonese) {
+    if !CantoneseTranslationQuality.usable(
+      output, source: input, enabled: producesCantonese, register: options.register
+    ) {
       self.lastVoiceOutputIssue = "The Cantonese translation did not pass the quality check. The original transcript was preserved."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidCantoneseTranslation)
       return nil
