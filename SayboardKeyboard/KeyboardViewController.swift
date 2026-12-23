@@ -1324,7 +1324,7 @@ extension KeyboardViewController {
       hongKongShorthand: { [weak self] request, intent in
         guard let self,
               request.epoch == self.keyboardState.documentEpoch,
-              !self.keyboardState.hostInputTraits.disallowsAutoCorrection,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
               AppGroup.sharedDefaults?.bool(forKey: HongKongShorthand.enabledKey) == true,
               SharedSettings().preferredTypingLanguages.contains("yue") else { return false }
         let document = self.textDocumentProxy

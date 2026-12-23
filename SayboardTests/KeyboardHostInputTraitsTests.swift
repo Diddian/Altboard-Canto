@@ -89,6 +89,19 @@ struct KeyboardHostInputTraitsTests {
     #expect(!KeyboardHostInputTraits().disallowsAutoCorrection)
   }
 
+  @Test func manualSuggestionsStayInOrdinaryTextEvenWithoutAutoCorrection() {
+    let chat = KeyboardHostInputTraits(autocorrectionType: .no)
+    #expect(chat.allowsManualTextSuggestions && chat.disallowsAutoCorrection)
+    for keyboardType in [UIKeyboardType.emailAddress, .URL, .asciiCapable, .webSearch,
+                         .numberPad, .phonePad, .namePhonePad, .asciiCapableNumberPad, .decimalPad] {
+      #expect(!KeyboardHostInputTraits(keyboardType: keyboardType).allowsManualTextSuggestions)
+    }
+    for type in [UITextContentType.oneTimeCode, .username, .password, .newPassword] {
+      #expect(!KeyboardHostInputTraits(contentType: type.rawValue).allowsManualTextSuggestions)
+    }
+    #expect(!KeyboardHostInputTraits(isSecureTextEntry: true).allowsManualTextSuggestions)
+  }
+
   @Test func hostCapitalizationWinsInAddressFields() {
     #expect(KeyboardHostInputTraits(keyboardType: .URL).prefersLowercase)
     #expect(KeyboardHostInputTraits(

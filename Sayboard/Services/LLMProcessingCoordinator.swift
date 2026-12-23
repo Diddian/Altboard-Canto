@@ -327,6 +327,7 @@ final class LLMProcessingCoordinator: ObservableObject {
            candidate, target: options.target, customLanguage: options.customLanguage,
            checksShortUtterances: true, rejectsHan: germanFromCantonese
          ),
+         CantoneseGermanMeaning.avoidsLiteralCalque(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseGermanMeaning.preservesKinship(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseTranslationQuality.usable(candidate, source: input, enabled: producesCantonese),
          conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
@@ -359,6 +360,11 @@ final class LLMProcessingCoordinator: ObservableObject {
     if !CantoneseTranslationQuality.usable(output, source: input, enabled: producesCantonese) {
       self.lastVoiceOutputIssue = "The Cantonese translation did not pass the quality check. The original transcript was preserved."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidCantoneseTranslation)
+      return nil
+    }
+    if !CantoneseGermanMeaning.avoidsLiteralCalque(source: input, output: output, enabled: germanFromCantonese) {
+      self.lastVoiceOutputIssue = "The German translation took an idiom literally. The original transcript was preserved."
+      FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .literalCantoneseCalque)
       return nil
     }
     if !CantoneseGermanMeaning.preservesKinship(source: input, output: output, enabled: germanFromCantonese) {

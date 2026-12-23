@@ -79,6 +79,30 @@ struct VerifyHongKongShorthand {
                            before: "chat NG G", epoch: epoch, placement: .replaceSuffix)
     expect(phrase.deleteCount == 4, "replace only the four graphemes including the internal space")
 
+    expect(expansion("LLM") == nil, "ordinary AI abbreviation stays English")
+    let digit = H.TypedTrigger(key: "9", before: "Jm", epoch: epoch)!
+    expect(digit.request(before: "Jm", epoch: epoch) == nil, "untouched host never shows a premature hint")
+    expect(digit.request(before: "Jm9", epoch: epoch)?.match.expansion == "做乜鳩",
+           "key replay arms exact JM9 before UIKit updates the host")
+    expect(digit.request(before: "Jm9", epoch: epoch)?.deleteCount == 3, "replace only the complete token")
+    expect(digit.request(before: "Jm9", epoch: UUID()) == nil, "request stays in the original document")
+    expect(digit.request(before: "xJm9", epoch: epoch) == nil, "reject different surrounding text")
+    expect(digit.request(before: "Jm99", epoch: epoch) == nil, "reject a longer token")
+    expect(H.TypedTrigger(key: "9", before: "name/Jm", epoch: epoch) == nil, "URLs cannot arm suggestions")
+    expect(H.TypedTrigger(key: "9", before: "Jm", epoch: epoch)?.request(before: "Other Jm9", epoch: epoch) == nil,
+           "a different offset cannot arm the same token")
+    let full = String(repeating: "長", count: 40) + " JM"
+    let truncated = H.TypedTrigger(key: "9", before: full, epoch: epoch)!
+    expect(truncated.request(before: String((full + "9").suffix(24)), epoch: epoch)?.match.source == "JM9",
+           "bounded context also works when host truncates the previous text")
+    let letter = H.TypedTrigger(key: "m", before: "Dll", epoch: epoch)!
+    let letterRequest = letter.request(before: "Dllm", epoch: epoch)!
+    expect(letterRequest.match.expansion == "屌你老母", "DLLM sentence casing, without relying on candidate timing")
+    expect(!letterRequest.validates(before: "Dllm", after: "x", selection: nil), "never replace part of the word")
+    expect(!letterRequest.validates(before: "Dllm", after: "", selection: "selection"), "refuse selected text")
+    let ambiguousDigit = H.TypedTrigger(key: "7", before: "6", epoch: epoch, includeAmbiguous: true)!
+    expect(ambiguousDigit.request(before: "67", epoch: epoch) == nil, "turning off ambiguity invalidates an armed hint")
+
     let match = lookup("廣東話 DLLM")!
     let request = H.Request(match: match, before: "廣東話 DLLM", epoch: epoch, placement: .replaceSuffix)
     expect(request.validates(before: "廣東話 DLLM", after: "", selection: nil), "same ordinary host context")

@@ -112,7 +112,7 @@ class EmojiCatalogTests(unittest.TestCase):
             encoding="utf-8"
         )
         catalog = (ROOT / "SayboardKeyboard/EmojiCatalog.swift").read_text(encoding="utf-8")
-        strip = layout.split("private var candidateStrip:", 1)[1].split(
+        strip = layout.split("private func candidateStrip(", 1)[1].split(
             "private var expandedLatinCandidateGrid:", 1
         )[0]
         self.assertIn("EmojiCatalog.typingMatch(before: context)", strip)

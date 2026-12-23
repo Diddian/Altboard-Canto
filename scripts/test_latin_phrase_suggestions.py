@@ -12,7 +12,7 @@ def source(path):
 class PhraseSuggestionsTest(unittest.TestCase):
     def test_phrase_is_an_explicit_candidate_not_automatic_correction(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
-        strip = layout.split("private var candidateStrip:", 1)[1].split(
+        strip = layout.split("private func candidateStrip(", 1)[1].split(
             "private var expandedLatinCandidateGrid:", 1
         )[0]
         self.assertIn("prioritizesChinese ? nil : self.currentLatinPhrase", strip)
@@ -26,7 +26,7 @@ class PhraseSuggestionsTest(unittest.TestCase):
     def test_stale_host_cursor_and_selection_are_checked_before_writes(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
         chooser = layout.split("private func chooseLatinPhrase", 1)[1].split(
-            "private var candidateStrip", 1
+            "private func candidateStrip(", 1
         )[0]
         self.assertIn("epoch == self.keyboardState.documentEpoch", chooser)
         self.assertIn("self.currentLatinPhrase == match", chooser)
@@ -43,7 +43,7 @@ class PhraseSuggestionsTest(unittest.TestCase):
     def test_general_contextual_candidates_use_selected_offline_language_resources(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
         chooser = layout.split("private var currentLatinPhrase:", 1)[1].split(
-            "private var candidateStrip", 1
+            "private func candidateStrip(", 1
         )[0]
         self.assertIn("self.contextualPhraseAnchor == context", chooser)
         self.assertIn("self.contextualPhraseEpoch == self.keyboardState.documentEpoch", chooser)

@@ -82,6 +82,38 @@ enum CantoneseGermanMeaning {
     pattern: #"\b(?:opa|opi|gro(?:ß|ss)v[aä]ter)(?:s|n)?\b"#, options: .caseInsensitive
   )
 
+  private struct RegisterCue {
+    let forms: [String]
+    let guidance: String
+  }
+
+  // Group by communicative intent, not a single literal translation. Keep examples
+  // short: these hints run inside the on-device model's existing context window.
+  private static let registerCues: [RegisterCue] = [
+    .init(forms: ["黐撚線", "痴撚線", "癡撚線", "黐鳩線", "痴鳩線", "黐撚綫", "痴撚綫", "黐撚线", "痴撚线"],
+          guidance: "Strong vulgar incredulity or anger: e.g. „Bist du völlig durchgeknallt, verdammt?“ when addressed to someone, or „Das ist doch völlig abgefuckt!“ about a situation. Preserve the stronger register relative to 黐線; neither phrase refers to a wire or line."),
+    .init(forms: ["黐線", "痴線", "癡線", "黐綫", "痴綫", "黐线", "痴线"],
+          guidance: "Informal surprise or criticism, not necessarily vulgar: e.g. „Spinnst du?“ to someone, „Das ist doch irre!“ about a situation. Choose by context; never translate 線 literally as a line or wire."),
+    .init(forms: ["做乜鳩", "做乜撚", "搞乜鳩", "搞乜撚"],
+          guidance: "A vulgar question about someone's action, e.g. „Was zum Fick machst du da?“; retain the question and its force. 鳩/撚 are intensifiers here, not body parts."),
+    .init(forms: ["仆街", "撲街", "僕街"],
+          guidance: "Distinguish a curse of frustration (e.g. „Scheiße!“) from an insult directed at someone (e.g. „Arschloch!“) or literally falling down when the sentence says so. Don't turn the utterance into a literal description of a street."),
+    .init(forms: ["唔係掛", "唔係啩", "有冇搞錯", "咪玩啦", "咪玩喇", "吓話"],
+          guidance: "Check whether this is rhetorical disbelief, a serious question, or a request to stop joking. Use spoken German such as „Nicht dein Ernst, oder?“ or „Jetzt hör auf!“ only when the context fits."),
+  ]
+  private static let literalLineContext = ["電話", "电话", "線路", "线路", "電線", "电线", "網線", "网线", "路線", "路线", "條線", "条线", "線索", "线索"]
+  private static let literalLineCalque = try! NSRegularExpression(
+    pattern: #"\b(?:verrückt\p{L}*|irre\p{L}*|wahnsinnig\p{L}*|bekloppt\p{L}*)\s+(?:Linie|Leitung|Draht|Kabel)\b"#,
+    options: .caseInsensitive
+  )
+
+  static func avoidsLiteralCalque(source: String, output: String, enabled: Bool) -> Bool {
+    guard enabled,
+          registerCues.prefix(2).contains(where: { $0.forms.contains(where: source.contains) }),
+          !literalLineContext.contains(where: source.contains) else { return true }
+    return !matches(literalLineCalque, in: output)
+  }
+
   static func promptHint(source: String, enabled: Bool, retry: Bool) -> String {
     guard enabled else { return "" }
     var hint = """
@@ -91,6 +123,11 @@ enum CantoneseGermanMeaning {
       hint += """
        Interpret 大佬 in context: as direct informal address, use a natural equivalent such as „Mann“, „Alter“, or „Komm schon“, depending on tone. If it actually refers to an older brother, use „älterer Bruder“; in a leadership context it may mean „Boss“. It never means „Großvater“ by itself.
       """
+    }
+    let cues = registerCues.filter { $0.forms.contains(where: source.contains) }
+    if !cues.isEmpty {
+      hint += " Match the speaker's register and keep genuinely colloquial Hong Kong expressions idiomatic in German. Do not invent swearing or soften marked swearing."
+      for cue in cues.prefix(3) { hint += "\n" + cue.guidance }
     }
     if retry {
       hint += " Check German verb placement and clauses before returning only the translation."

@@ -86,6 +86,35 @@ enum HongKongShorthand {
     }
   }
 
+  /// An actual key press, independent of when UIKit acknowledges the text.
+  /// This arms a hint, not an edit; the installed text must match before a
+  /// Request can be constructed and revalidated against live host traits.
+  struct TypedTrigger: Equatable {
+    private static let contextLimit = 24
+    private let expectedSuffix: String
+    private let match: Match
+    private let epoch: UUID
+
+    init?(key: String, before: String?, epoch: UUID, includeAmbiguous: Bool = false) {
+      guard key.count == 1, let character = key.first, character.isASCII,
+            character.isLetter || character.isNumber, let before else { return nil }
+      let expected = String(before.suffix(Self.contextLimit)) + key
+      guard let match = HongKongShorthand.match(before: expected, includeAmbiguous: includeAmbiguous)
+      else { return nil }
+      self.expectedSuffix = String(expected.suffix(Self.contextLimit))
+      self.match = match
+      self.epoch = epoch
+    }
+
+    func request(before: String?, epoch: UUID, includeAmbiguous: Bool = false) -> Request? {
+      guard self.epoch == epoch, let before,
+            before.suffix(Self.contextLimit) == self.expectedSuffix,
+            HongKongShorthand.match(before: before, includeAmbiguous: includeAmbiguous) == self.match
+      else { return nil }
+      return Request(match: self.match, before: before, epoch: epoch, placement: .replaceSuffix)
+    }
+  }
+
   static func literal(_ source: String, includeAmbiguous: Bool = false) -> Match? {
     guard !source.isEmpty, source.count <= longestAlias else { return nil }
     let lower = source.lowercased()

@@ -54,36 +54,64 @@ class HKShorthandTests(unittest.TestCase):
         toolbar = keyboard.split("private var toolbar:", 1)[1].split(
             "private func toggleCandidateGrid", 1
         )[0]
-        self.assertLess(toolbar.index("KeyboardAutoFillBar("), toolbar.index("let shorthand ="))
-        fallback = toolbar.split("let shorthand = self.visibleHongKongShorthand", 1)[1].split(
+        self.assertLess(toolbar.index("KeyboardAutoFillBar("), toolbar.index("} else if let shorthand,"))
+        fallback = toolbar.split("} else if let shorthand,", 1)[1].split(
             "} else if self.keyboardState.recoverableDictationPreview", 1
         )[0]
         self.assertIn("self.hongKongShorthandCell(shorthand)", fallback)
         self.assertIn("SavedDictationRecoveryButton", fallback)
         self.assertIn("!self.keyboardState.showLLMActions", fallback)
 
-    def test_digit_key_match_survives_abc_without_reviving_dismissed_aliases(self):
+    def test_digit_intent_precedes_insert_and_survives_abc(self):
         keyboard = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
         lookup = keyboard.split("private var currentHongKongShorthand:", 1)[1].split(
             "private func hongKongShorthandCell", 1
         )[0]
-        self.assertIn("let pending = self.numericHongKongShorthand", lookup)
-        self.assertIn("pending.before == before", lookup)
-        self.assertIn("pending.epoch == self.keyboardState.documentEpoch", lookup)
-        self.assertIn("request == self.numericHongKongShorthand", lookup)
+        self.assertIn("self.typedHongKongShorthand?.request(", lookup)
+        self.assertIn("epoch: self.keyboardState.documentEpoch", lookup)
+        self.assertIn("self.proxy.hongKongShorthand(request, .validate)", lookup)
         tap = keyboard.split("private func handleCharacter(", 1)[1].split(
             "private func didInsertLiteral(", 1
         )[0]
         self.assertIn("character.first?.isNumber == true", tap)
-        self.assertIn("self.numericHongKongShorthand = .init(", tap)
+        self.assertLess(tap.index("self.typedHongKongShorthand = .init("), tap.index("self.proxy.insertText(character)"))
         switch_page = keyboard.split("private func toggleNumberPage()", 1)[1].split(
             "private func applyHostKeyboardLayout()", 1
         )[0]
-        explicit_reset = "if self.page != .numbers { self.numericHongKongShorthand = nil }"
-        self.assertIn(explicit_reset, switch_page)
-        self.assertIn("self.numericHongKongShorthand = nil", keyboard.split(
+        self.assertIn("if self.page != .numbers { self.typedHongKongShorthand = nil }", switch_page)
+        self.assertIn("self.typedHongKongShorthand = nil", keyboard.split(
             "private func dismissCandidates()", 1
         )[1].split("private var learnableLatinWord:", 1)[0])
+        self.assertIn("self.keyboardState.textContextRevision", keyboard)
+
+    def test_exact_expansion_is_first_in_the_real_visible_strip(self):
+        keyboard = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        toolbar = keyboard.split("private var toolbar:", 1)[1].split(
+            "private func toggleCandidateGrid", 1
+        )[0]
+        self.assertLess(toolbar.index("self.candidateStrip(shorthand: shorthand)"),
+                        toolbar.index("self.nextCantoneseCandidateStrip"))
+        self.assertIn("shorthand != nil ||", toolbar)
+        candidates = keyboard.split("private func candidateStrip(", 1)[1]
+        first_cell = candidates.split("HStack(spacing: 0) {", 1)[1]
+        self.assertLess(first_cell.index("self.hongKongShorthandCell(shorthand, width: width)"),
+                        first_cell.index("self.suggestionCell("))
+
+    def test_manual_hints_respect_protected_traits_not_no_autocorrect(self):
+        keyboard = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        gate = keyboard.split("private var canShowHongKongShorthand:", 1)[1].split(
+            "private var currentHongKongShorthand:", 1
+        )[0]
+        self.assertIn("self.keyboardState.hostInputTraits.allowsManualTextSuggestions", gate)
+        host = source("Shared/KeyboardHostInputTraits.swift")
+        policy = host.split("var allowsManualTextSuggestions: Bool {", 1)[1].split(
+            "var disallowsAutoCorrection:", 1
+        )[0]
+        for protected in ("usesASCIITypingOnly", "supportsSystemAutoFill", ".webSearch", ".numberPad",
+                          ".phonePad", ".decimalPad", ".namePhonePad", ".asciiCapableNumberPad"):
+            self.assertIn(protected, policy)
+        self.assertNotIn("autocorrectionType", policy)
+        self.assertIn("self.autocorrectionType == .no || !self.allowsManualTextSuggestions", host)
 
     def test_expansion_has_only_one_ui_commit_path_and_no_learning(self):
         keyboard = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
@@ -105,7 +133,7 @@ class HKShorthandTests(unittest.TestCase):
             "canDeleteBackward:", 1
         )[0]
         for requirement in (
-            "hostInputTraits.disallowsAutoCorrection", "SharedSettings().preferredTypingLanguages.contains(\"yue\")",
+            "hostInputTraits.allowsManualTextSuggestions", "SharedSettings().preferredTypingLanguages.contains(\"yue\")",
             "HongKongShorthand.enabledKey", "request.epoch == self.keyboardState.documentEpoch",
             "request.validates(", "document.documentContextBeforeInput",
             "document.documentContextAfterInput", "document.selectedText",

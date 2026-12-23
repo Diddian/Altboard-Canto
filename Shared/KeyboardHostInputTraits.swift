@@ -72,11 +72,18 @@ struct KeyboardHostInputTraits: Equatable {
       || self.contentType == UITextContentType.URL.rawValue
   }
 
-  var disallowsAutoCorrection: Bool {
-    self.autocorrectionType == .no || self.usesASCIITypingOnly || self.supportsSystemAutoFill
+  /// A normal field can disable automatic replacements without forbidding
+  /// suggestions the person explicitly taps. Protected and specialized fields
+  /// still get neither route.
+  var allowsManualTextSuggestions: Bool {
+    !(self.usesASCIITypingOnly || self.supportsSystemAutoFill
       || self.keyboardType == .webSearch || self.keyboardType == .numberPad
       || self.keyboardType == .phonePad || self.keyboardType == .decimalPad
-      || self.keyboardType == .namePhonePad || self.keyboardType == .asciiCapableNumberPad
+      || self.keyboardType == .namePhonePad || self.keyboardType == .asciiCapableNumberPad)
+  }
+
+  var disallowsAutoCorrection: Bool {
+    self.autocorrectionType == .no || !self.allowsManualTextSuggestions
   }
 
   var prefersNumberPage: Bool {
