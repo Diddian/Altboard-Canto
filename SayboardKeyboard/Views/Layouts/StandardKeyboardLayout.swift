@@ -21,16 +21,25 @@ struct StandardKeyboardLayout: View {
         ? max(0, (geometry.size.height - rowsHeight) / 2)
         : max(0, geometry.size.height - rowsHeight - 4.kbScaled)
       let restingY = topInset + (compact ? keyHeight / 2 : normalMic.buttonHeight / 2)
-      let mic = compact
-        ? MicSizing.compact(spaceBarWidth: self.chrome.spaceBarWidth(totalWidth: geometry.size.width))
-        : normalMic
+      let widths = KeyboardLayoutGeometry.compactMicControlWidths(
+        availableWidth: max(0, geometry.size.width - 8.kbScaled),
+        leftCount: (self.keyboardState.showGlobeKey ? 1 : 0)
+          + (self.keyboardState.showSettingsKey ? 1 : 0)
+          + (self.keyboardState.showOutputLanguageButton ? 1 : 0),
+        rightCount: (self.keyboardState.showsAIButton ? 1 : 0) + 1,
+        preferredSideWidth: self.chrome.sideButtonWidth, scale: KeyboardMetrics.scale
+      )
+      let controlWidth = compact ? widths.side : self.chrome.sideButtonWidth
+      let mic = compact ? MicSizing.compact(controlWidth: widths.mic) : normalMic
+      let hidesMic = self.keyboardState.hostInputTraits.showsAutoFillBar
+        || (compact && self.keyboardState.showLLMActions && !self.keyboardState.showsVoiceStatus)
 
       ZStack(alignment: .top) {
         VStack(spacing: gap) {
           if !compact {
             Color.clear.frame(height: normalMic.buttonHeight)
           }
-          self.controlsRow
+          self.controlsRow(sideWidth: controlWidth)
           KeyboardBottomRow(
             proxy: self.proxy,
             metrics: self.chrome,
@@ -50,9 +59,9 @@ struct StandardKeyboardLayout: View {
           x: geometry.size.width / 2,
           y: restingY
         )
-        .opacity(self.keyboardState.hostInputTraits.showsAutoFillBar ? 0 : 1)
-        .allowsHitTesting(!self.keyboardState.hostInputTraits.showsAutoFillBar)
-        .accessibilityHidden(self.keyboardState.hostInputTraits.showsAutoFillBar)
+        .opacity(hidesMic ? 0 : 1)
+        .allowsHitTesting(!hidesMic)
+        .accessibilityHidden(hidesMic)
         .zIndex(1)
         .animation(.easeInOut(duration: 0.20), value: compact)
       }
@@ -60,9 +69,8 @@ struct StandardKeyboardLayout: View {
     }
   }
 
-  private var controlsRow: some View {
+  private func controlsRow(sideWidth: CGFloat) -> some View {
     GeometryReader { geometry in
-      let sideWidth = self.chrome.sideButtonWidth
       let globeWidth = self.keyboardState.showGlobeKey
         ? sideWidth + KeyboardChromeMetrics.buttonSpacing : 0
       let reserved = (sideWidth * 4) + (KeyboardChromeMetrics.buttonSpacing * 6)
@@ -80,11 +88,11 @@ struct StandardKeyboardLayout: View {
           KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
         } else {
           if self.keyboardState.showsVoiceOutputKey {
-            self.outputKey
+            self.outputKey(sideWidth: sideWidth)
               .frame(maxWidth: .infinity, alignment: .leading)
               .padding(.horizontal, 4.kbScaled)
           } else {
-            self.sideButtons
+            self.sideButtons(sideWidth: sideWidth)
               .padding(.horizontal, 4.kbScaled)
           }
           if self.keyboardState.isRecording && !KeyboardMetrics.isCompactStandard {
@@ -107,9 +115,9 @@ struct StandardKeyboardLayout: View {
 }
 
 extension StandardKeyboardLayout {
-  private var outputKey: some View {
+  private func outputKey(sideWidth: CGFloat) -> some View {
     TranslateToggleButton(
-      fixedWidth: self.chrome.sideButtonWidth,
+      fixedWidth: sideWidth,
       keyboardState: self.keyboardState,
       onHiddenSettings: self.keyboardState.showSettingsKey ? nil : {
         if let url = DeepLink.settingsURL { self.proxy.openURL(url) }
@@ -117,19 +125,19 @@ extension StandardKeyboardLayout {
     )
   }
 
-  private var sideButtons: some View {
+  private func sideButtons(sideWidth: CGFloat) -> some View {
     HStack(alignment: .bottom, spacing: KeyboardChromeMetrics.buttonSpacing) {
       if self.keyboardState.showGlobeKey {
         NativeInputModeSwitchKey(
           configure: self.keyboardState.configureInputModeListButton,
           iconName: "globe"
         )
-        .frame(width: self.chrome.sideButtonWidth, height: KeyboardChromeMetrics.keyHeight)
+        .frame(width: sideWidth, height: KeyboardChromeMetrics.keyHeight)
       }
       if self.keyboardState.showSettingsKey {
         KeyButton(
           content: .systemImage("gearshape"),
-          fixedWidth: self.chrome.sideButtonWidth,
+          fixedWidth: sideWidth,
           fillOnPress: true,
           firesHaptic: true
         ) {
@@ -137,19 +145,19 @@ extension StandardKeyboardLayout {
         }
       }
       if self.keyboardState.showOutputLanguageButton {
-        self.outputKey
+        self.outputKey(sideWidth: sideWidth)
           .transition(.opacity.combined(with: .scale))
       }
       Spacer(minLength: 0)
       VStack(alignment: .trailing, spacing: 8.5.kbScaled) {
         if self.keyboardState.hasLLMHistory {
-          self.undoRedoRow.transition(.opacity.combined(with: .move(edge: .bottom)))
+          self.undoRedoRow(sideWidth: sideWidth).transition(.opacity.combined(with: .move(edge: .bottom)))
         }
         HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
           if self.keyboardState.showsAIButton {
-            self.aiButton.transition(.opacity.combined(with: .scale))
+            self.aiButton(sideWidth: sideWidth).transition(.opacity.combined(with: .scale))
           }
-          RepeatDeleteButton(proxy: self.proxy, fixedWidth: self.chrome.sideButtonWidth)
+          RepeatDeleteButton(proxy: self.proxy, fixedWidth: sideWidth)
         }
       }
     }
@@ -161,11 +169,11 @@ extension StandardKeyboardLayout {
     .animation(.easeInOut(duration: 0.25), value: self.keyboardState.hasLLMHistory)
   }
 
-  private var undoRedoRow: some View {
+  private func undoRedoRow(sideWidth: CGFloat) -> some View {
     HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
       KeyButton(
         content: .systemImage("arrow.uturn.backward"),
-        fixedWidth: self.chrome.sideButtonWidth,
+        fixedWidth: sideWidth,
         firesHaptic: true
       ) {
         self.proxy.undoLLM()
@@ -175,7 +183,7 @@ extension StandardKeyboardLayout {
 
       KeyButton(
         content: .systemImage("arrow.uturn.forward"),
-        fixedWidth: self.chrome.sideButtonWidth,
+        fixedWidth: sideWidth,
         firesHaptic: true
       ) {
         self.proxy.redoLLM()
@@ -186,10 +194,10 @@ extension StandardKeyboardLayout {
   }
 
   @ViewBuilder
-  private var aiButton: some View {
+  private func aiButton(sideWidth: CGFloat) -> some View {
     if self.keyboardState.isLLMProcessing {
       MetaballSpinner(color: .primary, size: 18.kbScaled)
-        .frame(width: self.chrome.sideButtonWidth, height: KeyboardChromeMetrics.keyHeight)
+        .frame(width: sideWidth, height: KeyboardChromeMetrics.keyHeight)
         .background {
           RoundedRectangle(cornerRadius: KeyboardChromeMetrics.keyCornerRadius, style: .continuous)
             .fill(Color(.keyBackground))
@@ -197,7 +205,7 @@ extension StandardKeyboardLayout {
     } else {
       let isRecording = self.keyboardState.isRecording
       AIButton(
-        fixedWidth: self.chrome.sideButtonWidth,
+        fixedWidth: sideWidth,
         onTap: { KeyboardActions.tapLLM(state: self.keyboardState, proxy: self.proxy) },
         onLongPress: { KeyboardActions.longPressLLM(state: self.keyboardState, proxy: self.proxy) },
         longPressEnabled: self.keyboardState.longPressLLMAction.isSet,

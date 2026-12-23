@@ -211,9 +211,14 @@ private struct KeyboardTestPreview: View {
             + (self.showSettingsKey ? 1 : 0)
             + (self.showOutputLanguageButton ? 1 : 0)
           let rightCount = (self.showsAI ? 1 : 0) + 1
-          let sizes = KeyboardLayoutGeometry.compactMicPreviewWidths(
-            availableWidth: geometry.size.width, leftCount: leftCount, rightCount: rightCount)
-          let side: CGFloat = self.compact ? sizes.side : 45
+          let preferredSide = KeyboardLayoutGeometry.auxiliaryKeyWidth(
+            kind: self.kind, showsOutputOrAI: self.showOutputLanguageButton || self.showsAI
+          )
+          let sizes = KeyboardLayoutGeometry.compactMicControlWidths(
+            availableWidth: geometry.size.width, leftCount: leftCount, rightCount: rightCount,
+            preferredSideWidth: preferredSide
+          )
+          let side = self.compact ? sizes.side : preferredSide
           ZStack {
             HStack(spacing: 6) {
               if self.showExtraGlobeKey { self.key("globe", width: side) }

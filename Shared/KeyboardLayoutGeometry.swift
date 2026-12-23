@@ -23,14 +23,28 @@ enum KeyboardLayoutGeometry {
     kind == .standard && layout == .compact
   }
 
-  /// Reserve equal left and right control regions around the centered illustrated mic.
-  static func compactMicPreviewWidths(availableWidth: CGFloat, leftCount: Int, rightCount: Int)
-    -> (side: CGFloat, mic: CGFloat) {
+  static func auxiliaryKeyWidth(kind: KeyboardKind, showsOutputOrAI: Bool) -> CGFloat {
+    kind == .alphabetic ? 48 : (showsOutputOrAI ? 43 : 45)
+  }
+
+  /// One idle/voice row geometry for the live compact keyboard and previews.
+  /// The width excludes exterior padding. Reserve equal clear lanes around the
+  /// microphone even when one side has fewer controls, so no hit areas overlap.
+  static func compactMicControlWidths(
+    availableWidth: CGFloat, leftCount: Int, rightCount: Int,
+    preferredSideWidth: CGFloat, scale: CGFloat = 1
+  ) -> (side: CGFloat, mic: CGFloat) {
+    guard availableWidth.isFinite, availableWidth >= 0,
+          preferredSideWidth.isFinite, preferredSideWidth >= 0,
+          scale.isFinite, scale > 0 else { return (0, 0) }
     let count = max(1, leftCount, rightCount)
-    let interKeySpace = CGFloat(count - 1) * Self.keySpacing
-    let clearance: CGFloat = 14
-    let side = min(45, max(0, ((availableWidth - 44 - clearance) / 2 - interKeySpace) / CGFloat(count)))
-    let mic = max(0, min(160, availableWidth - 2 * (CGFloat(count) * side + interKeySpace) - clearance))
+    let interKeySpace = CGFloat(count - 1) * Self.keySpacing * scale
+    let clearance = 14 * scale
+    let minimumMicWidth = 44 * scale
+    let side = min(preferredSideWidth, max(
+      0, ((availableWidth - minimumMicWidth - clearance) / 2 - interKeySpace) / CGFloat(count)
+    ))
+    let mic = max(0, min(160 * scale, availableWidth - 2 * (CGFloat(count) * side + interKeySpace) - clearance))
     return (side, mic)
   }
 

@@ -27,8 +27,10 @@ struct KeyboardChromeMetrics {
 
   @MainActor
   init(keyboardState: KeyboardState) {
-    let compact = keyboardState.showOutputLanguageButton || keyboardState.showsAIButton
-    let side: CGFloat = (keyboardState.effectiveTypingKind == .alphabetic ? 48 : (compact ? 43 : 45)).kbScaled
+    let side = KeyboardLayoutGeometry.auxiliaryKeyWidth(
+      kind: keyboardState.effectiveTypingKind,
+      showsOutputOrAI: keyboardState.showOutputLanguageButton || keyboardState.showsAIButton
+    ).kbScaled
     let showsGlobe = keyboardState.effectiveTypingKind == .alphabetic
       || keyboardState.showsGlobeButton
 

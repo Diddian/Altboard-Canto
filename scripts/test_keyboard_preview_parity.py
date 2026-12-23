@@ -55,7 +55,7 @@ class KeyboardPreviewParityTests(unittest.TestCase):
         self.assertIn("usesCompactMicrophone(kind:", SETTINGS)
         for consumer in (TUTORIAL, SETTINGS):
             self.assertIn("KeyboardCompactMicPreview(", consumer)
-            self.assertIn("compactMicPreviewWidths(", consumer)
+            self.assertIn("compactMicControlWidths(", consumer)
         for consumer in (switch, phone):
             self.assertIn("SharedKey.microphoneKeyboardLayout", consumer)
             self.assertIn("microphoneLayout: self.microphoneLayout", consumer)
@@ -99,6 +99,30 @@ class KeyboardPreviewParityTests(unittest.TestCase):
         self.assertNotRegex(mirror, r"isRecording\s*=|isProcessing\s*=|clearLLMHistory|cancel")
         self.assertIn("self.showAIButton &&", live)
         self.assertIn("self.needsInputModeSwitchKey && !self.showGlobeKey", live)
+    def test_live_compact_microphone_reserves_the_same_clear_lanes_as_previews(self):
+        live = (ROOT / "SayboardKeyboard/Views/Layouts/StandardKeyboardLayout.swift").read_text()
+        geom = (ROOT / "Shared/KeyboardLayoutGeometry.swift").read_text()
+        self.assertIn("KeyboardLayoutGeometry.compactMicControlWidths(", live)
+        self.assertIn("availableWidth: max(0, geometry.size.width - 8.kbScaled)", live)
+        self.assertIn("rightCount: (self.keyboardState.showsAIButton ? 1 : 0) + 1", live)
+        self.assertIn("self.controlsRow(sideWidth: controlWidth)", live)
+        self.assertIn("MicSizing.compact(controlWidth: widths.mic)", live)
+        self.assertNotIn("spaceBarWidth(", live)
+        self.assertIn("x: geometry.size.width / 2", live)
+        self.assertIn("KeyboardBottomRow(", live)
+        self.assertIn("minimumMicWidth = 44 * scale", geom)
+        self.assertIn("clearance = 14 * scale", geom)
+        for consumer in (SETTINGS, TUTORIAL):
+            self.assertIn("KeyboardLayoutGeometry.auxiliaryKeyWidth(", consumer)
+
+    def test_compact_mic_never_covers_modal_ai_actions_or_auto_fill(self):
+        live = (ROOT / "SayboardKeyboard/Views/Layouts/StandardKeyboardLayout.swift").read_text()
+        self.assertIn("let hidesMic = self.keyboardState.hostInputTraits.showsAutoFillBar", live)
+        self.assertIn("compact && self.keyboardState.showLLMActions && !self.keyboardState.showsVoiceStatus", live)
+        self.assertIn("KeyboardLLMActionsToolbar(", live)
+        self.assertIn(".opacity(hidesMic ? 0 : 1)", live)
+        self.assertIn(".allowsHitTesting(!hidesMic)", live)
+        self.assertIn(".accessibilityHidden(hidesMic)", live)
 
 if __name__ == "__main__":
     unittest.main()

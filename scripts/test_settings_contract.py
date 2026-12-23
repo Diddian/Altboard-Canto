@@ -1317,7 +1317,9 @@ class SettingsContractTests(unittest.TestCase):
         alphabet = read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
         self.assertNotIn("keyboardGlobeTemporarilyDisabled", config + keyboard + preview + controller + custom)
         self.assertIn("var keyboardShowGlobeKey: Bool", config)
-        self.assertIn("self.showGlobeKey = self.settings.keyboardShowGlobeKey", state)
+        mirror = state.split("func syncChromePreferences(", 1)[1].split("func refresh()", 1)[0]
+        self.assertIn("let showsGlobe = self.settings.keyboardShowGlobeKey", mirror)
+        self.assertIn("if self.showGlobeKey != showsGlobe { self.showGlobeKey = showsGlobe }", mirror)
         self.assertIn('@Binding var showGlobe: Bool', custom)
         self.assertIn('showGlobe: self.$showExtraGlobeKey', preview)
         self.assertRegex(custom, r'Toggle\(isOn: self\.\$showGlobe\) \{\s+Label\("Extra Globe Key",')

@@ -96,12 +96,15 @@ struct KeyboardLayoutPreview: View {
   private static let punctuationRow = [".", ",", "?", "!", "'"]
 
   private var standardLayout: some View {
-    let widths = KeyboardLayoutGeometry.compactMicPreviewWidths(
+    let preferredSide = KeyboardLayoutGeometry.auxiliaryKeyWidth(
+      kind: self.kind, showsOutputOrAI: self.showOutputKey || self.showsAI
+    )
+    let widths = KeyboardLayoutGeometry.compactMicControlWidths(
       availableWidth: Self.width - 2 * Self.edgeInset,
       leftCount: (self.showExtraGlobeKey ? 1 : 0) + (self.showSettingsKey ? 1 : 0) + (self.showOutputKey ? 1 : 0),
-      rightCount: (self.showsAI ? 1 : 0) + 1
+      rightCount: (self.showsAI ? 1 : 0) + 1, preferredSideWidth: preferredSide
     )
-    let side = self.compact ? widths.side : Self.sideKeyWidth
+    let side = self.compact ? widths.side : preferredSide
     return VStack(spacing: self.compact ? KeyboardLayoutGeometry.keySpacing : Self.rowSpacing) {
       ZStack(alignment: .top) {
         HStack(alignment: .bottom, spacing: Self.keySpacing) {

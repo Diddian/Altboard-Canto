@@ -43,9 +43,9 @@ extension MicSizing {
   }
 
   @MainActor
-  static func compact(spaceBarWidth: CGFloat) -> MicSizing {
+  static func compact(controlWidth: CGFloat) -> MicSizing {
     MicSizing(
-      buttonWidth: spaceBarWidth,
+      buttonWidth: controlWidth,
       buttonHeight: KeyboardChromeMetrics.keyHeight,
       cornerRadius: KeyboardChromeMetrics.keyCornerRadius,
       labelWidth: 34.kbScaled,

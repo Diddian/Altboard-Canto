@@ -15,13 +15,21 @@ struct CompactMicPreviewRegression {
     for width: CGFloat in [280, 312, 330, 382, 422, 564] {
       for left in 0...3 {
         for right in 1...2 {
-          let result = KeyboardLayoutGeometry.compactMicPreviewWidths(availableWidth: width, leftCount: left, rightCount: right)
-          let countPerSide = max(left, right)
-          let reserved = CGFloat(countPerSide) * result.side + CGFloat(countPerSide - 1) * KeyboardLayoutGeometry.keySpacing
-          precondition(result.side > 0 && result.side <= 45)
-          precondition(result.mic >= 44 && result.mic <= 160)
-          precondition(2 * reserved + result.mic + 14 <= width + 0.0001)
-          count += 1
+          for scale: CGFloat in [1, 293.0 / 260.0] {
+            for preferred: CGFloat in [43, 45] {
+              let result = KeyboardLayoutGeometry.compactMicControlWidths(
+                availableWidth: width * scale, leftCount: left, rightCount: right,
+                preferredSideWidth: preferred * scale, scale: scale
+              )
+              let countPerSide = max(left, right)
+              let reserve = CGFloat(countPerSide) * result.side
+                + CGFloat(countPerSide - 1) * KeyboardLayoutGeometry.keySpacing * scale
+              precondition(result.side > 0 && result.side <= preferred * scale)
+              precondition(result.mic >= 44 * scale - 0.0001 && result.mic <= 160 * scale)
+              precondition(2 * reserve + result.mic + 14 * scale <= width * scale + 0.0001)
+              count += 1
+            }
+          }
         }
       }
     }

@@ -56,6 +56,20 @@ struct VerifyKeyboardLayout {
     let lastM = firstY + 6 * letterCell
     precondition(abs(firstY * 3 - 214) < 0.1)
     precondition(abs(lastM * 3 - 994) < 0.2)
-    print("Fixed keyboard geometry verified")
+    let crowded = KeyboardLayoutGeometry.compactMicControlWidths(
+      availableWidth: 382, leftCount: 3, rightCount: 2,
+      preferredSideWidth: KeyboardLayoutGeometry.auxiliaryKeyWidth(kind: .standard, showsOutputOrAI: true)
+    )
+    let leftRail = 4 + 3 * crowded.side + 2 * KeyboardLayoutGeometry.keySpacing
+    let micLeft = (390 - crowded.mic) / 2
+    precondition(crowded.side == 43 && crowded.mic == 86)
+    precondition(abs(micLeft - leftRail - 7) < 0.0001)
+    let narrow = KeyboardLayoutGeometry.compactMicControlWidths(
+      availableWidth: 312, leftCount: 3, rightCount: 2, preferredSideWidth: 43
+    )
+    precondition(narrow.side < crowded.side && abs(narrow.mic - 44) < 0.0001)
+    precondition(KeyboardLayoutGeometry.auxiliaryKeyWidth(kind: .standard, showsOutputOrAI: false) == 45)
+    precondition(KeyboardLayoutGeometry.auxiliaryKeyWidth(kind: .alphabetic, showsOutputOrAI: true) == 48)
+    print("Fixed keyboard geometry and compact microphone isolation verified")
   }
 }
