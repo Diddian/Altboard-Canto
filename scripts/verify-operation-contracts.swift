@@ -149,6 +149,7 @@ enum VerifyOperationContracts {
     precondition(TranscriptionBridge.readDelivery()?.resultID == newer.resultID)
     TranscriptionBridge.acknowledgeDelivery(newer.resultID)
     precondition(TranscriptionBridge.readDelivery() == nil)
+    try verifyManualRecovery()
     TranscriptionBridge.requestCancellation(for: "00000000-0000-0000-0000-000000000003")
     precondition(TranscriptionBridge.cancellationToken() == "00000000-0000-0000-0000-000000000003")
 
@@ -306,5 +307,65 @@ enum VerifyOperationContracts {
     precondition(!LLMBridge.writeStatus(.failed, requestID: a.requestID))
     precondition(!LLMBridge.writeResult("late", requestID: a.requestID))
     print("Operation identity, bridge acknowledgement, resource guards and legacy recovery: PASS")
+  }
+}
+
+private extension VerifyOperationContracts {
+  static func verifyManualRecovery() throws {
+    let folder = AppGroup.containerURL!.appendingPathComponent("transcription-outbox-v1")
+    let now = Date()
+    func put(_ text: String, age: TimeInterval) throws -> DictationDelivery {
+      let token = UUID().uuidString
+      SharedSettings.activeToken = token
+      defer { SharedSettings.activeToken = nil }
+      precondition(TranscriptionBridge.writeTranscription(text, token: token))
+      let delivery = TranscriptionBridge.readDelivery(
+        matching: token, allowAnyDestination: true, includeUncommitted: true
+      )!
+      let url = folder.appendingPathComponent(delivery.resultID.uuidString + ".json")
+      try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)],
+        ofItemAtPath: url.path)
+      return delivery
+    }
+
+    let older = try put("聽日會唔會到？", age: 20)
+    let newest = try put("AI-owned record", age: 10)
+    let empty = try put(" \n\t ", age: 5)
+    let request = LLMRequest(text: newest.text, action: .rewrite,
+      customPromptId: nil, language: "en", sourceDeliveryID: newest.resultID)
+    precondition(LLMBridge.writeRequest(request))
+    precondition(LLMBridge.ownsDelivery(newest.resultID))
+    precondition(TranscriptionBridge.readDelivery()?.resultID == empty.resultID)
+    precondition(TranscriptionBridge.readRecoverableDelivery(maxAgeSeconds: 3_600,
+      isOwnedByAI: LLMBridge.ownsDelivery)?.resultID == older.resultID)
+    precondition(TranscriptionBridge.readRecoverableDelivery(maxAgeSeconds: 12,
+      isOwnedByAI: LLMBridge.ownsDelivery) == nil)
+    precondition(TranscriptionBridge.readRecoverableDelivery(
+      isOwnedByAI: LLMBridge.ownsDelivery)?.resultID == older.resultID)
+    precondition(LLMBridge.writeStatus(.failed, requestID: request.requestID))
+    LLMBridge.clearRequest(matching: request.requestID)
+    precondition(TranscriptionBridge.readRecoverableDelivery(
+      isOwnedByAI: LLMBridge.ownsDelivery)?.resultID == newest.resultID)
+    precondition(TranscriptionBridge.acknowledgeDelivery(empty.resultID))
+    precondition(TranscriptionBridge.acknowledgeDelivery(newest.resultID))
+    precondition(TranscriptionBridge.acknowledgeDelivery(older.resultID))
+    precondition(!TranscriptionBridge.acknowledgeDelivery(older.resultID))
+    precondition(TranscriptionBridge.readDelivery() == nil)
+    let archived = try put("older saved dictation", age: 4_000)
+    precondition(TranscriptionBridge.readRecoverableDelivery(
+      maxAgeSeconds: 3_600, isOwnedByAI: LLMBridge.ownsDelivery
+    ) == nil)
+    precondition(TranscriptionBridge.readRecoverableDelivery(
+      isOwnedByAI: LLMBridge.ownsDelivery)?.resultID == archived.resultID)
+    precondition(TranscriptionBridge.acknowledgeDelivery(archived.resultID))
+    for secure in [false, true] {
+      for password in [false, true] {
+        for selected in [false, true] {
+          precondition(DictationRecoveryPolicy.canInsertInField(
+            isSecure: secure, isPasswordField: password, hasSelection: selected
+          ) == (!secure && !password && !selected))
+        }
+      }
+    }
   }
 }

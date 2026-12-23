@@ -185,12 +185,8 @@ extension KeyboardViewController {
   private func recoverableDictationForManualCopy() -> DictationDelivery? {
     let settings = SharedSettings()
     settings.synchronize()
-    guard !settings.isRecording,
-          !self.keyboardState.isLLMProcessing,
-          let delivery = TranscriptionBridge.readDelivery(),
-          !delivery.text.isEmpty,
-          !LLMBridge.ownsDelivery(delivery.resultID) else { return nil }
-    return delivery
+    guard !settings.isRecording, !self.keyboardState.isLLMProcessing else { return nil }
+    return TranscriptionBridge.readRecoverableDelivery(isOwnedByAI: LLMBridge.ownsDelivery)
   }
 
   func refreshRecoverableLLMResult() {

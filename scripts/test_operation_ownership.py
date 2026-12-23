@@ -273,7 +273,9 @@ class OperationOwnershipTests(unittest.TestCase):
     def test_scoped_delivery_cannot_return_a_foreign_pending_result(self):
         body = function("Shared/TranscriptionBridge.swift", "static func readDelivery(", "static func readTranscription()")
         self.assertIn("if let token, result.sessionToken == token", body)
-        self.assertIn("return token == nil && destinationEpoch == nil ? latest : nil", body)
+        self.assertIn("if token == nil && destinationEpoch == nil { return result }", body)
+        self.assertLess(body.index("if let token, result.sessionToken == token"),
+                        body.index("\n    return nil\n  }"))
         observer = function("SayboardKeyboard/KeyboardViewController.swift",
                             "Self.dictationStoppedObserver =", "self.setupSessionLifecycleObservers()")
         self.assertIn("vc.insertTranscribedText()", observer)
@@ -740,8 +742,8 @@ class OperationOwnershipTests(unittest.TestCase):
         recovery = function("SayboardKeyboard/KeyboardViewController+LLM.swift",
                             "private func recoverableDictationForManualCopy()",
                             "func copyRecoverableLLMResult()")
-        self.assertIn("TranscriptionBridge.readDelivery()", recovery)
-        self.assertIn("!LLMBridge.ownsDelivery(delivery.resultID)", recovery)
+        self.assertIn("TranscriptionBridge.readRecoverableDelivery(isOwnedByAI: LLMBridge.ownsDelivery)", recovery)
+        self.assertNotIn("maxAgeSeconds:", recovery)
         self.assertIn("|| self.recoverableDictationForManualCopy() != nil", actions)
         self.assertIn("Copy saved text", menu)
         self.assertIn("UIPasteboard.general.string = delivery.text", manual)
@@ -750,6 +752,34 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertNotIn("textDocumentProxy.insertText", manual)
         self.assertIn("guard LLMBridge.clearResult(matching: result.requestID)", manual)
         self.assertIn("static func clearResult(matching requestID: UUID) -> Bool", bridge)
+
+    def test_recovery_selects_before_display_and_never_acknowledges_a_stale_or_protected_field(self):
+        bridge = function("Shared/TranscriptionBridge.swift", "static func readDelivery(", "static func readTranscription()")
+        self.assertIn("result.sessionToken != active, accepting(result) else { continue }", bridge)
+        policy = function("Shared/OperationContracts.swift", "enum DictationRecoveryPolicy {", "enum OperationPolicy {")
+        controller = source("SayboardKeyboard/KeyboardViewController.swift")
+        offer = function("SayboardKeyboard/KeyboardViewController.swift", "private func refreshRecoverableDictation()", "private func currentDictationFocus()")
+        self.assertLess(bridge.index("accepting(result)"), bridge.index("if token == nil && destinationEpoch == nil"))
+        self.assertIn("DictationRecoveryPolicy.canOffer($0, isOwnedByAI: isOwnedByAI)", bridge)
+        self.assertIn("!delivery.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty", policy)
+        self.assertIn("&& !isOwnedByAI(delivery.resultID)", policy)
+        self.assertEqual(offer.count("maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery"), 2)
+        self.assertIn("self.recoverableDictationFieldAllowed ? TranscriptionBridge.readRecoverableDelivery(", offer)
+        action = offer.split("private func insertSavedDictationByUser()", 1)[1]
+        ack = action.index("TranscriptionBridge.acknowledgeDelivery(delivery.resultID)")
+        for guard in ("self.canOfferSavedDictationInCurrentField",
+                      "self.recoverableDictationID == delivery.resultID",
+                      "!LLMBridge.ownsDelivery(delivery.resultID)",
+                      "TranscriptionBridge.cancellationToken() != delivery.sessionToken"):
+            self.assertLess(action.index(guard), ack)
+        self.assertLess(ack, action.index("self.insertSpacedText(delivery.text)"))
+        context = function("SayboardKeyboard/KeyboardViewController.swift", "private var canOfferSavedDictationInCurrentField:", "private func refreshRecoverableDictationOnFieldEligibilityChange()")
+        for host in ("proxy.isSecureTextEntry == true", "contentType == .password || contentType == .newPassword", "proxy.selectedText?.isEmpty == false"):
+            self.assertIn(host, context)
+        self.assertIn("!isSecure && !isPasswordField && !hasSelection", policy)
+        field_refresh = function("SayboardKeyboard/KeyboardViewController.swift", "private func refreshRecoverableDictationOnFieldEligibilityChange()", "private func refreshRecoverableDictation()")
+        self.assertIn("self.canOfferSavedDictationInCurrentField != self.recoverableDictationFieldAllowed", field_refresh)
+        self.assertIn("self.refreshRecoverableDictationOnFieldEligibilityChange()", controller)
 
     def test_llm_terminal_status_outlives_keyboard_ack(self):
         bridge = source("Shared/LLMBridge.swift")

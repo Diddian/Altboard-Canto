@@ -44,7 +44,8 @@ struct TranscriptionBridge: Sendable {
   static func readDelivery(
     matching token: String? = nil, destinationEpoch: UUID? = nil,
     allowAnyDestination: Bool = false, maxAgeSeconds: TimeInterval? = nil,
-    includeUncommitted: Bool = false
+    includeUncommitted: Bool = false,
+    accepting: (DictationDelivery) -> Bool = { _ in true }
   ) -> DictationDelivery? {
     guard let folder = deliveryDirectory else { return nil }
     let files = (try? FileManager.default.contentsOfDirectory(at: folder,
@@ -53,7 +54,6 @@ struct TranscriptionBridge: Sendable {
       ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
         > ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
     }
-    var latest: DictationDelivery?
     let settings = SharedSettings()
     settings.synchronize()
     let active = includeUncommitted ? nil : settings.dictationSessionToken
@@ -69,12 +69,20 @@ struct TranscriptionBridge: Sendable {
       guard let bytes = try? Data(contentsOf: url),
             let result = try? JSONDecoder().decode(DictationDelivery.self, from: bytes),
             result.schemaVersion == 1, result.sessionToken != cancelled,
-            result.sessionToken != active else { continue }
-      if latest == nil { latest = result }
+            result.sessionToken != active, accepting(result) else { continue }
+      if token == nil && destinationEpoch == nil { return result }
       if let token, result.sessionToken == token,
          (allowAnyDestination || result.destinationEpoch == destinationEpoch) { return result }
     }
-    return token == nil && destinationEpoch == nil ? latest : nil
+    return nil
+  }
+
+  static func readRecoverableDelivery(
+    maxAgeSeconds: TimeInterval? = nil, isOwnedByAI: (UUID) -> Bool
+  ) -> DictationDelivery? {
+    self.readDelivery(maxAgeSeconds: maxAgeSeconds) {
+      DictationRecoveryPolicy.canOffer($0, isOwnedByAI: isOwnedByAI)
+    }
   }
 
   static func readTranscription() -> String? { self.readDelivery()?.text }

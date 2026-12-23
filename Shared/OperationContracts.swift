@@ -23,6 +23,17 @@ struct DictationDelivery: Codable, Equatable, Sendable {
   }
 }
 
+enum DictationRecoveryPolicy {
+  static func canOffer(_ delivery: DictationDelivery, isOwnedByAI: (UUID) -> Bool) -> Bool {
+    !delivery.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && !isOwnedByAI(delivery.resultID)
+  }
+
+  static func canInsertInField(isSecure: Bool, isPasswordField: Bool, hasSelection: Bool) -> Bool {
+    !isSecure && !isPasswordField && !hasSelection
+  }
+}
+
 enum OperationPolicy {
   static func mayTransition(from previous: OperationPhase?, to next: OperationPhase) -> Bool {
     guard let previous else {

@@ -36,6 +36,7 @@ final class KeyboardViewController: UIInputViewController {
   var cursorPreferredDocumentID: UUID?
   private var dictationFocus: DictationRequestPolicy.Focus?
   private var recoverableDictationID: UUID?
+  private var recoverableDictationFieldAllowed = false
   var liveTranscriptionRevision = 0
 
   let keyboardState = KeyboardState()
@@ -384,11 +385,28 @@ final class KeyboardViewController: UIInputViewController {
 
   private static let manualRecoveryWindow: TimeInterval = 60 * 60
 
-  private func refreshRecoverableDictation() {
-    guard self.viewIfLoaded?.window != nil else { return }
-    let pending = TranscriptionBridge.readDelivery(
-      maxAgeSeconds: Self.manualRecoveryWindow
+  private var canOfferSavedDictationInCurrentField: Bool {
+    guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil else { return false }
+    let proxy = self.textDocumentProxy
+    let contentType = proxy.textContentType
+    return DictationRecoveryPolicy.canInsertInField(
+      isSecure: proxy.isSecureTextEntry == true,
+      isPasswordField: contentType == .password || contentType == .newPassword,
+      hasSelection: proxy.selectedText?.isEmpty == false
     )
+  }
+
+  private func refreshRecoverableDictationOnFieldEligibilityChange() {
+    guard self.canOfferSavedDictationInCurrentField != self.recoverableDictationFieldAllowed
+    else { return }
+    self.refreshRecoverableDictation()
+  }
+
+  private func refreshRecoverableDictation() {
+    self.recoverableDictationFieldAllowed = self.canOfferSavedDictationInCurrentField
+    let pending = self.recoverableDictationFieldAllowed ? TranscriptionBridge.readRecoverableDelivery(
+      maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery
+    ) : nil
     self.recoverableDictationID = pending?.resultID
     let excerpt = pending?.text.trimmingCharacters(in: .whitespacesAndNewlines)
     self.keyboardState.recoverableDictationPreview = excerpt.flatMap {
@@ -397,15 +415,13 @@ final class KeyboardViewController: UIInputViewController {
   }
 
   private func insertSavedDictationByUser() {
-    guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil else { return }
     let settings = SharedSettings()
     settings.synchronize()
-    guard !settings.isRecording, !self.keyboardState.isRecording,
+    guard self.canOfferSavedDictationInCurrentField,
+          !settings.isRecording, !self.keyboardState.isRecording,
           !self.keyboardState.isStartingRecording, !self.keyboardState.isProcessing,
-          self.textDocumentProxy.isSecureTextEntry != true,
-          self.textDocumentProxy.selectedText?.isEmpty != false,
-          let delivery = TranscriptionBridge.readDelivery(
-            maxAgeSeconds: Self.manualRecoveryWindow
+          let delivery = TranscriptionBridge.readRecoverableDelivery(
+            maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery
           ),
           self.recoverableDictationID == delivery.resultID,
           !LLMBridge.ownsDelivery(delivery.resultID),
@@ -1425,6 +1441,7 @@ extension KeyboardViewController {
   override func selectionDidChange(_ textInput: (any UITextInput)?) {
     super.selectionDidChange(textInput)
     self.invalidateChangedDictationFocus()
+    self.refreshRecoverableDictationOnFieldEligibilityChange()
   }
 
   override func textWillChange(_ textInput: (any UITextInput)?) {
@@ -1555,6 +1572,9 @@ extension KeyboardViewController {
         FeatureDiagnostics.record(.keyboardRender, traits.showsAutoFillBar ? .fallback : .resumed)
       }
       self.keyboardState.hostInputTraits = traits
+      if traits.isSecureTextEntry != previous.isSecureTextEntry || traits.contentType != previous.contentType {
+        self.refreshRecoverableDictationOnFieldEligibilityChange()
+      }
     }
   }
 
