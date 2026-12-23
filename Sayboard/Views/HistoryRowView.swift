@@ -14,14 +14,14 @@ struct HistoryRowView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       self.headerRow
-      if let source = self.originalLanguageText,
-         let target = self.record.outputLanguageCode, !target.isEmpty,
-         !source.isEmpty, source != self.displayedText {
+      if self.record.isTranslation, let target = self.record.outputLanguageCode {
         VStack(alignment: .leading, spacing: 4) {
-          Text("Original Language").font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-          Text(verbatim: source).font(.body).foregroundStyle(.primary)
-            .textSelection(.enabled)
+          if let source = self.originalLanguageText, !source.isEmpty, source != self.displayedText {
+            Text("Original Language").font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
+            Text(verbatim: source).font(.body).foregroundStyle(.primary)
+              .textSelection(.enabled)
+          }
           Text("Translation · \(PreferredVoiceLanguages.outputShortLabel(for: target))")
             .font(.caption.weight(.semibold)).foregroundStyle(.blue)
           if self.isEditing {
@@ -53,9 +53,11 @@ struct HistoryRowView: View {
   private var displayedText: String { self.record.displayedTranscription }
 
   private var originalLanguageText: String? {
-    guard let source = self.record.originalASR else { return nil }
-    // A display-only script choice: raw ASR is still kept verbatim for local learning.
-    return CantoneseOutput.sourceText(source, preferredLanguages: self.record.recognitionLanguages).text
+    guard self.record.isTranslation, let source = self.record.originalASR else { return nil }
+    // This is the same display-only source rule used while translating.
+    return CantoneseOutput.sourceForDictationTranslation(
+      source, preferredLanguages: self.record.recognitionLanguages
+    ).previewText
   }
 
   private let truncationThreshold = 150
@@ -153,12 +155,14 @@ struct HistoryRowView: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Correct recognized speech")
+    .accessibilityLabel(self.record.isTranslation
+      ? Text("Edit Translation", tableName: "Storage") : Text("Correct recognized speech"))
   }
 
   private var correctionEditor: some View {
     VStack(alignment: .leading, spacing: 10) {
-      Text("Correct Transcript")
+      (self.record.isTranslation
+        ? Text("Edit Translation", tableName: "Storage") : Text("Correct Transcript"))
         .font(.subheadline.weight(.semibold))
       TextEditor(text: self.$correctedDraft)
         .font(.body)
@@ -168,7 +172,8 @@ struct HistoryRowView: View {
         .background(Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .focused(self.$correctionFocused)
-        .accessibilityLabel("Corrected spoken words")
+        .accessibilityLabel(self.record.isTranslation
+          ? Text("Edit Translation", tableName: "Storage") : Text("Corrected spoken words"))
       if let correctionError = self.correctionError {
         Label(correctionError, systemImage: "exclamationmark.triangle")
           .font(.footnote)
@@ -185,7 +190,9 @@ struct HistoryRowView: View {
           self.cancelCorrectionButton
         }
       }
-      Text("Corrections stay on this iPhone and improve local matching; they do not retrain the speech model.")
+      (self.record.isTranslation
+        ? Text("Translation edits are saved without learning speech corrections.", tableName: "Storage")
+        : Text("Corrections stay on this iPhone and improve local matching; they do not retrain the speech model."))
         .font(.footnote)
         .foregroundStyle(.secondary)
     }
@@ -205,12 +212,14 @@ struct HistoryRowView: View {
   }
 
   private var saveCorrectionButton: some View {
-    Button("Save & Learn") {
+    Button {
       if self.onCorrection(self.correctedDraft) {
         self.finishCorrection()
       } else {
         self.correctionError = "Unable to save locally. Check shared storage."
       }
+    } label: {
+      if self.record.isTranslation { Text("Save") } else { Text("Save & Learn") }
     }
     .buttonStyle(.borderedProminent)
     .disabled(self.correctedDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

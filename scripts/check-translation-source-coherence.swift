@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct TranslationSourceCoherenceRegression {
-  static func main() {
+  static func main() throws {
     typealias Case = (String, Bool?, String?, String, Bool)
     let cases: [Case] = [
       ("扑街。做乜卵嘢呀？", nil, "zh-Hans", "仆街。做乜撚嘢呀？", true),
@@ -74,6 +74,39 @@ struct TranslationSourceCoherenceRegression {
     precondition(!CantoneseGermanMeaning.preservesKinship(
       source: idiomSource.text, output: "Opa, bist du verrückt?", enabled: idiomSource.isCantonese
     ))
-    print("PASS translation source routing, spoken register and original script preservation.")
+    let historySource = CantoneseOutput.sourceForDictationTranslation(raw, preferredLanguages: ["zh-Hans", "yue"])
+    precondition(historySource.previewText == "仆街。做乜撚嘢呀？")
+
+    var picker = VoiceOutputConfiguration(cleanupEnabled: false, target: .german,
+      register: .faithful, customLanguage: "")
+    let acceptedLanguage = PreferredVoiceLanguages.acceptedTranslationCode(
+      for: picker, receivedModelOutput: true
+    )
+    picker = .init(cleanupEnabled: true, target: .original, register: .faithful, customLanguage: "")
+    precondition(PreferredVoiceLanguages.acceptedTranslationCode(
+      for: picker, receivedModelOutput: true
+    ) == nil)
+    precondition(acceptedLanguage == "de")
+    func row(source: String, corrected: String, languages: [String], output: String?) -> HistoryRecord {
+      HistoryRecord(id: UUID(), date: Date(), duration: 0, transcription: source,
+        audioFileName: "", originalASR: source, userCorrection: corrected,
+        recognitionLanguages: languages, outputLanguageCode: output)
+    }
+    let speech = row(source: "我聽日會到", corrected: "我聽日會嚟", languages: ["yue"], output: nil)
+    let speechTranslation = row(source: "我聽日會到", corrected: "我聽日會嚟",
+      languages: ["yue"], output: acceptedLanguage)
+    precondition(speechTranslation.isTranslation && !speech.isTranslation)
+    precondition(SpeechCorrectionLearning.recurringPairs(in: [speech], minimumCount: 1).count == 1)
+    precondition(SpeechCorrectionLearning.recurringPairs(in: [speechTranslation], minimumCount: 1).isEmpty)
+    let oldOriginal = row(source: "Ich habe Karten", corrected: "Ich habe Katzen", languages: ["de"], output: "")
+    let translationEdit = row(source: "Ich habe Karten", corrected: "Ich habe Katzen",
+      languages: ["de"], output: acceptedLanguage)
+    precondition(!oldOriginal.isTranslation && translationEdit.isTranslation)
+    precondition(LatinSpeechCorrectionLearning.recurringRules(in: [oldOriginal], minimumCount: 1).count == 1)
+    precondition(LatinSpeechCorrectionLearning.recurringRules(in: [translationEdit], minimumCount: 1).isEmpty)
+    let reread = try JSONDecoder().decode(HistoryRecord.self, from: JSONEncoder().encode(speechTranslation))
+    precondition(reread.originalASR == speechTranslation.originalASR && reread.outputLanguageCode == "de")
+    precondition(reread.withCorrection("edited").isTranslation)
+    print("PASS translation source routing, accepted History metadata, and speech-learning separation.")
   }
 }

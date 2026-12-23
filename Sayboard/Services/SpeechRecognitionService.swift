@@ -83,6 +83,7 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   var currentTranscription = ""
+  var currentAcceptedTranslationCode: String?
   @Published var currentRawTranscription = ""
   var recordingSpokenLanguages = [String]()
   var experimentalLiveTask: Task<Void, Never>?
@@ -222,6 +223,7 @@ final class SpeechRecognitionService: ObservableObject {
 
     self.errorMessage = nil
     self.currentTranscription = ""
+    self.currentAcceptedTranslationCode = nil
     self.currentRawTranscription = ""
     self.currentWordBoundaries = nil
     self.recordingSpokenLanguages = self.settings.preferredSpokenLanguages
@@ -649,6 +651,7 @@ final class SpeechRecognitionService: ObservableObject {
     self.isStopping = false
     self.liveDictationStatus = "Cancelled"
     self.currentTranscription = ""
+    self.currentAcceptedTranslationCode = nil
     self.currentRawTranscription = ""
     self.currentAudioFileName = nil
 

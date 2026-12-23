@@ -97,6 +97,9 @@ struct HistoryStore: Sendable {
     guard (try? self.readRecords().first(where: { $0.id == id })?
       .displayedTranscription) == text else { return false }
 
+    // A translated edit changes the saved translation, not what the recognizer heard.
+    guard !original.isTranslation else { return true }
+
     // Only the correction being saved may promote a rule the user previously removed.
     let edited = [records[index]]
     let currentPairs = Set(SpeechCorrectionLearning.recurringPairs(in: edited, minimumCount: 1))

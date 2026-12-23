@@ -236,6 +236,9 @@ extension SpeechRecognitionService {
           )
         }
         self.currentTranscription = finalOutput
+        self.currentAcceptedTranslationCode = PreferredVoiceLanguages.acceptedTranslationCode(
+          for: options, receivedModelOutput: !modelOutputMissing
+        )
         deliveredText = finalOutput
         break
       }
@@ -323,11 +326,7 @@ extension SpeechRecognitionService {
       waveformSamples: waveformSamples,
       originalASR: self.currentRawTranscription.isEmpty ? nil : self.currentRawTranscription,
       recognitionLanguages: self.recordingSpokenLanguages,
-      outputLanguageCode: self.settings.lastVoiceOutputProcessed
-        ? PreferredVoiceLanguages.currentCode(
-          target: self.settings.voiceOutputConfiguration.target,
-          custom: self.settings.voiceOutputConfiguration.customLanguage
-        ) : nil
+      outputLanguageCode: self.currentAcceptedTranslationCode
     )
     HistoryStore.shared.saveRecord(record)
     HistoryStore.shared.applyRetentionPolicy()

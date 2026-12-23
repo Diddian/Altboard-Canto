@@ -78,12 +78,20 @@ enum CantoneseOutput {
   static func sourceForDictation(
     _ text: String, preferredLanguages: [String], target: VoiceOutputTarget
   ) -> DictationInferenceSource {
-    let languageHint = preferredLanguages.count == 1 ? preferredLanguages.first : nil
     if target == .original {
       let source = sourceText(text, preferredLanguages: preferredLanguages)
+      let languageHint = preferredLanguages.count == 1 ? preferredLanguages.first : nil
       return .init(text: source.text, knownCantonese: source.isCantonese,
                    languageHint: languageHint, translates: false)
     }
+    return sourceForDictationTranslation(text, preferredLanguages: preferredLanguages)
+  }
+
+  /// Applied to both the live translation source and History's saved source preview.
+  static func sourceForDictationTranslation(
+    _ text: String, preferredLanguages: [String]
+  ) -> DictationInferenceSource {
+    let languageHint = preferredLanguages.count == 1 ? preferredLanguages.first : nil
     let hanLanguages = Set(preferredLanguages.map(LanguagePriority.code).filter {
       ["yue", "zh", "ja"].contains($0)
     })

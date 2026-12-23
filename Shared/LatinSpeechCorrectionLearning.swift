@@ -60,7 +60,7 @@ enum LatinSpeechCorrectionLearning {
   static func recurringRules(in records: [HistoryRecord], minimumCount: Int = 3) -> [Rule] {
     var counts = [Rule: Int]()
     for record in records {
-      guard record.outputLanguageCode?.isEmpty != false,
+      guard !record.isTranslation,
             let corrected = record.userCorrection,
             let language = unambiguousLanguage(record.recognitionLanguages),
             let rule = singleWordChange(

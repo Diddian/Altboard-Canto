@@ -51,6 +51,8 @@ struct HistoryRecord: Codable, Identifiable, Sendable {
   let recognitionLanguages: [String]
   let outputLanguageCode: String?
 
+  var isTranslation: Bool { self.outputLanguageCode?.isEmpty == false }
+
   var displayedTranscription: String {
     self.userCorrection ?? self.transcription
   }

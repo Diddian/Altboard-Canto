@@ -524,7 +524,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("private var correctionEditor: some View", row)
         self.assertIn("TextEditor(text: self.$correctedDraft)", row)
         self.assertIn('Button("Cancel")', row)
-        self.assertIn('Button("Save & Learn")', row)
+        self.assertIn('if self.record.isTranslation { Text("Save") } else { Text("Save & Learn") }', row)
         self.assertNotIn('.sheet(isPresented: self.$isEditing)', row)
         self.assertIn("self.correctionFocused = false", row)
         self.assertIn("self.isEditing = false", row)
@@ -1147,8 +1147,9 @@ class SettingsContractTests(unittest.TestCase):
         row = read("Sayboard/Views/HistoryRowView.swift")
         self.assertIn("ViewThatFits(in: .horizontal)", row)
         self.assertEqual(row.count(".frame(width: 44, height: 44)"), 3)
-        for label in ('"Correct recognized speech"', '"Copy Transcript"', '"Delete"'):
+        for label in ('"Copy Transcript"', '"Delete"'):
             self.assertIn(".accessibilityLabel(" + label + ")", row)
+        self.assertIn('Text("Edit Translation", tableName: "Storage") : Text("Correct recognized speech")', row)
         self.assertIn("Button(role: .destructive)", row)
         self.assertIn("self.reduceMotion ? nil : .spring", row)
         self.assertIn("self.copied && !self.reduceMotion", row)

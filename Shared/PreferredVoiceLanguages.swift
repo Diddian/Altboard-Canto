@@ -70,6 +70,15 @@ enum PreferredVoiceLanguages {
     }
   }
 
+  /// Provenance belongs to this accepted output, not the next picker selection.
+  static func acceptedTranslationCode(
+    for options: VoiceOutputConfiguration, receivedModelOutput: Bool
+  ) -> String? {
+    guard receivedModelOutput, options.target != .original else { return nil }
+    let code = currentCode(target: options.target, custom: options.customLanguage)
+    return code.isEmpty ? nil : code
+  }
+
   static func next(
     target: VoiceOutputTarget, custom: String, preferred: [String], saved: String = ""
   ) -> Choice {
