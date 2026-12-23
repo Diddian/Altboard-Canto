@@ -26,7 +26,14 @@ class KeyboardPreviewParityTests(unittest.TestCase):
             self.assertIn("KeyboardOutputPreviewGlyph(", consumer)
             self.assertNotIn('Text("AUTO")', consumer)
         self.assertIn("PreferredVoiceLanguages.next(", LIVE)
-        self.assertIn("LongPressGesture(", LIVE)
+        self.assertIn(".keyboardTapOrHold(holding:", LIVE)
+        self.assertIn("onHold: self.openHiddenSettings", LIVE)
+        self.assertIn('.accessibilityAction(named: Text("Open Settings"))', LIVE)
+        shared = (ROOT / "SayboardKeyboard/Views/KeyButton.swift").read_text().split(
+            "func keyboardTapOrHold(", 1
+        )[1].split("struct ChineseInputModeKey", 1)[0]
+        self.assertIn("LongPressGesture(", shared)
+        self.assertIn(".exclusively(before: TapGesture())", shared)
 
     def test_tutorial_gear_honors_saved_visibility_in_all_three_layouts(self):
         self.assertIn("SharedKey.keyboardShowSettingsKey", TUTORIAL)
@@ -64,6 +71,34 @@ class KeyboardPreviewParityTests(unittest.TestCase):
         symbols = (ROOT / "SayboardKeyboard/Views/Layouts/ExtendedKeyboardLayout.swift").read_text()
         self.assertIn("kind: .extended", symbols)
 
+    def test_optional_keys_update_in_a_mounted_keyboard_without_resetting_dictation(self):
+        controller = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text()
+        state = (ROOT / "SayboardKeyboard/KeyboardState.swift").read_text()
+        live = (ROOT / "SayboardKeyboard/Views/Layouts/KeyboardChrome.swift").read_text()
+        self.assertIn(".onChange(of: self.chromePreferences)", SETTINGS)
+        outbound = SETTINGS.split(".onChange(of: self.chromePreferences)", 1)[1].split(
+            "@ViewBuilder", 1
+        )[0]
+        self.assertIn("keyboardChromePreferencesChanged", outbound)
+        self.assertLess(outbound.index("SharedSettings().synchronize()"), outbound.index("postDarwinNotification("))
+        self.assertIn("self.setupChromePreferencesObserver()", controller)
+        inbound = controller.split("private func setupChromePreferencesObserver()", 1)[1].split(
+            "private func setupInputModeObserver()", 1
+        )[0]
+        self.assertIn("?.stopObserving()", inbound)
+        self.assertIn("DispatchQueue.main.async", inbound)
+        self.assertIn("vc.viewIfLoaded?.window != nil", inbound)
+        self.assertIn("vc.keyboardState.syncChromePreferences()", inbound)
+        self.assertNotIn(".refresh()", inbound)
+        mirror = state.split("func syncChromePreferences(", 1)[1].split("func refresh()", 1)[0]
+        for preference in ("keyboardShowSettingsKey", "keyboardShowGlobeKey",
+                           "keyboardShowOutputLanguageButton", "keyboardShowAIButton"):
+            self.assertIn(preference, mirror)
+        self.assertIn("if self.showAIButton != showsAI { self.showAIButton = showsAI }", mirror)
+        self.assertIn("self.showLLMActions = false", mirror)
+        self.assertNotRegex(mirror, r"isRecording\s*=|isProcessing\s*=|clearLLMHistory|cancel")
+        self.assertIn("self.showAIButton &&", live)
+        self.assertIn("self.needsInputModeSwitchKey && !self.showGlobeKey", live)
 
 if __name__ == "__main__":
     unittest.main()

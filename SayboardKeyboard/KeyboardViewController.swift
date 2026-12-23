@@ -111,6 +111,7 @@ final class KeyboardViewController: UIInputViewController {
     self.setupVoiceProgressObserver()
     self.setupSessionObservers()
     self.setupForegroundObserver()
+    self.setupChromePreferencesObserver()
     self.setupInputModeObserver()
     self.setupLLMObservers()
     self.setupDictationLockObserver()
@@ -530,6 +531,7 @@ final class KeyboardViewController: UIInputViewController {
 
   private static var transcriptionObserver: DarwinNotificationObserver?
   private static var voiceProgressObserver: DarwinNotificationObserver?
+  private static var chromePreferencesObserver: DarwinNotificationObserver?
   private static var dictationStartedObserver: DarwinNotificationObserver?
   private static var dictationStoppedObserver: DarwinNotificationObserver?
   private static var sessionStartedObserver: DarwinNotificationObserver?
@@ -597,6 +599,18 @@ final class KeyboardViewController: UIInputViewController {
         vc.keyboardState.syncVoiceProcessingProgress()
         vc.resumeDictationStartupIfNeeded()
         vc.resumeProcessingTimeoutIfNeeded()
+      }
+    }
+  }
+
+  private func setupChromePreferencesObserver() {
+    Self.chromePreferencesObserver?.stopObserving()
+    Self.chromePreferencesObserver = TranscriptionBridge.observeDarwinNotification(
+      DarwinNotificationName.keyboardChromePreferencesChanged
+    ) {
+      DispatchQueue.main.async {
+        guard let vc = Self.activeInstance, vc.viewIfLoaded?.window != nil else { return }
+        vc.keyboardState.syncChromePreferences()
       }
     }
   }

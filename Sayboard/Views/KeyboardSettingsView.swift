@@ -20,6 +20,10 @@ struct KeyboardSettingsView: View {
   @AppStorage(SharedKey.keyboardShowAIButton, store: AppGroup.sharedDefaults ?? .standard)
   private var showAIButton = true
 
+  private var chromePreferences: [Bool] {
+    [self.showExtraGlobeKey, self.showSettingsKey, self.showOutputLanguageButton, self.showAIButton]
+  }
+
   var body: some View {
     Group {
       if self.inline {
@@ -29,6 +33,13 @@ struct KeyboardSettingsView: View {
           .navigationTitle("Keyboard")
           .navigationBarTitleDisplayMode(.inline)
       }
+    }
+    .onChange(of: self.chromePreferences) { _, _ in
+      // Only signal a change. The extension rereads the committed preferences;
+      // the notification contains no typed text and carries no preference data.
+      guard AppGroup.sharedDefaults != nil else { return }
+      SharedSettings().synchronize()
+      TranscriptionBridge.postDarwinNotification(DarwinNotificationName.keyboardChromePreferencesChanged)
     }
   }
 

@@ -230,6 +230,7 @@ enum DarwinNotificationName {
   static let sessionEnded = "app.sayboard.sessionEnded"
   static let requestSessionStatus = "app.sayboard.requestSessionStatus"
   static let keyboardVoiceActivityChanged = "app.sayboard.keyboardVoiceActivityChanged"
+  static let keyboardChromePreferencesChanged = "app.sayboard.keyboardChromePreferencesChanged"
   static let fullAccessChanged = "app.sayboard.fullAccessChanged"
   static let modelLoadingFailed = "app.sayboard.modelLoadingFailed"
   static let requestLLMProcessing = "app.sayboard.requestLLMProcessing"

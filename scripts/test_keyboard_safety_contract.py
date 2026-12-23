@@ -276,10 +276,13 @@ class KeyboardSafetyContracts(unittest.TestCase):
     def test_disabled_ai_control_closes_toolbar_and_rejects_stale_actions(self):
         state = source("SayboardKeyboard/KeyboardState.swift")
         refresh = state.split("func refresh() {", 1)[1].split("func syncVoiceProcessingProgress()", 1)[0]
-        self.assertIn("self.showAIButton = self.settings.keyboardShowAIButton\n"
-                      "    if !self.showAIButton {\n"
-                      "      self.showLLMActions = false", refresh)
-        self.assertNotIn("clearResult(", refresh)
+        mirror = state.split("func syncChromePreferences(", 1)[1].split("func refresh()", 1)[0]
+        self.assertIn("self.syncChromePreferences(synchronize: false)", refresh)
+        self.assertIn("let showsAI = self.settings.keyboardShowAIButton", mirror)
+        self.assertIn("if self.showAIButton != showsAI { self.showAIButton = showsAI }", mirror)
+        self.assertIn("if !showsAI {", mirror)
+        self.assertIn("self.showLLMActions = false", mirror)
+        self.assertNotIn("clearResult(", refresh + mirror)
         chrome = source("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
         for action in ("tapLLM", "longPressLLM"):
             handler = chrome.split(f"static func {action}(", 1)[1].split("\n", 2)[1]

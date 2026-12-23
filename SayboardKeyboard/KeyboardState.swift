@@ -140,6 +140,7 @@ final class KeyboardState: ObservableObject {
 
   func bootstrapLayoutSettings() {
     self.settings.synchronize()
+    self.syncChromePreferences(synchronize: false)
     self.keyboardKind = self.settings.keyboardKind
     self.keyboardHapticsEnabled = self.settings.keyboardHapticsEnabled
   }
@@ -153,6 +154,24 @@ final class KeyboardState: ObservableObject {
     )
     if ready && !self.isSessionActive { FeatureDiagnostics.record(.voiceSession, .ready) }
     self.isSessionActive = ready
+  }
+
+  // A mounted keyboard can refresh its optional keys without touching ongoing
+  // dictation, actions already running, typing composition, or saved output.
+  func syncChromePreferences(synchronize: Bool = true) {
+    if synchronize { self.settings.synchronize() }
+    let showsSettings = self.settings.keyboardShowSettingsKey
+    let showsGlobe = self.settings.keyboardShowGlobeKey
+    let showsOutput = self.settings.keyboardShowOutputLanguageButton
+    let showsAI = self.settings.keyboardShowAIButton
+    if self.showSettingsKey != showsSettings { self.showSettingsKey = showsSettings }
+    if self.showGlobeKey != showsGlobe { self.showGlobeKey = showsGlobe }
+    if self.showOutputLanguageButton != showsOutput { self.showOutputLanguageButton = showsOutput }
+    if self.showAIButton != showsAI { self.showAIButton = showsAI }
+    if !showsAI {
+      if self.showLLMActions { self.showLLMActions = false }
+      if self.llmError != nil { self.llmError = nil }
+    }
   }
 
   func refresh() {
@@ -170,14 +189,7 @@ final class KeyboardState: ObservableObject {
     self.parakeetV3NeedsRedownload = self.settings.parakeetV3NeedsRedownload
     self.isMicrophoneAuthorized = self.settings.isMicrophoneAuthorized
     self.useCustomSpaceBar = self.settings.useCustomSpaceBar
-    self.showSettingsKey = self.settings.keyboardShowSettingsKey
-    self.showGlobeKey = self.settings.keyboardShowGlobeKey
-    self.showOutputLanguageButton = self.settings.keyboardShowOutputLanguageButton
-    self.showAIButton = self.settings.keyboardShowAIButton
-    if !self.showAIButton {
-      self.showLLMActions = false
-      self.llmError = nil
-    }
+    self.syncChromePreferences(synchronize: false)
     self.keyboardKind = self.settings.keyboardKind
     let selectedVariant = self.settings.selectedVariant
     self.selectedVariantSupportsTranslation = selectedVariant.supportsTranslation
