@@ -411,7 +411,8 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("let liveStopped = await self.stopExperimentalLive()", service)
         self.assertIn("if !liveStopped && self.speechWorkers > 0", service)
         self.assertIn("saveHistoryRecord(preserveUntranscribedAudio: true)", service)
-        self.assertIn("Recognition interrupted — audio preserved for playback", final)
+        self.assertIn("HistoryCapturePolicy.transcription(", final)
+        self.assertIn("Recognition interrupted — audio preserved for playback", read("Shared/HistoryRecord.swift"))
         self.assertIn("func saveHistoryRecord(preserveUntranscribedAudio: Bool = false)", final)
         self.assertIn('TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)', service)
 

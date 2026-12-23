@@ -262,55 +262,50 @@ extension SpeechRecognitionService {
   }
 
   func saveHistoryRecord(preserveUntranscribedAudio: Bool = false) {
-    guard let fileName = currentAudioFileName else { return }
-    guard let result = audioRecorder.stopRecording() else { return }
-    if result.writeFailed {
-      FeatureDiagnostics.record(.speech, .fallback)
-      DictationBreadcrumb.record("history: incomplete audio file discarded; text delivery unaffected")
-      try? FileManager.default.removeItem(at: result.url)
+    guard let fileName = self.currentAudioFileName else { return }
+    defer {
       self.currentAudioFileName = nil
-      return
+      self.currentWordBoundaries = nil
     }
-
-    guard result.duration.isFinite, result.duration > 0 else {
+    var usableAudio = self.audioRecorder.stopRecording()
+    if let result = usableAudio,
+       (!HistoryCapturePolicy.canKeepAudio(duration: result.duration, writeFailed: result.writeFailed)
+        || !FileManager.default.fileExists(atPath: result.url.path)) {
+      if result.writeFailed {
+        FeatureDiagnostics.record(.speech, .fallback)
+        DictationBreadcrumb.record("history: incomplete audio file discarded; text delivery unaffected")
+      }
       try? FileManager.default.removeItem(at: result.url)
-      self.currentAudioFileName = nil
+      usableAudio = nil
+    }
+
+    guard let transcription = HistoryCapturePolicy.transcription(
+      delivered: self.currentTranscription, raw: self.currentRawTranscription,
+      hasUsableAudio: usableAudio != nil, preserveUntranscribedAudio: preserveUntranscribedAudio
+    ) else {
+      if let usableAudio { try? FileManager.default.removeItem(at: usableAudio.url) }
       return
     }
 
-    let recognized = self.currentTranscription.isEmpty ? self.currentRawTranscription : self.currentTranscription
-    let transcription = preserveUntranscribedAudio && recognized.isEmpty
-      ? "Recognition interrupted — audio preserved for playback" : recognized
-    guard !transcription.isEmpty else {
-      if let url = HistoryStore.shared.audioFileURL(for: fileName) {
-        try? FileManager.default.removeItem(at: url)
-      }
-      return
-    }
+    var duration = usableAudio?.duration ?? 0
+    var waveformSamples = usableAudio?.waveformSamples ?? []
 
-    var duration = result.duration
-    var waveformSamples = result.waveformSamples
-
-    if let bounds = currentWordBoundaries {
-      if
-        let trimResult = AudioTrimmer.trimToSpeech(
-          fileURL: result.url,
-          firstWordStart: bounds.start,
-          lastWordEnd: bounds.end,
-        )
-      {
-        duration = trimResult.duration
-        waveformSamples = trimResult.waveformSamples
-      }
+    if let usableAudio, let bounds = self.currentWordBoundaries,
+       let trimResult = AudioTrimmer.trimToSpeech(
+         fileURL: usableAudio.url,
+         firstWordStart: bounds.start,
+         lastWordEnd: bounds.end,
+       ) {
+      duration = trimResult.duration
+      waveformSamples = trimResult.waveformSamples
     }
-    self.currentWordBoundaries = nil
 
     let record = HistoryRecord(
       id: UUID(),
       date: Date(),
       duration: duration,
       transcription: transcription,
-      audioFileName: fileName,
+      audioFileName: usableAudio == nil ? "" : fileName,
       waveformSamples: waveformSamples,
       originalASR: self.currentRawTranscription.isEmpty ? nil : self.currentRawTranscription,
       recognitionLanguages: self.recordingSpokenLanguages,
@@ -322,7 +317,6 @@ extension SpeechRecognitionService {
     )
     HistoryStore.shared.saveRecord(record)
     HistoryStore.shared.applyRetentionPolicy()
-    self.currentAudioFileName = nil
     self.historySaveGeneration += 1
   }
 }

@@ -829,9 +829,13 @@ final class SpeechRecognitionService: ObservableObject {
     let inputNode = self.session.audioEngine.inputNode
     let recordingFormat = inputNode.outputFormat(forBus: 0)
 
-    if let fileName = currentAudioFileName,
+    if let fileName = self.currentAudioFileName,
        self.audioRecorder.startRecording(fileName: fileName, format: recordingFormat) == nil {
-      self.currentAudioFileName = nil
+      // The in-memory recognizer still runs. Keep the history attempt eligible
+      // but remove any incomplete file the recorder created before failing.
+      if let incomplete = HistoryStore.shared.audioFileURL(for: fileName) {
+        try? FileManager.default.removeItem(at: incomplete)
+      }
       FeatureDiagnostics.record(.speech, .fallback)
     }
 

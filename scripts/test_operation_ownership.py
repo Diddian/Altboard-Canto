@@ -408,9 +408,11 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("self.settings.lastDictationOutcome = .processingFailed", stop)
         self.assertNotIn("self.currentTranscription = self.currentRawTranscription", stop)
         self.assertIn("saveHistoryRecord(preserveUntranscribedAudio: true)", service)
-        self.assertIn("preserveUntranscribedAudio && recognized.isEmpty", history)
+        self.assertIn("hasUsableAudio: usableAudio != nil, preserveUntranscribedAudio: preserveUntranscribedAudio", history)
         self.assertIn("if result.writeFailed", history)
-        self.assertIn("guard !transcription.isEmpty else", history)
+        self.assertIn("guard let transcription = HistoryCapturePolicy.transcription(", history)
+        history_policy = source("Shared/HistoryRecord.swift")
+        self.assertIn("return hasUsableAudio && preserveUntranscribedAudio", history_policy)
         self.assertIn("self.settings.dictationSessionToken = nil", cancel)
         self.assertIn("self.settings.dictationCancellationRequested = true", cancel)
         self.assertIn("ExperimentalLiveTranscription.clear()", cancel)
@@ -766,6 +768,47 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("settings.consumeKeyboardRequestIfRecent()", handler)
         self.assertIn("current: settings.dictationSessionToken", handler)
         self.assertIn("TranscriptionBridge.cancellationToken() != token", handler)
+
+    def test_disk_audio_failure_does_not_drop_the_recognized_transcript(self):
+        main = source("Sayboard/Services/SpeechRecognitionService.swift")
+        capture = function("Sayboard/Services/SpeechRecognitionService.swift",
+                           "private func startAudioCapture()", "extension SpeechRecognitionService {")
+        failed_creation = capture.split("self.audioRecorder.startRecording", 1)[1].split(
+            "try self.session.beginCapture", 1
+        )[0]
+        self.assertNotIn("self.currentAudioFileName = nil", failed_creation)
+        self.assertIn("try? FileManager.default.removeItem(at: incomplete)", failed_creation)
+        self.assertIn('self.currentAudioFileName = isHistoryPractice ? nil :', main)
+
+        history = function("Sayboard/Services/SpeechRecognitionService+Transcription.swift",
+                           "func saveHistoryRecord(")
+        self.assertIn("guard let fileName = self.currentAudioFileName else { return }", history)
+        self.assertNotIn("guard let result = audioRecorder.stopRecording() else { return }", history)
+        self.assertIn("defer {", history)
+        result_invalid = history.split("!HistoryCapturePolicy.canKeepAudio", 1)[1].split(
+            "guard let transcription", 1
+        )[0]
+        self.assertIn("!FileManager.default.fileExists(atPath: result.url.path)", result_invalid)
+        self.assertIn("try? FileManager.default.removeItem(at: result.url)", result_invalid)
+        self.assertIn("usableAudio = nil", result_invalid)
+        self.assertNotIn("return", result_invalid)
+        self.assertIn("delivered: self.currentTranscription, raw: self.currentRawTranscription", history)
+        self.assertIn('audioFileName: usableAudio == nil ? "" : fileName', history)
+        self.assertIn("HistoryStore.shared.saveRecord(record)", history)
+
+    def test_text_only_history_keeps_schema_retention_export_and_playback_contracts(self):
+        record = source("Shared/HistoryRecord.swift")
+        history = source("Shared/HistoryStore.swift")
+        row = source("Sayboard/Views/HistoryRowView.swift")
+        export = source("Sayboard/Services/LocalUserDataStore.swift")
+        self.assertIn("self.audioFileName = try container.decode(String.self, forKey: .audioFileName)", record)
+        self.assertIn("if !raw.isEmpty { return raw }", record)
+        self.assertIn("guard !fileName.isEmpty", history)
+        self.assertIn("if fileName.isEmpty { return true }", history)
+        self.assertIn("guard SharedSettings().retentionPolicy != .never else {", history)
+        self.assertIn("if let url = HistoryStore.shared.audioFileURL(for: record.audioFileName)", row)
+        self.assertIn("let historyData = try JSONEncoder().encode(records)", export)
+        self.assertIn('historyData.write(to: notes.appendingPathComponent("records.json")', export)
 
     def test_outbox_limits_do_not_delete_unacknowledged_text(self):
         bridge = source("Shared/TranscriptionBridge.swift")

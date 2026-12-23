@@ -234,6 +234,8 @@ struct HistoryStore: Sendable {
 
   @discardableResult
   private func deleteAudioFile(named fileName: String) -> Bool {
+    // An empty basename represents a text-only history entry, not a file.
+    if fileName.isEmpty { return true }
     guard let url = audioFileURL(for: fileName) else { return false }
     guard FileManager.default.fileExists(atPath: url.path) else { return true }
     do {

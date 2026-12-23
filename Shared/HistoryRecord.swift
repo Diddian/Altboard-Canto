@@ -67,3 +67,19 @@ struct HistoryRecord: Codable, Identifiable, Sendable {
   }
 }
 
+
+// Dictation's finalized text and on-disk audio are independent recoverable assets.
+enum HistoryCapturePolicy {
+  static func canKeepAudio(duration: TimeInterval, writeFailed: Bool) -> Bool {
+    !writeFailed && duration.isFinite && duration > 0
+  }
+
+  static func transcription(
+    delivered: String, raw: String, hasUsableAudio: Bool, preserveUntranscribedAudio: Bool
+  ) -> String? {
+    if !delivered.isEmpty { return delivered }
+    if !raw.isEmpty { return raw }
+    return hasUsableAudio && preserveUntranscribedAudio
+      ? "Recognition interrupted — audio preserved for playback" : nil
+  }
+}

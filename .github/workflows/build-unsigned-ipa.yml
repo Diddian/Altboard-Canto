@@ -247,8 +247,8 @@ jobs:
             Sayboard/Services/AudioSampleQueue.swift scripts/verify-audio-sample-queue.swift
           "$RUNNER_TEMP/audio-sample-queue-smoke"
           swiftc -swift-version 6 -o "$RUNNER_TEMP/recording-policies-smoke" \
-            Shared/DictationRequestPolicy.swift Sayboard/Services/AudioWaveformPeaks.swift \
-            scripts/verify-recording-policies.swift
+            Shared/DictationRequestPolicy.swift Shared/HistoryRecord.swift \
+            Sayboard/Services/AudioWaveformPeaks.swift scripts/verify-recording-policies.swift
           "$RUNNER_TEMP/recording-policies-smoke"
 
       - name: Verify capture confirmation and storage accounting
