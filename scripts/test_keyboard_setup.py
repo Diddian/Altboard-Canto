@@ -80,6 +80,44 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertNotIn("forKey: self.response", view)
         self.assertNotIn("set(self.response", view)
 
+    def test_jyutping_key_keeps_its_badge_and_explains_the_phonetic_method(self):
+        names = (ROOT / "Shared/ChineseInputMode.swift").read_text()
+        setup = (ROOT / "Sayboard/Views/Onboarding/OnboardingInputMethodView.swift").read_text()
+        keyboard = (ROOT / "SayboardKeyboard/Views/KeyButton.swift").read_text()
+        catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())["strings"]
+        self.assertIn('case .phonetic: "拼"', names)
+        self.assertIn('case .phonetic: "粵語拼音（Jyutping）"', names)
+        self.assertIn('case .phonetic: "Jyutping · 粵語拼音"', setup)
+        self.assertIn("self.mode.title", keyboard)
+        self.assertIn("InputMethodCatalog.available(for: self.selection.languages)", setup)
+        for key in ("Jyutping · 粵語拼音", "Lock Cantonese input method",
+                    "Hold the input method key on the keyboard to unlock it."):
+            self.assertTrue({"en", "de", "yue", "zh-Hant", "zh-Hans"}.issubset(catalog[key]["localizations"]))
+
+    def test_live_method_and_lock_are_not_overwritten_by_unrelated_settings(self):
+        setup = (ROOT / "Sayboard/Views/Onboarding/OnboardingInputMethodView.swift").read_text()
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        ctrl = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text()
+        interactive = setup.split("struct KeyboardInputSetupView:", 1)[1].split(
+            "private struct KeyboardInputSetupSelection:", 1
+        )[0]
+        self.assertIn("@AppStorage(SharedKey.keyboardChineseInputMode,", interactive)
+        self.assertIn("@AppStorage(SharedKey.keyboardChineseInputModeLocked,", interactive)
+        self.assertIn("methodLocked: self.$methodLocked", interactive)
+        self.assertIn("mode: self.selectedMethod", interactive)
+        self.assertIn("self.modeRaw = mode.rawValue", interactive)
+        self.assertIn("guard settings.defaults.string(forKey: SharedKey.keyboardChineseInputMode) != mode.rawValue", interactive)
+        self.assertIn("self.selection.saveForOnboarding(writeMethod: self.choseMethod)", setup)
+        self.assertIn("if writeMethod { settings.defaults.set(self.mode.rawValue", setup)
+        self.assertIn("func saveNonMethodChanges(", setup)
+        update = setup.split("func saveNonMethodChanges(", 1)[1].split("private struct KeyboardInputSetupOptions", 1)[0]
+        self.assertIn("if self.languages != previous.languages", update)
+        self.assertIn("if self.arrangement != previous.arrangement", update)
+        self.assertNotRegex(update, r"keyboardChineseInputMode|preferredSpokenLanguages|voiceOutputTarget")
+        self.assertIn("store: UserDefaults(suiteName: AppGroup.identifier)", layout)
+        self.assertIn("ChineseInputMode(rawValue: self.chineseModeRaw) ?? .phonetic", layout)
+        self.assertIn("self.keyboardState.bootstrapLayoutSettings()", ctrl)
+        self.assertIn("self.keyboardState.refresh()", ctrl)
 
 if __name__ == "__main__":
     unittest.main()

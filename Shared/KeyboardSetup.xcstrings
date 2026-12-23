@@ -477,30 +477,104 @@
         }
       }
     },
-    "Cantonese spelling · 粵語拼音": {
+    "Jyutping · 粵語拼音": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cantonese spelling · 粵語拼音"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "粵語拼音"
+            "value": "Jyutping · Cantonese romanization"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kantonesische Lautschrift · 粵語拼音"
+            "value": "Jyutping · kantonesische Umschrift"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粵語拼音（Jyutping）"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粤语拼音"
+            "value": "粤语拼音（Jyutping）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粵語拼音（Jyutping）"
+          }
+        }
+      }
+    },
+    "Lock Cantonese input method": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lock Cantonese input method"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kantonesische Eingabemethode sperren"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鎖定粵語輸入法"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "锁定粤语输入法"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "鎖定粵語輸入法"
+          }
+        }
+      }
+    },
+    "Hold the input method key on the keyboard to unlock it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hold the input method key on the keyboard to unlock it."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Entsperren die Eingabemethodentaste auf der Tastatur gedrückt halten."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "喺鍵盤長撳輸入法掣就可以解鎖。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "长按键盘上的输入法键即可解锁。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "長按鍵盤上的輸入法鍵即可解鎖。"
           }
         }
       }

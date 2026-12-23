@@ -6,6 +6,11 @@ enum ChineseInputSmoke {
     precondition(ChineseInputMode.allCases.map(\.rawValue) ==
                  ["phonetic", "quick", "cangjie", "stroke"])
     precondition(ChineseInputMode.phonetic.next == .quick)
+    precondition(ChineseInputMode.phonetic.rawValue == "phonetic")
+    precondition(ChineseInputMode.phonetic.shortTitle == "拼")
+    precondition(ChineseInputMode.phonetic.title.contains("Jyutping"))
+    precondition(InputMethodCatalog.available(for: ["zh"]).isEmpty)
+    precondition(InputMethodCatalog.available(for: ["yue"]).first?.identifier == "yue.phonetic")
     precondition(ChineseInputMode.quick.next == .cangjie)
     precondition(ChineseInputMode.cangjie.next == .stroke)
     precondition(ChineseInputMode.stroke.next == .phonetic)

@@ -8,7 +8,7 @@ enum ChineseInputMode: String, CaseIterable, Sendable {
 
   var title: String {
     switch self {
-    case .phonetic: "拼音"
+    case .phonetic: "粵語拼音（Jyutping）"
     case .quick: "速成"
     case .cangjie: "倉頡"
     case .stroke: "筆劃"

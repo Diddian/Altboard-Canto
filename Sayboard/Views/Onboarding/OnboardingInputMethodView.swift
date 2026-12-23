@@ -11,7 +11,7 @@ struct OnboardingInputMethodView: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 28)
         .padding(.top, 32)
-      KeyboardInputSetupOptions(selection: self.$selection)
+      KeyboardInputSetupOptions(selection: self.$selection, mode: self.onboardingMethod)
         .padding(.horizontal, 16)
         .padding(.top, 24)
     } actions: {
@@ -19,7 +19,7 @@ struct OnboardingInputMethodView: View {
         label: Text("Continue"),
         isEnabled: !self.selection.languages.isEmpty
       ) {
-        self.selection.save()
+        self.selection.saveForOnboarding(writeMethod: self.choseMethod)
         let settings = SharedSettings()
         if settings.defaults.object(forKey: SharedKey.keyboardKind) == nil {
           settings.keyboardKind = .alphabetic
@@ -32,21 +32,48 @@ struct OnboardingInputMethodView: View {
   }
 
   @State private var selection = KeyboardInputSetupSelection()
+  @State private var choseMethod = false
+
+  private var onboardingMethod: Binding<ChineseInputMode> {
+    Binding(get: { self.selection.mode }, set: { mode in
+      self.choseMethod = true
+      self.selection.mode = mode
+    })
+  }
 }
 
 struct KeyboardInputSetupView: View {
+  @AppStorage(SharedKey.keyboardChineseInputMode, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var modeRaw = ChineseInputMode.phonetic.rawValue
+  @AppStorage(SharedKey.keyboardChineseInputModeLocked, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var methodLocked = false
+
+  private var selectedMethod: Binding<ChineseInputMode> {
+    Binding(
+      get: { ChineseInputMode(rawValue: self.modeRaw) ?? .phonetic },
+      set: { mode in
+        let settings = SharedSettings()
+        guard settings.defaults.string(forKey: SharedKey.keyboardChineseInputMode) != mode.rawValue else { return }
+        self.modeRaw = mode.rawValue
+        settings.synchronize()
+        FeatureDiagnostics.record(.keyboardSetup, .selected)
+      }
+    )
+  }
   var body: some View {
     ScrollView {
-      KeyboardInputSetupOptions(selection: self.$selection)
+      KeyboardInputSetupOptions(selection: self.$selection, mode: self.selectedMethod,
+                                methodLocked: self.$methodLocked)
         .padding(16)
     }
     .background(Color(.systemGroupedBackground))
     .navigationTitle(Text("Typing languages and methods", tableName: "KeyboardSetup"))
     .navigationBarTitleDisplayMode(.inline)
-    .onChange(of: self.selection) {
-      guard !self.selection.languages.isEmpty else { return }
-      self.selection.save()
+    .onChange(of: self.selection) { previous, selection in
+      guard !selection.languages.isEmpty else { return }
+      selection.saveNonMethodChanges(from: previous)
     }
+    .onChange(of: self.methodLocked) { _, _ in SharedSettings().synchronize() }
   }
 
   @State private var selection = KeyboardInputSetupSelection()
@@ -59,17 +86,32 @@ private struct KeyboardInputSetupSelection: Equatable {
   ) ?? .phonetic
   var arrangement = SharedSettings().keyboardLetterArrangement
 
-  func save() {
+  func saveForOnboarding(writeMethod: Bool) {
     let settings = SharedSettings()
     settings.preferredTypingLanguages = self.languages
-    settings.defaults.set(self.mode.rawValue, forKey: SharedKey.keyboardChineseInputMode)
+    if writeMethod { settings.defaults.set(self.mode.rawValue, forKey: SharedKey.keyboardChineseInputMode) }
     settings.keyboardLetterArrangement = self.arrangement
+    settings.synchronize()
+    FeatureDiagnostics.record(.keyboardSetup, .selected)
+  }
+
+  /// The app's live method binding owns the mode. Do not copy a stale mode
+  /// from this form when the user changes languages or keyboard letter order.
+  func saveNonMethodChanges(from previous: Self) {
+    let settings = SharedSettings()
+    if self.languages != previous.languages { settings.preferredTypingLanguages = self.languages }
+    if self.arrangement != previous.arrangement {
+      settings.keyboardLetterArrangement = self.arrangement
+    }
+    settings.synchronize()
     FeatureDiagnostics.record(.keyboardSetup, .selected)
   }
 }
 
 private struct KeyboardInputSetupOptions: View {
   @Binding var selection: KeyboardInputSetupSelection
+  @Binding var mode: ChineseInputMode
+  var methodLocked: Binding<Bool>? = nil
 
   private var otherDictionaries: [String] {
     let codes = LatinWordSuggestionPolicy.preferredCodes(UITextChecker.availableLanguages)
@@ -97,12 +139,19 @@ private struct KeyboardInputSetupOptions: View {
         }
         .padding(16)
       }
-      if !Set(self.selection.languages).isDisjoint(with: ["yue", "zh"]) {
+      if !InputMethodCatalog.available(for: self.selection.languages).isEmpty {
         OnboardingCard {
           VStack(alignment: .leading, spacing: 12) {
             Text("How do you type Chinese?", tableName: "KeyboardSetup").font(.headline)
             ForEach(ChineseInputMode.allCases, id: \.self) { mode in
               self.methodRow(mode)
+            }
+            if let methodLocked = self.methodLocked {
+              Toggle(isOn: methodLocked) {
+                Text("Lock Cantonese input method", tableName: "KeyboardSetup")
+              }
+              .accessibilityHint(Text("Hold the input method key on the keyboard to unlock it.",
+                                      tableName: "KeyboardSetup"))
             }
             self.discovery
           }
@@ -146,7 +195,7 @@ private struct KeyboardInputSetupOptions: View {
             Text(self.methodName(mode), tableName: "KeyboardSetup").font(.headline)
             Spacer()
             Button {
-              self.selection.mode = mode
+              self.mode = mode
               self.response = ""
             } label: {
               Text("Use this method", tableName: "KeyboardSetup")
@@ -166,9 +215,9 @@ private struct KeyboardInputSetupOptions: View {
   }
 
   private func methodRow(_ mode: ChineseInputMode) -> some View {
-    let isSelected = self.selection.mode == mode
+    let isSelected = self.mode == mode
     return Button {
-      self.selection.mode = mode
+      self.mode = mode
     } label: {
       HStack(spacing: 12) {
         Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -215,7 +264,7 @@ private struct KeyboardInputSetupOptions: View {
 
   private func methodName(_ mode: ChineseInputMode) -> LocalizedStringKey {
     switch mode {
-    case .phonetic: "Cantonese spelling · 粵語拼音"
+    case .phonetic: "Jyutping · 粵語拼音"
     case .quick: "Quick · 速成"
     case .cangjie: "Cangjie · 倉頡"
     case .stroke: "Strokes · 筆畫"
