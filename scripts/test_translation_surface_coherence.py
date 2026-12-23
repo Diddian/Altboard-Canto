@@ -44,6 +44,26 @@ class TranslationSurfaceCoherence(unittest.TestCase):
                         keyboard.index("LLMBridge.writeResult(finalResult"))
         self.assertIn("cancelled: Task.isCancelled", keyboard)
 
+    def test_relative_day_protection_applies_to_every_translation_surface(self):
+        chunk = section(COORD, "private func processVoiceChunk(", "private func canContinueTranslation(")
+        self.assertIn("let dayContext = ConversationTranslationContext(", chunk)
+        self.assertIn('sourceLanguage: sourceIsCantonese ? "yue" : (conversation?.sourceLanguage ?? sourceLanguage)', chunk)
+        self.assertIn("dayContext.preservesRelativeDay(source: input, output: candidate, options: options)", chunk)
+        self.assertIn("!dayContext.preservesRelativeDay(source: input, output: output, options: options)", chunk)
+        self.assertNotIn("conversation?.preservesRelativeDay", chunk)
+        dictation = (ROOT / "Sayboard/Services/SpeechRecognitionService+Transcription.swift").read_text()
+        self.assertIn("self.recordingSpokenLanguages.count == 1 ? self.recordingSpokenLanguages.first : nil", dictation)
+        self.assertIn("sourceLanguage: sourceLanguage", dictation)
+
+    def test_one_known_source_day_does_not_allow_added_conflicting_days(self):
+        day_policy = (ROOT / "Shared/ConversationTurn.swift").read_text()
+        self.assertIn("return translated.isEmpty || translated == days", day_policy)
+        self.assertNotIn("!translated.isDisjoint(with: days)", day_policy)
+        self.assertIn("frühen|späten|nächsten|folgenden", day_policy)
+        fixture = (ROOT / "scripts/verify-conversation-turns.swift").read_text()
+        self.assertIn("morgen oder gestern", fixture)
+        self.assertIn("Heute am frühen Morgen", fixture)
+
     def test_inference_copy_uses_explicit_language_or_lexical_evidence(self):
         self.assertIn("static func translationSource(", SOURCE)
         self.assertIn("ConversationTurnPolicy.sourceLanguage(", SOURCE)

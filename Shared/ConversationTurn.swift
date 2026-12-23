@@ -115,7 +115,9 @@ struct ConversationTranslationContext {
     let days = Self.relativeDays(in: source, language: self.sourceLanguage ?? "")
     guard days.count == 1 else { return true }
     let translated = Self.relativeDays(in: output, language: target)
-    return translated.isEmpty || !translated.isDisjoint(with: days)
+    // When the source has one clear relative day, an additional explicit day
+    // is a meaning change, even if the translation also repeats the right one.
+    return translated.isEmpty || translated == days
   }
 
   private static func relativeDays(in text: String, language: String) -> Set<Int> {
@@ -127,7 +129,13 @@ struct ConversationTranslationContext {
       patterns = ["前日|前天", "尋日|琴日|噚日|昨天", "今日|今天", "聽日|听日|明日|明天", "後日|后日|後天|后天"]
     case "de":
       expression = expression.replacingOccurrences(
-        of: #"\b(heute|gestern|guten)\s+morgen\b"#, with: "$1", options: .regularExpression
+        of: #"\b(heute|gestern|vorgestern|übermorgen|guten)\s+morgen\b"#, with: "$1", options: .regularExpression
+      )
+      // Morgen as a time of day is not morgen as a relative day. Keep
+      // standalone sentence-initial “Morgen” eligible as a temporal adverb.
+      expression = expression.replacingOccurrences(
+        of: #"\b(?:am|eines|jeden|einem|vom|zum)\s+(?:(?:frühen|späten|nächsten|folgenden)\s+)?morgen\b"#,
+        with: "", options: .regularExpression
       )
       patterns = [#"\bvorgestern\b"#, #"\bgestern\b"#, #"\bheute\b"#, #"\b(?:morgen|morgig\p{L}*)\b"#, #"\bübermorgen\b"#]
     case "en":

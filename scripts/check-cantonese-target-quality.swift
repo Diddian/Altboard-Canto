@@ -28,6 +28,41 @@ struct CantoneseTargetQualityChecks {
     precondition(CantoneseTranslationQuality.hint(source: choice, retry: false).contains("定係"))
     precondition(CantoneseTranslationQuality.hint(source: "Guten Morgen", retry: true).contains("complete sentence"))
     precondition(!CantoneseTranslationQuality.hint(source: "Guten Morgen", retry: false).contains("拎走"))
-    print("PASS 17 synthetic Cantonese output cases (no model inference)")
+    let spoken = VoiceOutputConfiguration(cleanupEnabled: false, target: .cantonese,
+                                         register: .faithful, customLanguage: "")
+    let raw = "扑街，痴撚线，做乜卵嘢？"
+    let normalized = CantoneseOutput.normalizeForOutput(raw, options: spoken)
+    for code in ["yue", "yue-HK", "yue-Hant"] {
+      let alias = VoiceOutputConfiguration(cleanupEnabled: false, target: .custom,
+                                          register: .faithful, customLanguage: code)
+      precondition(alias.effectiveTarget == .cantonese)
+      precondition(alias.target.targetInstruction(customLanguage: code) == spoken.target.targetInstruction(customLanguage: ""))
+      precondition(CantoneseTranslationQuality.applies(to: alias))
+      precondition(CantoneseOutput.normalizeForOutput(raw, options: alias) == normalized)
+      precondition(VoiceLanguageValidator.matches(normalized, target: .custom, customLanguage: code)
+                   == VoiceLanguageValidator.matches(normalized, target: .cantonese))
+    }
+    let german = VoiceOutputConfiguration(cleanupEnabled: false, target: .german,
+                                         register: .faithful, customLanguage: "")
+    for code in ["de", "de-DE"] {
+      let alias = VoiceOutputConfiguration(cleanupEnabled: false, target: .custom,
+                                          register: .faithful, customLanguage: code)
+      precondition(alias.effectiveTarget == .german)
+      precondition(VoiceOutputPrompt.compactPrompt(for: alias, sourceIsCantonese: true)
+                   == VoiceOutputPrompt.compactPrompt(for: german, sourceIsCantonese: true))
+      precondition(!VoiceLanguageValidator.matches("Hallo 大佬", target: .custom,
+                                                   customLanguage: code, rejectsHan: true))
+    }
+    for code in ["zh-Hans", "zh-Hant", "zh-HK", "de-CH", "ja", "fr"] {
+      let alias = VoiceOutputConfiguration(cleanupEnabled: false, target: .custom,
+                                          register: .faithful, customLanguage: code)
+      precondition(alias.effectiveTarget == .custom && !CantoneseTranslationQuality.applies(to: alias))
+    }
+    precondition(CantoneseOutput.originalMandarinScript(preferredLanguages: ["en", "zh-Hans"]) == "zh-hans")
+    precondition(CantoneseOutput.originalMandarinScript(preferredLanguages: ["de", "zh-Hant"]) == "zh-hant")
+    precondition(CantoneseOutput.originalMandarinScript(preferredLanguages: ["en", "yue", "zh-Hans"]) == nil)
+    precondition(CantoneseOutput.originalMandarinScript(preferredLanguages: ["ja", "zh-Hant"]) == nil)
+    precondition(CantoneseOutput.originalMandarinScript(preferredLanguages: ["en", "de"]) == nil)
+    print("PASS Cantonese output, explicit alias parity and final Mandarin-script cases (no model inference)")
   }
 }

@@ -18,6 +18,19 @@ class CantoneseTargetQualityTests(unittest.TestCase):
         self.assertIn("maxOutputTokens: producesCantonese ? min(320", path)
         self.assertIn("token: translatesCantonese || producesCantonese ? nil : previewToken", path)
 
+    def test_custom_aliases_share_native_translation_policy(self):
+        options = read("Shared/VoiceOutputOptions.swift")
+        output = read("Sayboard/Services/CantoneseOutput.swift")
+        engine = read("Sayboard/Services/LLMProcessingCoordinator.swift")
+        self.assertIn("func resolvedAlias(customLanguage: String)", options)
+        self.assertIn('case "yue", "yue-hk", "yue-hant": return .cantonese', options)
+        self.assertIn('case "de", "de-de": return .german', options)
+        self.assertIn('resolved.targetInstruction(customLanguage: "")', options)
+        self.assertIn("switch options.effectiveTarget", output)
+        self.assertIn("options.effectiveTarget == .cantonese", output)
+        self.assertIn("let germanFromCantonese = sourceIsCantonese && effectiveTarget == .german", engine)
+        self.assertIn("let translatesCantonese = sourceIsCantonese && effectiveTarget != .original && effectiveTarget != .cantonese", engine)
+
     def test_validate_in_loop_and_final(self):
         path = read("Sayboard/Services/LLMProcessingCoordinator.swift")
         self.assertIn("CantoneseTranslationQuality.usable(candidate, source: input, enabled: producesCantonese)", path)

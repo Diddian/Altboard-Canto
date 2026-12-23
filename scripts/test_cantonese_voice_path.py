@@ -20,10 +20,25 @@ class CantoneseVoicePathTests(unittest.TestCase):
         self.assertIn("self.currentRawTranscription = rawText", final)
         self.assertIn("originalASR: self.currentRawTranscription.isEmpty ? nil : self.currentRawTranscription", final)
 
+    def test_final_corrections_share_alias_and_first_han_script_policy(self):
+        final = content("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
+        bridge = final.split("let styledText = ", 1)[1].split(
+            "self.settings.synchronize()", 1
+        )[0]
+        self.assertIn("switch options.effectiveTarget", bridge)
+        self.assertIn("case .original, .cantonese, .traditionalChinese:", bridge)
+        self.assertIn("CantoneseOutput.originalMandarinScript(", bridge)
+        self.assertNotIn("self.recordingSpokenLanguages.first.flatMap", bridge)
+        self.assertLess(bridge.index("CantoneseCorrections.applyDetailed("),
+                        bridge.index("bridgeText = CantoneseOutput.normalizeDictation("))
+        shared = content("Sayboard/Services/CantoneseOutput.swift")
+        self.assertIn("if let firstHanLanguage = Self.firstHanLanguage(in: preferredLanguages)", shared)
+        self.assertIn("Self.firstHanLanguage(in: preferredLanguages).flatMap(SpeechLanguages.explicitMandarinScript)", shared)
+
     def test_only_validated_active_token_gets_german_result(self):
         worker = content("Sayboard/Services/LLMProcessingCoordinator.swift")
         final = content("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
-        self.assertIn("let germanFromCantonese = sourceIsCantonese && options.target == .german", worker)
+        self.assertIn("let germanFromCantonese = sourceIsCantonese && effectiveTarget == .german", worker)
         self.assertIn("token: translatesCantonese || producesCantonese ? nil : previewToken", worker)
         self.assertEqual(worker.count("rejectsHan: germanFromCantonese"), 2)
         final_result = final.split("let styledText = ", 1)[1]

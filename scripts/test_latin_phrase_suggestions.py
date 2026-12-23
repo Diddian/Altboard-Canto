@@ -39,6 +39,18 @@ class PhraseSuggestionsTest(unittest.TestCase):
         self.assertIn("!prioritizesChinese || self.candidates.isEmpty", strip)
         self.assertIn("distinctCaseCorrection(", strip)
 
+    def test_candidate_context_is_only_requested_for_an_eligible_proposal(self):
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        strip = layout.split("private func candidateStrip(", 1)[1].split(
+            "private var expandedLatinCandidateGrid:", 1
+        )[0]
+        self.assertIn("let typedContext = phrase != nil || canOfferExactEmoji", strip)
+        gate = strip.split("let canOfferExactEmoji =", 1)[1].split("let typedContext", 1)[0]
+        self.assertIn("!self.usesShapeMode", gate)
+        self.assertIn("!self.isCursorTracking", gate)
+        self.assertIn("!self.keyboardState.hostInputTraits.disallowsAutoCorrection", gate)
+        self.assertIn("? self.proxy.documentContextBeforeInput() : nil", strip)
+
     def test_stale_host_cursor_and_selection_are_checked_before_writes(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
         chooser = layout.split("private func chooseLatinPhrase", 1)[1].split(

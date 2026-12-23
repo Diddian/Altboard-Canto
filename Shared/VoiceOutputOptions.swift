@@ -102,7 +102,22 @@ enum VoiceOutputTarget: String, CaseIterable, Identifiable, Codable, Sendable {
     }
   }
 
+  /// Explicit aliases of the built-in output languages share one runtime policy.
+  /// Keep regional and writing-script choices distinct; do not reinterpret zh-HK as spoken yue.
+  func resolvedAlias(customLanguage: String) -> VoiceOutputTarget {
+    guard self == .custom else { return self }
+    let code = customLanguage.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    switch code {
+    case "yue", "yue-hk", "yue-hant": return .cantonese
+    case "de", "de-de": return .german
+    case "en": return .english
+    default: return .custom
+    }
+  }
+
   func targetInstruction(customLanguage: String) -> String? {
+    let resolved = self.resolvedAlias(customLanguage: customLanguage)
+    if resolved != self { return resolved.targetInstruction(customLanguage: "") }
     switch self {
     case .original:
       return "Keep the original spoken language or languages. Do not translate."
@@ -168,6 +183,10 @@ struct VoiceOutputConfiguration: Equatable, Sendable {
   let customLanguage: String
   var punctuationEnabled: Bool = true
 
+  var effectiveTarget: VoiceOutputTarget {
+    self.target.resolvedAlias(customLanguage: self.customLanguage)
+  }
+
   var needsLLM: Bool {
     self.cleanupEnabled || self.target != .original || self.register != .faithful
   }
@@ -183,8 +202,8 @@ enum VoiceOutputPrompt {
   static let maximumTranslationAttempts = 2
 
   private static func sourceInstruction(for options: VoiceOutputConfiguration, isCantonese: Bool) -> String {
-    guard isCantonese, options.target != .original, options.target != .cantonese else { return "" }
-    let names = options.target == .german
+    guard isCantonese, options.effectiveTarget != .original, options.effectiveTarget != .cantonese else { return "" }
+    let names = options.effectiveTarget == .german
       ? "Transliterate Chinese proper nouns rather than dropping them. " : ""
     return "Source: colloquial Hong Kong Cantonese; it may contain English. Interpret spoken particles and expressions in context. Translate meaning and tone directly. Do not rewrite the source into Mandarin or output an intermediate transcript. " + names
   }
@@ -264,6 +283,11 @@ enum VoiceLanguageValidator {
     checksShortUtterances: Bool = false, rejectsHan: Bool = false
   ) -> Bool {
     guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+    let resolved = target.resolvedAlias(customLanguage: customLanguage)
+    if resolved != target {
+      return Self.matches(output, target: resolved, checksShortUtterances: checksShortUtterances,
+                          rejectsHan: rejectsHan)
+    }
     if target == .original { return true }
     let han = output.unicodeScalars.filter { (0x3400...0x9FFF).contains($0.value) }.count
     if rejectsHan && output.unicodeScalars.contains(where: { $0.properties.isIdeographic }) { return false }

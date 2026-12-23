@@ -863,15 +863,17 @@ struct AlphabeticKeyboardLayout: View {
       let corrected = self.usesShapeMode || prioritizesChinese ? nil
         : EnglishCaseSuggestion.replacement(for: self.currentLiteral)
       let phrase = prioritizesChinese ? nil : self.currentLatinPhrase
-      let typedContext = self.proxy.documentContextBeforeInput()
+      let canOfferExactEmoji = self.typingEmojiIndexReady && !self.usesShapeMode
+        && !self.isCursorTracking && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
+      let typedContext = phrase != nil || canOfferExactEmoji
+        ? self.proxy.documentContextBeforeInput() : nil
       let phraseContext = phrase == nil ? nil : typedContext
       let visiblePhrase = phrase.flatMap { LatinWordSuggestions.shared.canSuggest($0.replacement) ? $0 : nil }
       let visibleCase = LatinPhraseSuggestionPolicy.distinctCaseCorrection(
         corrected.flatMap { LatinWordSuggestions.shared.canSuggest($0) ? $0 : nil },
         phrase: visiblePhrase?.replacement
       )
-      let emoji = self.typingEmojiIndexReady && !self.usesShapeMode
-        && !self.isCursorTracking && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
+      let emoji = canOfferExactEmoji
         ? typedContext.flatMap { context in EmojiCatalog.typingMatch(before: context) } : nil
       let phraseEpoch = self.keyboardState.documentEpoch
       let learnable = self.learnableLatinWord

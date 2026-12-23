@@ -135,9 +135,10 @@ extension SpeechRecognitionService {
         var finalText = source.text
         var modelOutputMissing = false
         if options.needsLLM {
+          let sourceLanguage = self.recordingSpokenLanguages.count == 1 ? self.recordingSpokenLanguages.first : nil
           let processed = await self.llmCoordinator?.processVoiceDictation(
             source.text, options: options, sourceIsCantonese: source.isCantonese,
-            previewToken: sharesLivePreview ? requestToken : nil
+            previewToken: sharesLivePreview ? requestToken : nil, sourceLanguage: sourceLanguage
           )
           if let processed, !processed.isEmpty {
             finalText = processed
@@ -182,15 +183,18 @@ extension SpeechRecognitionService {
         )
         let styledText = self.styled(displayText, host: stylingHost)
         let bridgeText: String
-        switch options.target {
+        switch options.effectiveTarget {
         case .original, .cantonese, .traditionalChinese:
           let finalCorrection = CantoneseCorrections.applyDetailed(
             styledText, customRules: savedCorrections, afterChineseConversion: true
           )
           // A correction may reintroduce the opposite script after we render the transcript.
           // Re-enforce a user-selected Mandarin script at the final keyboard handoff.
-          let mandarin = self.recordingSpokenLanguages.first.flatMap(SpeechLanguages.explicitMandarinScript)
-          if options.target == .traditionalChinese || (options.target == .original && mandarin != nil) {
+          let mandarin = CantoneseOutput.originalMandarinScript(
+            preferredLanguages: self.recordingSpokenLanguages
+          )
+          if options.effectiveTarget == .traditionalChinese
+              || (options.effectiveTarget == .original && mandarin != nil) {
             bridgeText = CantoneseOutput.normalizeDictation(
               finalCorrection.text, options: options, preferredLanguages: self.recordingSpokenLanguages
             )

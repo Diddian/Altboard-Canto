@@ -14,7 +14,7 @@ class CantoneseGermanMeaningIntegration(unittest.TestCase):
     def test_scoped_hint_and_bounded_retry_precede_delivery(self):
         path = read("Sayboard/Services/LLMProcessingCoordinator.swift")
         engine = path.split("private func processVoiceChunk(", 1)[1]
-        self.assertIn("let germanFromCantonese = sourceIsCantonese && options.target == .german", engine)
+        self.assertIn("let germanFromCantonese = sourceIsCantonese && effectiveTarget == .german", engine)
         self.assertIn("CantoneseGermanMeaning.promptHint(", engine)
         self.assertIn("source: input, enabled: germanFromCantonese, retry: attempt > 1", engine)
         self.assertIn("CantoneseGermanMeaning.preservesKinship(source: input, output: candidate", engine)

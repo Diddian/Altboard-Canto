@@ -13,6 +13,28 @@ struct VerifyConversationTurns {
       cleanupEnabled: false, target: .german, register: .faithful, customLanguage: ""
     )
     let cantonese = ConversationTranslationContext(sourceLanguage: "yue")
+    let englishOutput = VoiceOutputConfiguration(
+      cleanupEnabled: false, target: .english, register: .faithful, customLanguage: ""
+    )
+
+    precondition(!cantonese.preservesRelativeDay(
+      source: "我聽日見你。", output: "Wir sehen uns morgen oder gestern.", options: german
+    ))
+    precondition(!cantonese.preservesRelativeDay(
+      source: "我聽日見你。", output: "I'll see you tomorrow or yesterday.", options: englishOutput
+    ))
+    precondition(cantonese.preservesRelativeDay(
+      source: "我今日朝早會返嚟。", output: "Heute am frühen Morgen komme ich zurück.", options: german
+    ))
+    precondition(!cantonese.preservesRelativeDay(
+      source: "聽日返嚟。", output: "Am frühen Morgen heute komme ich zurück.", options: german
+    ))
+    precondition(cantonese.preservesRelativeDay(
+      source: "聽日返嚟。", output: "Morgen komme ich zurück.", options: german
+    ))
+    precondition(cantonese.preservesRelativeDay(
+      source: "後日朝早見。", output: "Wir sehen uns übermorgen Morgen.", options: german
+    ))
     let english = ConversationTranslationContext(sourceLanguage: "en")
     for retry in [false, true] {
       let prompt = cantonese.prompt(for: german, retry: retry)

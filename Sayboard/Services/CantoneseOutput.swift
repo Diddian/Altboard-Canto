@@ -7,7 +7,7 @@ enum CantoneseOutput {
     if options.isSimplifiedChinese {
       return VoiceOutputScriptPolicy.simplify(text)
     }
-    switch options.target {
+    switch options.effectiveTarget {
     case .cantonese:
       return CantoneseCorrections.normalizeColloquialSpelling(normalize(text))
     case .traditionalChinese:
@@ -36,8 +36,7 @@ enum CantoneseOutput {
     guard hasChineseText(text) else { return (text, false) }
     // A Latin-language preference above Cantonese cannot explain Han output.
     // Where Cantonese competes with Mandarin or Japanese, use the saved priority.
-    let firstHanLanguage = preferredLanguages.first { ["yue", "zh", "ja"].contains(LanguagePriority.code($0)) }
-    if let firstHanLanguage {
+    if let firstHanLanguage = Self.firstHanLanguage(in: preferredLanguages) {
       if LanguagePriority.code(firstHanLanguage) == "yue" {
         return (CantoneseCorrections.normalizeColloquialSpelling(traditionalize(text)), true)
       }
@@ -48,6 +47,16 @@ enum CantoneseOutput {
       }
     }
     return (text, false)
+  }
+
+  private static func firstHanLanguage(in preferredLanguages: [String]) -> String? {
+    preferredLanguages.first { ["yue", "zh", "ja"].contains(LanguagePriority.code($0)) }
+  }
+
+  /// Matches the same preference order used before corrections. A Latin
+  /// choice preceding Mandarin is not a request to give up the selected script.
+  static func originalMandarinScript(preferredLanguages: [String]) -> String? {
+    Self.firstHanLanguage(in: preferredLanguages).flatMap(SpeechLanguages.explicitMandarinScript)
   }
 
   /// Normalize a disposable inference copy, without changing history or the selected text.
@@ -182,8 +191,7 @@ enum CantoneseGermanMeaning {
 /// Quality gates for generated spoken Cantonese, not raw speech-recognition text.
 enum CantoneseTranslationQuality {
   static func applies(to options: VoiceOutputConfiguration) -> Bool {
-    options.target == .cantonese
-      || (options.target == .custom && LanguagePriority.code(options.customLanguage) == "yue")
+    options.effectiveTarget == .cantonese
   }
 
   static func hint(source: String, retry: Bool) -> String {

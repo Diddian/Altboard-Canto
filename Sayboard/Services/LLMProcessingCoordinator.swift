@@ -56,7 +56,7 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   func processVoiceDictation(
     _ input: String, options: VoiceOutputConfiguration,
-    sourceIsCantonese: Bool = false, previewToken: String? = nil
+    sourceIsCantonese: Bool = false, previewToken: String? = nil, sourceLanguage: String? = nil
   ) async -> String? {
     guard options.needsLLM, !input.isEmpty else { return nil }
     self.lastVoiceOutputIssue = nil
@@ -64,7 +64,8 @@ final class LLMProcessingCoordinator: ObservableObject {
     FeatureDiagnostics.record(.voiceOutput, .started)
     guard let backgroundTask = await self.beginVoiceProcessing() else { return nil }
     let output = await self.processVoiceChunks(
-      input, options: options, sourceIsCantonese: sourceIsCantonese, previewToken: previewToken
+      input, options: options, sourceIsCantonese: sourceIsCantonese, previewToken: previewToken,
+      sourceLanguage: sourceLanguage
     )
     self.endVoiceProcessing(backgroundTask, successfulDictation: output != nil)
     if output != nil {
@@ -302,9 +303,15 @@ final class LLMProcessingCoordinator: ObservableObject {
       ) : (text: rawInput, isCantonese: explicitSource ?? false)
     let input = source.text
     let sourceIsCantonese = source.isCantonese
-    let translatesCantonese = sourceIsCantonese && options.target != .original && options.target != .cantonese
-    let germanFromCantonese = sourceIsCantonese && options.target == .german
+    let effectiveTarget = options.effectiveTarget
+    let translatesCantonese = sourceIsCantonese && effectiveTarget != .original && effectiveTarget != .cantonese
+    let germanFromCantonese = sourceIsCantonese && effectiveTarget == .german
     let producesCantonese = CantoneseTranslationQuality.applies(to: options)
+    // The conversation-only guard belongs to the shared translation path. Unknown or
+    // multilingual source languages are deliberately left unclaimed, not guessed.
+    let dayContext = ConversationTranslationContext(
+      sourceLanguage: sourceIsCantonese ? "yue" : (conversation?.sourceLanguage ?? sourceLanguage)
+    )
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
       guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else { return nil }
@@ -340,7 +347,7 @@ final class LLMProcessingCoordinator: ObservableObject {
          CantoneseGermanMeaning.avoidsLiteralCalque(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseGermanMeaning.preservesKinship(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseTranslationQuality.usable(candidate, source: input, enabled: producesCantonese),
-         conversation?.preservesRelativeDay(source: input, output: candidate, options: options) != false,
+         dayContext.preservesRelativeDay(source: input, output: candidate, options: options),
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
         self.lastVoiceOutputIssue = nil
         return CantoneseOutput.normalizeForOutput(candidate, options: options)
@@ -382,7 +389,7 @@ final class LLMProcessingCoordinator: ObservableObject {
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .changedKinship)
       return nil
     }
-    if conversation?.preservesRelativeDay(source: input, output: output, options: options) == false {
+    if !dayContext.preservesRelativeDay(source: input, output: output, options: options) {
       self.lastVoiceOutputIssue = "The translation changed the day mentioned. Original transcript saved."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .changedRelativeDay)
       return nil
