@@ -124,6 +124,9 @@ enum EmojiCatalog {
   } + [
     EmojiCatalogEntry(
       group: "Objects", name: "guitar", emoji: "🎸", keywords: "結他 | 吉他 | Gitarre"
+    ),
+    EmojiCatalogEntry(
+      group: "Flags", name: "flag: Hong Kong SAR China", emoji: "🇭🇰", keywords: "香港"
     )
   ]
 

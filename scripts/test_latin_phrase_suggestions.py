@@ -93,3 +93,27 @@ class PhraseSuggestionsTest(unittest.TestCase):
         self.assertIn("LatinWordSuggestionPolicy.oneEditApart", policy)
         self.assertIn("before.suffix(48)", policy)
         self.assertIn("changes.count == 1", policy)
+
+    def test_exact_place_spelling_and_flag_aliases_work_without_english_preference(self):
+        phrase = source("Shared/LatinPhraseSuggestionPolicy.swift")
+        index = source("SayboardKeyboard/EmojiTypingIndex.swift")
+        catalog = source("SayboardKeyboard/EmojiCatalog.swift")
+        layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        controller = source("SayboardKeyboard/KeyboardViewController.swift")
+        self.assertIn("entries.first(where: { $0.words == normalized })", phrase)
+        self.assertIn("exact.isProperName, source != exact.surface", phrase)
+        self.assertIn("entry.isProperName || allowsEnglishPhrases", phrase)
+        self.assertNotIn("if changes.isEmpty", phrase)
+        self.assertIn("Self.flagRegionCode(entry.emoji)", index)
+        self.assertIn("Self.unambiguousFlagCodes.contains(code)", index)
+        self.assertIn("self.flagCodes[word]", index)
+        self.assertIn("shortenedCLDRRegionSuffixes", index)
+        self.assertIn(".merging(regionNames) { first, _ in first }", index)
+        self.assertIn('name: "flag: Hong Kong SAR China", emoji: "🇭🇰", keywords: "香港"', catalog)
+        self.assertIn('allowsEnglishPhrases: LatinWordSuggestionPolicy.preferredCodes(preferred).contains("en")', layout)
+        self.assertIn("allowsEnglishPhrases: allowsEnglish", controller)
+        choose_emoji = layout.split("private func chooseTypingEmoji", 1)[1].split(
+            "private func choose(_ candidate:", 1
+        )[0]
+        self.assertIn("self.keyboardState.documentEpoch == expectedEpoch", choose_emoji)
+        self.assertIn("self.proxy.replaceTrailingLatinWord(word, emoji, context)", choose_emoji)

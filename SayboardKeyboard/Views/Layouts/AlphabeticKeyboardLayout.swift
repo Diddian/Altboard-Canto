@@ -1534,8 +1534,10 @@ struct AlphabeticKeyboardLayout: View {
       let epoch = self.keyboardState.documentEpoch
       let contextualPhrase: LatinPhraseSuggestionPolicy.Match?
       if self.showsSpellingCorrections && !self.isCursorTracking {
-        let authored = LatinWordSuggestionPolicy.preferredCodes(preferred).contains("en")
-          ? LatinPhraseSuggestionPolicy.suggestion(before: context) : nil
+        let authored = LatinPhraseSuggestionPolicy.suggestion(
+          before: context,
+          allowsEnglishPhrases: LatinWordSuggestionPolicy.preferredCodes(preferred).contains("en")
+        )
         contextualPhrase = authored
           ?? LatinWordSuggestions.shared.contextualPhrase(before: context, preferred: preferred)
       } else {

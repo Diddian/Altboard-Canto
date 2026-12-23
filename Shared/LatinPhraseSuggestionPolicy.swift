@@ -32,16 +32,17 @@ enum LatinPhraseSuggestionPolicy {
   private struct Entry {
     let surface: String
     let words: [String]
+    var isProperName: Bool { surface.first?.isUppercase == true }
   }
 
   private static let entries = phrases.map { value in
     Entry(surface: value, words: value.lowercased().split(separator: " ").map(String.init))
   }
   private static let compact = Dictionary(uniqueKeysWithValues: entries.map {
-    ($0.words.joined(), $0.surface)
+    ($0.words.joined(), $0)
   })
 
-  static func suggestion(before: String?) -> Match? {
+  static func suggestion(before: String?, allowsEnglishPhrases: Bool = true) -> Match? {
     guard let before else { return nil }
     // Read a bounded tail, but validate any proposed span against the actual host.
     let words = before.suffix(48).split(separator: " ", omittingEmptySubsequences: false)
@@ -49,7 +50,8 @@ enum LatinPhraseSuggestionPolicy {
     let finalWord = String(final.reversed().prefix(while: isLetter).reversed())
     guard !finalWord.isEmpty else { return nil }
 
-    // Longest span wins, provided exactly one word is one edit away.
+    // Prefer the longest exact known name (including case-only fixes), then
+    // unambiguous spans with exactly one word one edit away.
     for count in [3, 2] where words.count >= count {
       var tail = words.suffix(count).map(String.init)
       if let first = tail.first {
@@ -61,14 +63,15 @@ enum LatinPhraseSuggestionPolicy {
       let source = tail.joined(separator: " ")
       guard canReplace(source, before: before, after: nil, selection: nil) else { continue }
       let normalized = tail.map { $0.lowercased() }
+      if let exact = entries.first(where: { $0.words == normalized }) {
+        guard exact.isProperName, source != exact.surface, source != source.uppercased()
+        else { return nil }
+        return Match(source: source, replacement: exact.surface)
+      }
       var found: String?
       var ambiguous = false
-      for entry in entries where entry.words.count == count {
+      for entry in entries where entry.words.count == count && (entry.isProperName || allowsEnglishPhrases) {
         let changes = (0..<count).filter { normalized[$0] != entry.words[$0] }
-        if changes.isEmpty {
-          // A correct known phrase is never corrected into another one.
-          return nil
-        }
         guard changes.count == 1, let index = changes.first,
               normalized[index].count >= 3, entry.words[index].count >= 3,
               LatinWordSuggestionPolicy.oneEditApart(normalized[index], entry.words[index])
@@ -81,9 +84,9 @@ enum LatinPhraseSuggestionPolicy {
       }
     }
 
-    guard let split = compact[finalWord.lowercased()],
+    guard let split = compact[finalWord.lowercased()], (split.isProperName || allowsEnglishPhrases),
           canReplace(finalWord, before: before, after: nil, selection: nil) else { return nil }
-    return Match(source: finalWord, replacement: capitalization(split, source: finalWord))
+    return Match(source: finalWord, replacement: capitalization(split.surface, source: finalWord))
   }
 
   struct Variant {

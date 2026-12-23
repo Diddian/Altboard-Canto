@@ -8,14 +8,33 @@ struct EmojiTypingIndex: Sendable {
   }
 
   private let words: [String: String]
+  private let flagCodes: [String: String]
+
+  // Region letters are frequently ordinary words or abbreviations (US, IN, DE).
+  // Only deliberately approved uppercase codes get the separate two-letter path.
+  private static let unambiguousFlagCodes: Set<String> = ["HK"]
+  private static let shortenedCLDRRegionSuffixes = [" SAR China"]
 
   init(entries: [(name: String, emoji: String, keywords: String)]) {
     var names = [String: String]()
     var joinedNames = [String: String]()
     var keywordMatches = [String: String]()
     var ambiguousKeywords = Set<String>()
+    var regionNames = [String: String]()
+    var codes = [String: String]()
 
     for entry in entries {
+      if let code = Self.flagRegionCode(entry.emoji), entry.name.hasPrefix("flag: ") {
+        var name = String(entry.name.dropFirst("flag: ".count))
+        for suffix in Self.shortenedCLDRRegionSuffixes where name.hasSuffix(suffix) {
+          name = String(name.dropLast(suffix.count))
+        }
+        let joined = name.split(whereSeparator: \.isWhitespace).joined()
+        for alias in Set([name, joined]) {
+          if let key = Self.key(alias) { regionNames[key] = regionNames[key] ?? entry.emoji }
+        }
+        if Self.unambiguousFlagCodes.contains(code) { codes[code] = entry.emoji }
+      }
       if let key = Self.key(entry.name) {
         names[key] = names[key] ?? entry.emoji
       }
@@ -38,9 +57,12 @@ struct EmojiTypingIndex: Sendable {
 
     self.words = names.merging(joinedNames) { first, _ in first }
       .merging(keywordMatches) { first, _ in first }
+      .merging(regionNames) { first, _ in first }
+    self.flagCodes = codes
   }
 
   func suggestion(for word: String) -> String? {
+    if let flag = self.flagCodes[word] { return flag }
     guard let key = Self.key(word) else { return nil }
     return self.words[key]
   }
@@ -88,6 +110,14 @@ struct EmojiTypingIndex: Sendable {
   func canReplace(_ match: Match, before: String?, after: String?, selection: String?) -> Bool {
     guard selection?.isEmpty != false, self.match(before: before) == match else { return false }
     return (after?.first).map(Self.isBoundary) != false
+  }
+
+  private static func flagRegionCode(_ emoji: String) -> String? {
+    let values = emoji.unicodeScalars.map(\.value)
+    let regionalA: UInt32 = 0x1F1E6
+    guard values.count == 2, values.allSatisfy({ (regionalA...0x1F1FF).contains($0) })
+    else { return nil }
+    return String(decoding: values.map { UInt8($0 - regionalA + 65) }, as: UTF8.self)
   }
 
   private static func key(_ word: String) -> String? {

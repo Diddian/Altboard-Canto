@@ -8,6 +8,10 @@ struct VerifyLatinPhraseSuggestions {
       ("blackheart", "blackheart", "black heart"),
       ("Send BLACKHEART", "BLACKHEART", "BLACK HEART"),
       ("In Hong Keng", "Hong Keng", "Hong Kong"),
+      ("Hong kong", "Hong kong", "Hong Kong"),
+      ("Meet in hong kong", "hong kong", "Hong Kong"),
+      ("New york city", "New york city", "New York City"),
+      ("They moved to costa rica", "costa rica", "Costa Rica"),
       ("hong knog", "hong knog", "Hong Kong"),
       ("We visited New Yrok City", "New Yrok City", "New York City"),
       ("Talk to you in United Arab Emriates", "United Arab Emriates", "United Arab Emirates"),
@@ -23,6 +27,16 @@ struct VerifyLatinPhraseSuggestions {
                   "香港blackheart", "New Yrok Cuty", String(repeating: "a", count: 60) + "blackheart"] {
       precondition(P.suggestion(before: value) == nil, "Unsafe offer for \(value)")
     }
+    for hold in ["HONG KONG", "New York City", "Good morning", "good morning", "HK"] {
+      precondition(P.suggestion(before: hold) == nil)
+    }
+    precondition(P.suggestion(before: "Hong kong", allowsEnglishPhrases: false)
+      == .init(source: "Hong kong", replacement: "Hong Kong"))
+    precondition(P.suggestion(before: "Hong Keng", allowsEnglishPhrases: false)
+      == .init(source: "Hong Keng", replacement: "Hong Kong"))
+    precondition(P.suggestion(before: "blackheart", allowsEnglishPhrases: false) == nil)
+    precondition(P.suggestion(before: "good mornign", allowsEnglishPhrases: false) == nil)
+    precondition(!P.canReplace("Hong kong", before: "Hong kong", after: ".org", selection: nil))
     precondition(!P.canReplace("Hong Keng", before: "Hong Keng", after: "er", selection: nil))
     precondition(!P.canReplace("Hong Keng", before: "Hong Keng", after: ".com", selection: nil))
     precondition(!P.canReplace("Hong Keng", before: "Hong Keng", after: nil, selection: "selection"))

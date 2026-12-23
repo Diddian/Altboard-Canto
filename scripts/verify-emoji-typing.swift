@@ -8,7 +8,13 @@ struct VerifyEmojiTyping {
       (name: "black heart", emoji: "🖤", keywords: "heart | black | schwarzes Herz | 黑心"),
       (name: "red heart", emoji: "❤️", keywords: "heart | music"),
       (name: "grinning face", emoji: "😀", keywords: "grin | Guitar | 笑臉"),
-      (name: "smiling face with sunglasses", emoji: "😎", keywords: "cool | sunglasses")
+      (name: "smiling face with sunglasses", emoji: "😎", keywords: "cool | sunglasses"),
+      (name: "flag: Hong Kong SAR China", emoji: "🇭🇰", keywords: "香港"),
+      (name: "flag: Japan", emoji: "🇯🇵", keywords: "日本"),
+      (name: "flag: Germany", emoji: "🇩🇪", keywords: "Deutschland | 德國"),
+      (name: "flag: United States", emoji: "🇺🇸", keywords: "美国"),
+      (name: "flag: Türkiye", emoji: "🇹🇷", keywords: "Turkey"),
+      (name: "turkey", emoji: "🦃", keywords: "bird")
     ])
     precondition(index.suggestion(for: "guitar") == "🎸")
     precondition(index.suggestion(for: "Guitar") == "🎸")
@@ -28,6 +34,22 @@ struct VerifyEmojiTyping {
     }
     precondition(EmojiTypingIndex(entries: []).suggestion(for: "guitar") == nil)
 
+    for input in ["HK", "Hong kong", "Hong Kong", "Hongkong", "香港"] {
+      let match = EmojiTypingIndex.Match(source: input, emoji: "🇭🇰")
+      precondition(index.suggestion(for: input) == "🇭🇰")
+      precondition(index.match(before: input) == match)
+      precondition(index.canReplace(match, before: input, after: " now", selection: nil))
+      precondition(!index.canReplace(match, before: input, after: ".com", selection: nil))
+      precondition(!index.canReplace(match, before: input, after: nil, selection: "text"))
+    }
+    for input in ["hk", "Hk", "US", "DE", "JP", "https://HK", "wordHK", "#HK", "HK1", "Hong Konger"] {
+      precondition(index.match(before: input) == nil, "Unsafe flag candidate: \(input)")
+    }
+    precondition(EmojiTypingIndex(entries: []).suggestion(for: "HK") == nil)
+    precondition(index.match(before: "go to Japan") == .init(source: "Japan", emoji: "🇯🇵"))
+    precondition(index.suggestion(for: "Deutschland") == "🇩🇪")
+    precondition(index.suggestion(for: "德國") == "🇩🇪")
+    precondition(index.suggestion(for: "Turkey") == "🦃")
     let gothicHeart = EmojiTypingIndex.Match(source: "black heart", emoji: "🖤")
     let cantoneseGuitar = EmojiTypingIndex.Match(source: "結他", emoji: "🎸")
     precondition(index.match(before: "send black heart") == gothicHeart)

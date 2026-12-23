@@ -1307,8 +1307,12 @@ extension KeyboardViewController {
             guard LatinPhraseSuggestionPolicy.canReplace(
               typed, before: before, after: after, selection: selection
             ) else { return false }
-            let approvedPhrase = LatinPhraseSuggestionPolicy.suggestion(before: before)
-              == LatinPhraseSuggestionPolicy.Match(source: typed, replacement: replacement)
+            let allowsEnglish = LatinWordSuggestionPolicy.preferredCodes(
+              SharedSettings().preferredTypingLanguages
+            ).contains("en")
+            let approvedPhrase = LatinPhraseSuggestionPolicy.suggestion(
+              before: before, allowsEnglishPhrases: allowsEnglish
+            ) == LatinPhraseSuggestionPolicy.Match(source: typed, replacement: replacement)
             let contextualPhrase = LatinPhraseSuggestionPolicy.isContextualReplacement(
               typed, with: replacement
             )
