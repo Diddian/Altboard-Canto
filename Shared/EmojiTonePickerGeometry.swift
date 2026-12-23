@@ -56,3 +56,14 @@ struct EmojiTonePickerGeometry: Sendable {
     return rowStart + column
   }
 }
+
+// Before a hold, preserve scrolling rather than interpreting travel as a tap.
+// Once a deliberate tone hold opens the picker, its drag geometry owns selection.
+enum EmojiTouchTravel {
+  static func accepts(
+    deltaX: Double, deltaY: Double, tapSlop: Double, isChoosingTone: Bool
+  ) -> Bool {
+    guard deltaX.isFinite, deltaY.isFinite, tapSlop.isFinite, tapSlop >= 0 else { return false }
+    return isChoosingTone || hypot(deltaX, deltaY) <= tapSlop
+  }
+}

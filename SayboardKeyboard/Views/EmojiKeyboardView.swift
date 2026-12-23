@@ -161,7 +161,6 @@ struct EmojiKeyboardView: View {
             self.selectEmoji(choice, tone: tone)
           },
           onHoldRecent: isRecentPage ? { self.showRecentRemoval(entry) } : nil,
-          onRemoveRecent: isRecentPage ? { self.removeRecent(entry.emoji) } : nil,
         )
         .id(entry.emoji)
       }
@@ -456,7 +455,6 @@ private struct EmojiTouchCell: View {
   let onChoosingChanged: (Bool) -> Void
   let onChoose: (String, Int?) -> Void
   let onHoldRecent: (() -> Void)?
-  let onRemoveRecent: (() -> Void)?
 
   @Environment(\.layoutDirection) private var layoutDirection
   @State private var pressed = false
@@ -464,6 +462,7 @@ private struct EmojiTouchCell: View {
   @State private var selection = 0
   @State private var latestTouch = CGPoint.zero
   @State private var holdTask: Task<Void, Never>?
+  @State private var touchOrigin: CGPoint?
 
   private var variants: [EmojiCatalogEntry] {
     guard self.onHoldRecent == nil else { return [] }
@@ -477,7 +476,7 @@ private struct EmojiTouchCell: View {
   }
 
   private var accessibilityHint: Text {
-    if self.onRemoveRecent != nil {
+    if self.onHoldRecent != nil {
       return Text("Use Actions to remove this emoji from Recents.", tableName: "EmojiRecents")
     }
     return self.variants.isEmpty ? Text("") : Text("Additional actions choose a skin tone")
@@ -519,7 +518,7 @@ private struct EmojiTouchCell: View {
       .overlay {
         ImmediateKeyTouchSurface(
           onBegan: { point in self.begin(at: point) },
-          onMoved: { point, start in self.trackTouch(at: point, from: start) },
+          onMoved: { point, _ in self.trackTouch(at: point) },
           onEnded: { point in self.end(at: point) },
           onCancelled: { self.cancel() }
         )
@@ -536,14 +535,14 @@ private struct EmojiTouchCell: View {
       .zIndex(self.choosing ? 100 : 0)
       .accessibilityElement()
       .accessibilityAddTraits(.isButton)
-      .accessibilityLabel(self.onRemoveRecent != nil ? self.displayedEmoji : self.entry.name)
+      .accessibilityLabel(self.onHoldRecent != nil ? self.displayedEmoji : self.entry.name)
       .accessibilityHint(self.accessibilityHint)
       .accessibilityAction { self.onChoose(self.displayedEmoji, nil) }
       .accessibilityActions {
-        if let onRemoveRecent = self.onRemoveRecent {
+        if let showRemoval = self.onHoldRecent {
           Button(role: .destructive) {
             self.cancel()
-            onRemoveRecent()
+            showRemoval()
           } label: {
             Text("Remove from Recents", tableName: "EmojiRecents")
           }
@@ -594,6 +593,7 @@ private struct EmojiTouchCell: View {
   private func begin(at point: CGPoint) {
     self.cancel()
     self.pressed = true
+    self.touchOrigin = point
     self.latestTouch = point
     let showRemoval = self.onHoldRecent
     guard showRemoval != nil || self.variants.count > 1 else { return }
@@ -614,10 +614,21 @@ private struct EmojiTouchCell: View {
     }
   }
 
-  private func trackTouch(at point: CGPoint, from start: CGPoint) {
-    if self.onHoldRecent != nil, hypot(point.x - start.x, point.y - start.y) > 12.kbScaled {
-      self.holdTask?.cancel()
-      self.holdTask = nil
+  private func acceptsTravel(to point: CGPoint) -> Bool {
+    guard let origin = self.touchOrigin else { return false }
+    return EmojiTouchTravel.accepts(
+      deltaX: Double(point.x - origin.x), deltaY: Double(point.y - origin.y),
+      tapSlop: Double(12.kbScaled), isChoosingTone: self.choosing
+    )
+  }
+
+  private func trackTouch(at point: CGPoint) {
+    guard self.pressed else { return }
+    guard self.acceptsTravel(to: point) else {
+      // The pager can deliver an end instead of a cancellation. Once this
+      // touch travelled like a swipe, neither a hold nor its release can insert.
+      self.cancel()
+      return
     }
     self.move(to: point)
   }
@@ -643,6 +654,7 @@ private struct EmojiTouchCell: View {
 
   private func end(at point: CGPoint) {
     guard self.pressed else { return }
+    guard self.acceptsTravel(to: point) else { self.cancel(); return }
     self.move(to: point)
     let item = self.choosing && !self.variants.isEmpty
       ? self.variants[self.selection].emoji
@@ -655,6 +667,7 @@ private struct EmojiTouchCell: View {
   private func cancel() {
     self.holdTask?.cancel()
     self.holdTask = nil
+    self.touchOrigin = nil
     self.pressed = false
     self.setChoosing(false)
   }

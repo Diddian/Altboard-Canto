@@ -78,6 +78,18 @@ struct EmojiTonePickerChecks {
     precondition(geometry(right: false, padding: -1).selection(atX: 0, y: 0) == nil)
     precondition(left.selection(atX: .nan, y: 0) == nil)
     precondition(left.selection(atX: 0, y: .infinity) == nil)
-    print("Emoji tone picker coordinates: PASS")
+    let accepts = EmojiTouchTravel.accepts
+    precondition(accepts(0, 0, 12, false)) // Direct tap.
+    precondition(accepts(4, 5, 12, false)) // Normal finger drift.
+    precondition(accepts(12, 0, 12, false))
+    precondition(!accepts(12.001, 0, 12, false)) // End-only swipe.
+    precondition(!accepts(-11, 6, 12, false)) // Diagonal page swipe.
+    precondition(!accepts(0, 31, 12, false))
+    precondition(accepts(-90, -70, 12, true)) // Deliberate tone drag.
+    precondition(accepts(120, 55, 12, true))
+    precondition(!accepts(.nan, 0, 12, true))
+    precondition(!accepts(0, .infinity, 12, false))
+    precondition(!accepts(0, 0, -1, false))
+    print("Emoji tone picker coordinates and pre-hold travel: PASS")
   }
 }

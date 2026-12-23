@@ -145,14 +145,14 @@ class EmojiNavigationTests(unittest.TestCase):
     def test_recent_hold_is_scoped_and_consumed_without_inserting_on_release(self):
         self.assertIn('let isRecentPage = page.group == "Recent"', self.emoji)
         self.assertIn("onHoldRecent: isRecentPage ? { self.showRecentRemoval(entry) } : nil", self.emoji)
-        self.assertIn("onRemoveRecent: isRecentPage ? { self.removeRecent(entry.emoji) } : nil", self.emoji)
+        self.assertNotIn("onRemoveRecent:", self.emoji)
         begin = function(self.emoji, "begin")
         hold = begin.split("if let showRemoval", 1)[1].split("self.setChoosing(true)", 1)[0]
         self.assertLess(hold.index("self.cancel()"), hold.index("showRemoval()"))
         self.assertIn("return", hold)
         self.assertNotIn("self.onChoose(", hold)
         self.assertIn("guard self.pressed else { return }", function(self.emoji, "end"))
-        self.assertIn("self.holdTask?.cancel()", function(self.emoji, "trackTouch"))
+        self.assertIn("self.cancel()", function(self.emoji, "trackTouch"))
 
     def test_recent_removal_uses_native_cancel_and_voiceover_remove_actions(self):
         self.assertIn("private func removeRecent(", self.emoji)
@@ -167,7 +167,9 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn("Button(role: .destructive)", prompt)
         self.assertIn("self.removeRecent(entry.emoji)", prompt)
         actions = self.emoji.split(".accessibilityActions {", 1)[1].split(".onDisappear", 1)[0]
-        self.assertIn("onRemoveRecent()", actions)
+        self.assertIn("if let showRemoval = self.onHoldRecent", actions)
+        self.assertIn("showRemoval()", actions)
+        self.assertNotIn("self.removeRecent(", actions)
         self.assertIn("ForEach(self.variants)", actions)
 
 
@@ -177,7 +179,7 @@ class EmojiNavigationTests(unittest.TestCase):
         cell = self.emoji.split("private struct EmojiTouchCell:", 1)[1]
         self.assertIn("EmojiRecentsStore.presentationGlyph(self.entry.emoji, isRecent: self.onHoldRecent != nil)", cell)
         self.assertIn("Text(verbatim: self.displayedEmoji)", cell)
-        self.assertIn(".accessibilityLabel(self.onRemoveRecent != nil ? self.displayedEmoji : self.entry.name)", cell)
+        self.assertIn(".accessibilityLabel(self.onHoldRecent != nil ? self.displayedEmoji : self.entry.name)", cell)
         self.assertIn(".accessibilityAction { self.onChoose(self.displayedEmoji, nil) }", cell)
         self.assertIn(": self.displayedEmoji", function(cell, "end"))
         self.assertIn("EmojiCatalog.emoji($0, withTone: EmojiCatalog.preferredTone)", cell)
@@ -214,6 +216,23 @@ class EmojiNavigationTests(unittest.TestCase):
         begin = function(cell, "begin")
         self.assertLess(begin.index("Task.sleep"), begin.index("self.setChoosing(true)"))
 
+    def test_drag_cancels_both_hold_and_later_tap_in_every_emoji_page(self):
+        cell = self.emoji.split("private struct EmojiTouchCell:", 1)[1]
+        gesture = source("Shared/EmojiTonePickerGeometry.swift")
+        self.assertIn("self.touchOrigin = point", function(cell, "begin"))
+        move = function(cell, "trackTouch")
+        release = function(cell, "end")
+        cancel = function(cell, "cancel")
+        self.assertIn("guard self.acceptsTravel(to: point) else", move)
+        self.assertIn("guard self.acceptsTravel(to: point) else", release)
+        self.assertLess(move.index("self.cancel()"), move.index("self.move(to: point)"))
+        self.assertLess(release.index("self.acceptsTravel(to: point)"), release.index("self.onChoose"))
+        self.assertIn("self.touchOrigin = nil", cancel)
+        self.assertIn("self.pressed = false", cancel)
+        self.assertIn("self.holdTask?.cancel()", cancel)
+        self.assertNotIn("onHoldRecent", move)
+        self.assertIn("isChoosingTone: self.choosing", function(cell, "acceptsTravel"))
+        self.assertIn("isChoosingTone || hypot(deltaX, deltaY) <= tapSlop", gesture)
 
 if __name__ == "__main__":
     unittest.main()
