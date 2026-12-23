@@ -84,6 +84,34 @@
           }
         }
       }
+    },
+    "Use Actions to remove this emoji from Recents.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über „Aktionen“ kannst du dieses Emoji aus „Zuletzt“ entfernen."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用「動作」喺最近用過移除呢個表情符號。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用“操作”将此表情符号从最近使用中移除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用「動作」將此表情符號從最近使用中移除。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

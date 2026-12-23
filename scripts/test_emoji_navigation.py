@@ -170,6 +170,34 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn("onRemoveRecent()", actions)
         self.assertIn("ForEach(self.variants)", actions)
 
+
+    def test_recent_glyph_and_voiceover_follow_exact_saved_tone(self):
+        store = source("SayboardKeyboard/EmojiRecentsStore.swift")
+        self.assertIn("isRecent ? stored : applyPreferredTone(stored)", store)
+        cell = self.emoji.split("private struct EmojiTouchCell:", 1)[1]
+        self.assertIn("EmojiRecentsStore.presentationGlyph(self.entry.emoji, isRecent: self.onHoldRecent != nil)", cell)
+        self.assertIn("Text(verbatim: self.displayedEmoji)", cell)
+        self.assertIn(".accessibilityLabel(self.onRemoveRecent != nil ? self.displayedEmoji : self.entry.name)", cell)
+        self.assertIn(".accessibilityAction { self.onChoose(self.displayedEmoji, nil) }", cell)
+        self.assertIn(": self.displayedEmoji", function(cell, "end"))
+        self.assertIn("EmojiCatalog.emoji($0, withTone: EmojiCatalog.preferredTone)", cell)
+
+    def test_remove_confirmation_depicts_same_exact_glyph_and_localizes_hint(self):
+        self.assertIn("Text(verbatim: entry.emoji)", function(self.emoji, "recentRemovalPrompt"))
+        self.assertIn("self.removeRecent(entry.emoji)", function(self.emoji, "recentRemovalActions"))
+        hint = "Use Actions to remove this emoji from Recents."
+        self.assertIn('Text("' + hint + '", tableName: "EmojiRecents")', self.emoji)
+        import json
+        catalog = json.loads(source("SayboardKeyboard/EmojiRecents.xcstrings"))
+        self.assertTrue({"de", "yue", "zh-Hans", "zh-Hant"}.issubset(catalog["strings"][hint]["localizations"]))
+
+    def test_tapping_an_emoji_refreshes_recents_without_dismissing(self):
+        pick = function(self.emoji, "selectEmoji")
+        self.assertIn("self.recent = EmojiCatalog.remember(choice)", pick)
+        self.assertIn("self.onInsertEmoji(choice)", pick)
+        self.assertNotIn("self.removeRecent(", pick)
+        self.assertNotIn("self.onClose(", pick)
+
     def test_tone_picker_releases_scroll_on_end_cancel_and_disappearance(self):
         self.assertIn("tonePickerCells = Set<String>()", self.emoji)
         self.assertIn('let id = "\\(index):\\(column)"', self.emoji)

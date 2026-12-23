@@ -58,7 +58,7 @@ class EmojiCatalogTests(unittest.TestCase):
         )
         self.assertTrue(notice.startswith("UNICODE LICENSE V3"))
 
-    def test_recent_one_page_is_bounded_and_order_stable_while_open(self):
+    def test_recent_one_page_is_bounded_and_reorders_only_after_selection(self):
         catalog = (ROOT / "SayboardKeyboard" / "EmojiCatalog.swift").read_text(
             encoding="utf-8"
         )
@@ -74,8 +74,11 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn("self.defaults?.set(bounded, forKey: Self.key)", store)
         self.assertIn("Self.recentsStore.remember(emoji)", catalog)
         self.assertIn(".onAppear { self.recent = EmojiCatalog.recent() }", view)
-        self.assertIn("_ = EmojiCatalog.remember(choice)", view)
-        self.assertNotIn("self.recent = EmojiCatalog.remember(choice)", view)
+        self.assertEqual(view.count("self.recent = EmojiCatalog.remember(choice)"), 1)
+        pick = view.split("private func selectEmoji", 1)[1].split("private var searchToolbar", 1)[0]
+        self.assertLess(pick.index("self.onInsertEmoji(choice)"), pick.index("self.recent ="))
+        hold = view.split("private func begin(at", 1)[1].split("private func trackTouch", 1)[0]
+        self.assertNotIn("remember(", hold)
         self.assertIn("HStack(spacing: 4.kbScaled)", view)
         self.assertIn(".frame(width: 44.kbScaled, height: KeyboardChromeMetrics.keyHeight)", view)
         self.assertIn("count: 8", view)

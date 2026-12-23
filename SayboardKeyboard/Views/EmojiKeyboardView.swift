@@ -193,7 +193,7 @@ struct EmojiKeyboardView: View {
   private func recentRemovalPrompt(_ entry: EmojiCatalogEntry) -> some View {
     ScrollView {
       VStack(spacing: 5.kbScaled) {
-        Text(verbatim: EmojiCatalog.emoji(entry.emoji, withTone: EmojiCatalog.preferredTone))
+        Text(verbatim: entry.emoji)
           .font(.system(size: 30.kbScaled))
         ViewThatFits(in: .horizontal) {
           HStack(spacing: 12.kbScaled) { self.recentRemovalActions(entry) }
@@ -234,7 +234,7 @@ struct EmojiKeyboardView: View {
     if let tone { EmojiCatalog.preferredTone = tone }
     self.onInsertEmoji(choice)
     FeatureDiagnostics.record(.keyboardEmoji, .selected)
-    _ = EmojiCatalog.remember(choice)
+    self.recent = EmojiCatalog.remember(choice)
   }
 
   private var searchToolbar: some View {
@@ -470,6 +470,19 @@ private struct EmojiTouchCell: View {
     return EmojiCatalog.skinVariants(for: self.entry.emoji)
   }
 
+  private var displayedEmoji: String {
+    EmojiRecentsStore.presentationGlyph(self.entry.emoji, isRecent: self.onHoldRecent != nil) {
+      EmojiCatalog.emoji($0, withTone: EmojiCatalog.preferredTone)
+    }
+  }
+
+  private var accessibilityHint: Text {
+    if self.onRemoveRecent != nil {
+      return Text("Use Actions to remove this emoji from Recents.", tableName: "EmojiRecents")
+    }
+    return self.variants.isEmpty ? Text("") : Text("Additional actions choose a skin tone")
+  }
+
   private var pickerGeometry: EmojiTonePickerGeometry {
     let physicalColumn = self.layoutDirection == .leftToRight ? self.column : 7 - self.column
     let cellX = 5.kbScaled + CGFloat(physicalColumn) * self.cellWidth
@@ -492,9 +505,7 @@ private struct EmojiTouchCell: View {
   }
 
   var body: some View {
-    Text(verbatim: EmojiCatalog.emoji(
-      self.entry.emoji, withTone: EmojiCatalog.preferredTone
-    ))
+    Text(verbatim: self.displayedEmoji)
       .font(.system(size: 34.kbScaled))
       .frame(maxWidth: .infinity)
       .frame(height: KeyboardChromeMetrics.keyHeight)
@@ -525,13 +536,9 @@ private struct EmojiTouchCell: View {
       .zIndex(self.choosing ? 100 : 0)
       .accessibilityElement()
       .accessibilityAddTraits(.isButton)
-      .accessibilityLabel(self.entry.name)
-      .accessibilityHint(self.variants.isEmpty ? "" : "Additional actions choose a skin tone")
-      .accessibilityAction {
-        self.onChoose(EmojiCatalog.emoji(
-          self.entry.emoji, withTone: EmojiCatalog.preferredTone
-        ), nil)
-      }
+      .accessibilityLabel(self.onRemoveRecent != nil ? self.displayedEmoji : self.entry.name)
+      .accessibilityHint(self.accessibilityHint)
+      .accessibilityAction { self.onChoose(self.displayedEmoji, nil) }
       .accessibilityActions {
         if let onRemoveRecent = self.onRemoveRecent {
           Button(role: .destructive) {
@@ -639,7 +646,7 @@ private struct EmojiTouchCell: View {
     self.move(to: point)
     let item = self.choosing && !self.variants.isEmpty
       ? self.variants[self.selection].emoji
-      : EmojiCatalog.emoji(self.entry.emoji, withTone: EmojiCatalog.preferredTone)
+      : self.displayedEmoji
     let tone = self.choosing ? EmojiCatalog.selectedTone(for: item) : nil
     self.cancel()
     self.onChoose(item, tone)

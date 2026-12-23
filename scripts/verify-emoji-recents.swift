@@ -12,6 +12,22 @@ struct VerifyEmojiRecents {
     }
 
     precondition(reopen().recent() == initial)
+    var toneCalls = 0
+    func preferredTone(_ emoji: String) -> String {
+      toneCalls += 1
+      return "👍🏽"
+    }
+    let painted = initial.map {
+      EmojiRecentsStore.presentationGlyph($0, isRecent: true, applyPreferredTone: preferredTone)
+    }
+    precondition(painted == initial)
+    precondition(Set(painted.prefix(3)).count == 3 && toneCalls == 0)
+    precondition(EmojiRecentsStore.presentationGlyph("👍", isRecent: false, applyPreferredTone: preferredTone) == "👍🏽")
+    precondition(toneCalls == 1)
+    precondition(reopen().remember("👍🏿") == ["👍🏿", "👍", "👍🏽", "❤️", "👩‍👩‍👧‍👦"])
+    precondition(reopen().remember("👍") == ["👍", "👍🏿", "👍🏽", "❤️", "👩‍👩‍👧‍👦"])
+    // Restore the starting history to isolate the exact-removal fixture below.
+    defaults.removeObject(forKey: "canto.emoji.recent.v1")
     reopen().remove("👍🏽")
     precondition(reopen().recent() == ["👍", "👍🏿", "❤️", "👩‍👩‍👧‍👦"])
     reopen().remove("🇭🇰")
@@ -28,6 +44,6 @@ struct VerifyEmojiRecents {
     precondition(reopen().recent() == Array(legacy.prefix(24)))
     reopen().remove("5")
     precondition(reopen().recent() == Array(legacy.prefix(24)).filter { $0 != "5" })
-    print("Emoji Recents: exact removal, persisted empty/reopen, stable order, reinsertion and legacy cap passed")
+    print("Emoji Recents: exact removal, persisted empty/reopen, stable order, immediate snapshots, tone identity, and legacy cap passed")
   }
 }

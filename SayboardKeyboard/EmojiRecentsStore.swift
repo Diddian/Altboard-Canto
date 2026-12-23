@@ -8,6 +8,13 @@ struct EmojiRecentsStore {
   let defaults: UserDefaults?
   let initial: [String]
 
+  /// Recent sequences are identity keys, including tone and ZWJ. Only
+  /// category/search glyphs are resolved through the preferred skin tone.
+  static func presentationGlyph(_ stored: String, isRecent: Bool,
+                                applyPreferredTone: (String) -> String) -> String {
+    isRecent ? stored : applyPreferredTone(stored)
+  }
+
   private static func bounded(_ values: [String]) -> [String] {
     Array(values.prefix(Self.pageSize))
   }
