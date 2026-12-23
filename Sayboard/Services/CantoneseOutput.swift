@@ -107,9 +107,26 @@ enum CantoneseGermanMeaning {
     options: .caseInsensitive
   )
 
+  // Spoken variants may split the idiom around a question such as 邊條線.
+  // Distinguish teasing/anger from an actual electrical or connectivity question.
+  private static let splitLineIdiom = try! NSRegularExpression(
+    pattern: #"[黐痴癡](?:[撚鳩])?(?:咗|著|着|去|住|係)?(?:邊|边)(?:一)?條[線綫线]"#
+  )
+  private static let technicalLineContext = ["電話", "电话", "線路", "线路", "電線", "电线", "網線", "网线", "路線", "路线", "插頭", "布線", "接駁", "光纖", "短路"]
+  private static let germanLineOrRoute = try! NSRegularExpression(
+    pattern: #"\b(?:leitung|kabel|draht|linie|weg|route)(?:en|e|s)?\b"#, options: .caseInsensitive
+  )
+
+  private static func hasSplitLineIdiom(_ source: String) -> Bool {
+    !technicalLineContext.contains(where: source.contains) && matches(splitLineIdiom, in: source)
+  }
+
   static func avoidsLiteralCalque(source: String, output: String, enabled: Bool) -> Bool {
-    guard enabled,
-          registerCues.prefix(2).contains(where: { $0.forms.contains(where: source.contains) }),
+    guard enabled else { return true }
+    if hasSplitLineIdiom(source) {
+      return !matches(germanLineOrRoute, in: output)
+    }
+    guard registerCues.prefix(2).contains(where: { $0.forms.contains(where: source.contains) }),
           !literalLineContext.contains(where: source.contains) else { return true }
     return !matches(literalLineCalque, in: output)
   }
@@ -123,6 +140,9 @@ enum CantoneseGermanMeaning {
       hint += """
        Interpret 大佬 in context: as direct informal address, use a natural equivalent such as „Mann“, „Alter“, or „Komm schon“, depending on tone. If it actually refers to an older brother, use „älterer Bruder“; in a leadership context it may mean „Boss“. It never means „Großvater“ by itself.
       """
+    }
+    if hasSplitLineIdiom(source) {
+      hint += " The split colloquial expression 黐（撚）咗邊條線 is a rhetorical way to ask if someone is out of their mind, not a question about a line, wire or route. Use natural German such as „Spinnst du eigentlich?“ or, when vulgar, „Bist du völlig durchgeknallt, verdammt?“"
     }
     let cues = registerCues.filter { $0.forms.contains(where: source.contains) }
     if !cues.isEmpty {

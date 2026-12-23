@@ -6,6 +6,7 @@ struct CantoneseGermanRegisterRegression {
     let hints: [(String, String)] = [
       ("你痴線㗎？", "Spinnst du?"), ("佢黐線。", "Das ist doch irre!"),
       ("你痴撚線㗎？", "verdammt"), ("真係黐撚線！", "abgefuckt"),
+      ("佢黐撚咗邊條線呀？", "rhetorical way"), ("你痴去邊條綫呀？", "Spinnst du eigentlich?"),
       ("你做乜鳩呀？", "Was zum Fick"), ("仆街，遲到喇。", "Scheiße!"),
       ("咪玩啦", "Nicht dein Ernst")
     ]
@@ -24,11 +25,15 @@ struct CantoneseGermanRegisterRegression {
       ("你痴線㗎？", "Du bist ja nicht ganz dicht!", true, true),
       ("真係黐線，電話線燒咗！", "Irre, die Leitung ist durchgebrannt!", true, true),
       ("佢話條線好古怪。", "Er sagte, das sei eine verrückte Linie.", true, true),
-      ("你黐線㗎？", "Eine verrückte Linie.", false, true)
+      ("你黐線㗎？", "Eine verrückte Linie.", false, true),
+      ("佢癡撚咗邊條線先？", "Wo hat er denn die Leitung verlegt?", true, false),
+      ("你痴去邊條線呀，仆街！", "Wo ist denn der Weg?", true, false),
+      ("佢癡撚咗邊條線先？", "Ist er völlig durchgeknallt, verdammt?", true, true),
+      ("條電話線黐咗邊條線呀？", "An welcher Leitung klebt das Telefonkabel?", true, true)
     ]
     for (source, output, enabled, expected) in cases {
       precondition(CantoneseGermanMeaning.avoidsLiteralCalque(source: source, output: output, enabled: enabled) == expected, source)
     }
-    print("PASS 18 offline register and calque cases; not a model-quality benchmark.")
+    print("PASS 24 offline register and calque cases; not a model-quality benchmark.")
   }
 }
