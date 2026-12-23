@@ -58,7 +58,19 @@ class MandarinScriptTests(unittest.TestCase):
         self.assertIn('return containsHan && !containsJapaneseKana', converter)
         voice = read("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
         correction = voice.split('afterChineseConversion: true', 1)[1]
-        self.assertIn('if options.target == .traditionalChinese || (options.target == .original && mandarin != nil)', correction)
+        self.assertIn("switch options.effectiveTarget", voice.split(
+            "let styledText = ", 1
+        )[1].split('afterChineseConversion: true', 1)[0])
+        self.assertIn("CantoneseOutput.originalMandarinScript(", correction)
+        self.assertIn("preferredLanguages: self.recordingSpokenLanguages", correction)
+        self.assertRegex(correction,
+                         r"if options\.effectiveTarget == \.traditionalChinese\s*"
+                         r"\|\| \(options\.effectiveTarget == \.original && mandarin != nil\)")
+        self.assertNotIn("self.recordingSpokenLanguages.first.flatMap", correction)
+        self.assertLess(correction.index("CantoneseOutput.originalMandarinScript("),
+                        correction.index("CantoneseOutput.normalizeDictation("))
+        self.assertIn("bridgeText = options.isSimplifiedChinese", correction)
+        self.assertIn("VoiceOutputScriptPolicy.simplify(styledText)", correction)
         self.assertIn("CantoneseOutput.normalizeDictation(\n              finalCorrection.text", correction)
         self.assertIn("bridgeText = finalCorrection.text", correction)
         self.assertIn('CantoneseOutput.sourceText(', read(

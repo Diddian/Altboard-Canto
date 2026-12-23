@@ -20,8 +20,16 @@ class SettingsContractTests(unittest.TestCase):
                      "SymbolHoldKey", "SpaceBarKey", "RepeatDeleteButton",
                      "AIButton", "TranslateToggleButton", "Layouts/MicAnimatedButton"):
             source = read(f"SayboardKeyboard/Views/{file}.swift")
-            self.assertIn("SharedSettings().keyboardHoldMilliseconds", source, file)
+            if file in ("AIButton", "TranslateToggleButton"):
+                self.assertIn(".keyboardTapOrHold(holding:", source, file)
+            else:
+                self.assertIn("SharedSettings().keyboardHoldMilliseconds", source, file)
             self.assertNotIn("fastCompositionRepeat", source, file)
+        shared = read("SayboardKeyboard/Views/KeyButton.swift").split(
+            "func keyboardTapOrHold(", 1
+        )[1].split("struct ChineseInputModeKey", 1)[0]
+        self.assertIn("SharedSettings().keyboardHoldMilliseconds", shared)
+        self.assertIn(".exclusively(before: TapGesture())", shared)
         settings = read("Sayboard/Views/KeyboardSettingsView.swift")
         self.assertIn("Long-press delay", settings)
         self.assertIn("SharedKey.keyboardHoldMilliseconds", settings)
