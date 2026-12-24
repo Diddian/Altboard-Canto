@@ -21,10 +21,13 @@ struct EmojiTypingIndex: Sendable {
     var keywordMatches = [String: String]()
     var ambiguousKeywords = Set<String>()
     var regionNames = [String: String]()
+    var localizedRegionMatches = [String: String]()
+    var ambiguousRegionKeywords = Set<String>()
     var codes = [String: String]()
 
     for entry in entries {
-      if let code = Self.flagRegionCode(entry.emoji), entry.name.hasPrefix("flag: ") {
+      let isRegion = Self.flagRegionCode(entry.emoji) != nil && entry.name.hasPrefix("flag: ")
+      if let code = Self.flagRegionCode(entry.emoji), isRegion {
         var name = String(entry.name.dropFirst("flag: ".count))
         for suffix in Self.shortenedCLDRRegionSuffixes where name.hasSuffix(suffix) {
           name = String(name.dropLast(suffix.count))
@@ -44,8 +47,19 @@ struct EmojiTypingIndex: Sendable {
       }
 
       for annotation in entry.keywords.split(separator: "|") {
-        guard let key = Self.key(String(annotation).trimmingCharacters(in: .whitespaces)),
-              !ambiguousKeywords.contains(key) else { continue }
+        guard let key = Self.key(String(annotation).trimmingCharacters(in: .whitespaces)) else { continue }
+        // A territory label can also annotate landmarks or food. A
+        // uniquely matching regional flag takes priority over those broad
+        // keywords, not over an actual exact emoji name (e.g. turkey).
+        if isRegion, !ambiguousRegionKeywords.contains(key) {
+          if let prior = localizedRegionMatches[key], prior != entry.emoji {
+            localizedRegionMatches.removeValue(forKey: key)
+            ambiguousRegionKeywords.insert(key)
+          } else {
+            localizedRegionMatches[key] = entry.emoji
+          }
+        }
+        guard !ambiguousKeywords.contains(key) else { continue }
         if let prior = keywordMatches[key], prior != entry.emoji {
           keywordMatches.removeValue(forKey: key)
           ambiguousKeywords.insert(key)
@@ -55,9 +69,10 @@ struct EmojiTypingIndex: Sendable {
       }
     }
 
+    regionNames.merge(localizedRegionMatches) { first, _ in first }
     self.words = names.merging(joinedNames) { first, _ in first }
-      .merging(keywordMatches) { first, _ in first }
       .merging(regionNames) { first, _ in first }
+      .merging(keywordMatches) { first, _ in first }
     self.flagCodes = codes
   }
 

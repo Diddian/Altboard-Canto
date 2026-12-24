@@ -64,6 +64,113 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn("EmojiToneIdentity.resolvePreferredTone", catalog)
         self.assertIn("EmojiToneIdentity", (ROOT / "scripts/verify-emoji-tone-identity.swift").read_text())
 
+    def test_localized_region_aliases_use_official_short_names_and_ignore_inheritance(self):
+        rows = [("Flags", "flag: Hong Kong SAR China", "🇭🇰"),
+                ("Flags", "flag: Germany", "🇩🇪"),
+                ("Flags", "flag: Japan", "🇯🇵"),
+                ("People", "handshake", "🤝"),
+                ("People", "handshake: light skin tone", "🤝🏻")]
+        primary = "<ldml><annotations><annotation cp='🤝'>handshake</annotation></annotations></ldml>".encode()
+        derived = "<ldml><annotations><annotation cp='🇭🇰' type='tts'>旗: 中國香港特別行政區</annotation><annotation cp='🇩🇪'>Flagge</annotation><annotation cp='🤝'>握手</annotation><annotation cp='🤝🏻'>tone label</annotation></annotations></ldml>".encode()
+        territories = """<ldml><localeDisplayNames><territories>
+            <territory type='HK'>中國香港特別行政區</territory><territory type='HK' alt='short'>香港</territory>
+            <territory type='HK' alt='variant'>not a short label</territory>
+            <territory type='DE'>德國</territory><territory type='DE' alt='short'>↑↑↑</territory>
+            <territory type='JP'>日本</territory><territory type='JP' alt='short'>Japan</territory>
+        </territories></localeDisplayNames></ldml>""".encode()
+        result = MOD.localized_keyword_index([primary], [derived], [territories], rows)
+        self.assertIn("香港", result["🇭🇰"])
+        self.assertIn("中國香港特別行政區", result["🇭🇰"])
+        self.assertNotIn("not a short label", result["🇭🇰"])
+        self.assertEqual(result["🇩🇪"], {"德國", "Flagge"})
+        self.assertEqual(result["🇯🇵"], {"日本", "Japan"})
+        self.assertEqual(result["🤝"], {"handshake", "握手"})
+        self.assertNotIn("🤝🏻", result, "derived labels for toned variants do not bloat neutral search")
+
+    def test_every_cldr_input_family_is_pinned_and_typing_prefers_unambiguous_flag_aliases(self):
+        for family in (MOD.CLDR_CHECKSUMS, MOD.CLDR_DERIVED_CHECKSUMS, MOD.CLDR_TERRITORY_CHECKSUMS):
+            self.assertEqual(set(family), {"en", "de", "yue", "zh", "zh_Hant", "zh_Hant_HK"})
+            self.assertTrue(all(len(digest) == 64 for digest in family.values()))
+        index = (ROOT / "SayboardKeyboard/EmojiTypingIndex.swift").read_text()
+        catalog = (ROOT / "SayboardKeyboard/EmojiCatalog.swift").read_text()
+        self.assertIn("localizedRegionMatches", index)
+        self.assertIn("ambiguousRegionKeywords", index)
+        self.assertLess(index.index(".merging(regionNames)"), index.index(".merging(keywordMatches)"))
+        self.assertIn("preferredSearchEntry", catalog)
+        self.assertIn("typingIndex.suggestion(for: rawQuery)", catalog)
+        self.assertIn("row.entry.emoji != preferred?.emoji", catalog)
+
+    def test_local_pinned_cldr_read_requires_all_three_verified_input_families(self):
+        import hashlib
+        from unittest.mock import patch
+        rows = [("Flags", "flag: Hong Kong SAR China", "🇭🇰")]
+        primary = "<ldml><annotations/></ldml>".encode()
+        derived = "<ldml><annotations><annotation cp='🇭🇰'>旗</annotation></annotations></ldml>".encode()
+        territory = "<ldml><localeDisplayNames><territories><territory type='HK' alt='short'>香港</territory></territories></localeDisplayNames></ldml>".encode()
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp)
+            (path / "derived").mkdir()
+            (path / "territories").mkdir()
+            for subdir, data in [("", primary), ("derived", derived), ("territories", territory)]:
+                (path / subdir / "en.xml").write_bytes(data)
+            checksums = lambda data: {"en": hashlib.sha256(data).hexdigest()}
+            with patch.object(MOD, "CLDR_CHECKSUMS", checksums(primary)), \
+                 patch.object(MOD, "CLDR_DERIVED_CHECKSUMS", checksums(derived)), \
+                 patch.object(MOD, "CLDR_TERRITORY_CHECKSUMS", checksums(territory)):
+                self.assertEqual(MOD.load_keywords(path, rows)["🇭🇰"], {"旗", "香港"})
+                (path / "territories/en.xml").write_bytes(territory + b" ")
+                with self.assertRaisesRegex(ValueError, "territories checksum"):
+                    MOD.load_keywords(path, rows)
+        self.assertEqual(MOD.regional_indicator_code("🇩🇪"), "DE")
+        self.assertIsNone(MOD.regional_indicator_code("🏴"))
+        self.assertIsNone(MOD.regional_indicator_code("🎸"))
+
+    def test_remote_cldr_retries_partial_read_but_not_forbidden_and_stops_after_three(self):
+        import http.client
+        import urllib.error
+        from unittest.mock import patch, MagicMock
+        partial = MagicMock()
+        partial.__enter__.return_value.read.side_effect = http.client.IncompleteRead(b"partial", 7)
+        complete = MagicMock()
+        complete.__enter__.return_value.read.return_value = b"complete"
+        url = "https://example.invalid/fixture.xml"
+        with patch.object(MOD.urllib.request, "urlopen", side_effect=[partial, complete]) as read, \
+             patch.object(MOD.time, "sleep"):
+            self.assertEqual(MOD.read_cldr_remote(url), b"complete")
+            self.assertEqual(read.call_count, 2)
+        with patch.object(MOD.urllib.request, "urlopen", return_value=partial) as read, \
+             patch.object(MOD.time, "sleep"):
+            with self.assertRaises(http.client.IncompleteRead):
+                MOD.read_cldr_remote(url)
+            self.assertEqual(read.call_count, 3)
+        denied = urllib.error.HTTPError(url, 403, "denied", {}, None)
+        with patch.object(MOD.urllib.request, "urlopen", side_effect=denied) as read:
+            with self.assertRaises(urllib.error.HTTPError):
+                MOD.read_cldr_remote(url)
+            self.assertEqual(read.call_count, 1)
+
+    def test_remote_cldr_family_urls_are_explicit_and_checksum_verified(self):
+        import hashlib
+        from unittest.mock import patch, MagicMock
+        primary = "<ldml><annotations/></ldml>".encode()
+        derived = "<ldml><annotations><annotation cp='🇭🇰'>旗</annotation></annotations></ldml>".encode()
+        territory = "<ldml><localeDisplayNames><territories><territory type='HK' alt='short'>香港</territory></territories></localeDisplayNames></ldml>".encode()
+        payloads = {f"{MOD.CLDR_SOURCE}/en.xml": primary,
+                    f"{MOD.CLDR_DERIVED_SOURCE}/en.xml": derived,
+                    f"{MOD.CLDR_TERRITORY_SOURCE}/en.xml": territory}
+        checksums = lambda data: {"en": hashlib.sha256(data).hexdigest()}
+        def response(url, timeout):
+            result = MagicMock()
+            result.__enter__.return_value.read.return_value = payloads[url]
+            return result
+        with patch.object(MOD, "CLDR_CHECKSUMS", checksums(primary)), \
+             patch.object(MOD, "CLDR_DERIVED_CHECKSUMS", checksums(derived)), \
+             patch.object(MOD, "CLDR_TERRITORY_CHECKSUMS", checksums(territory)), \
+             patch.object(MOD.urllib.request, "urlopen", side_effect=response) as read:
+            self.assertEqual(MOD.load_keywords(None, [("Flags", "flag: Hong Kong", "🇭🇰")])["🇭🇰"],
+                             {"香港", "旗"})
+            self.assertCountEqual([c.args[0] for c in read.call_args_list], payloads.keys())
+
     def test_keyword_index_combines_locale_and_selector_variants(self):
         english = """<ldml><annotations>
           <annotation cp="😄">smile | grin</annotation>

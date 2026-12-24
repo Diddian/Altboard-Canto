@@ -9,12 +9,13 @@ struct VerifyEmojiTyping {
       (name: "red heart", emoji: "❤️", keywords: "heart | music"),
       (name: "grinning face", emoji: "😀", keywords: "grin | Guitar | 笑臉"),
       (name: "smiling face with sunglasses", emoji: "😎", keywords: "cool | sunglasses"),
-      (name: "flag: Hong Kong SAR China", emoji: "🇭🇰", keywords: "香港"),
-      (name: "flag: Japan", emoji: "🇯🇵", keywords: "日本"),
-      (name: "flag: Germany", emoji: "🇩🇪", keywords: "Deutschland | 德國"),
+      (name: "flag: Hong Kong SAR China", emoji: "🇭🇰", keywords: "香港 | Hongkong | flag"),
+      (name: "flag: Japan", emoji: "🇯🇵", keywords: "日本 | flag"),
+      (name: "flag: Germany", emoji: "🇩🇪", keywords: "Deutschland | 德國 | 德国 | flag"),
       (name: "flag: United States", emoji: "🇺🇸", keywords: "美国"),
       (name: "flag: Türkiye", emoji: "🇹🇷", keywords: "Turkey"),
-      (name: "turkey", emoji: "🦃", keywords: "bird")
+      (name: "turkey", emoji: "🦃", keywords: "bird"),
+      (name: "Japanese castle", emoji: "🏯", keywords: "日本 | Deutschland")
     ])
     precondition(index.suggestion(for: "guitar") == "🎸")
     precondition(index.suggestion(for: "Guitar") == "🎸")
@@ -50,6 +51,9 @@ struct VerifyEmojiTyping {
     precondition(index.suggestion(for: "Deutschland") == "🇩🇪")
     precondition(index.suggestion(for: "德國") == "🇩🇪")
     precondition(index.suggestion(for: "Turkey") == "🦃")
+    precondition(index.suggestion(for: "日本") == "🇯🇵", "territory alias wins over a landmark keyword")
+    precondition(index.suggestion(for: "德国") == "🇩🇪")
+    precondition(index.suggestion(for: "flag") == nil, "shared flag labels stay ambiguous")
     let gothicHeart = EmojiTypingIndex.Match(source: "black heart", emoji: "🖤")
     let cantoneseGuitar = EmojiTypingIndex.Match(source: "結他", emoji: "🎸")
     precondition(index.match(before: "send black heart") == gothicHeart)

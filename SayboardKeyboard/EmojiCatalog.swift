@@ -136,17 +136,37 @@ enum EmojiCatalog {
 
   static func search(_ text: String, group: String?, limit: Int = 700)
     -> [EmojiCatalogEntry] {
-    let query = searchable(text).trimmingCharacters(in: .whitespacesAndNewlines)
+    guard limit > 0 else { return [] }
+    let rawQuery = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let query = searchable(rawQuery)
     guard !query.isEmpty || group != nil else {
       return Array(baseEntries.prefix(limit))
     }
+    let preferred = preferredSearchEntry(rawQuery: rawQuery, group: group)
+    let initial = preferred.map { [$0] } ?? []
     let forms = [query] + (searchAliases[query] ?? [])
     let terms = forms.map { $0.split(whereSeparator: \.isWhitespace) }
-    return Array(searchIndex.lazy.filter { row in
-      guard group == nil || row.entry.group == group else { return false }
+    return initial + Array(searchIndex.lazy.filter { row in
+      guard (group == nil || row.entry.group == group),
+            row.entry.emoji != preferred?.emoji else { return false }
       return query.isEmpty || row.entry.emoji.contains(query)
         || terms.contains { $0.allSatisfy { row.text.contains($0) } }
-    }.prefix(limit).map { $0.entry })
+    }.prefix(limit - initial.count).map { $0.entry })
+  }
+
+  private static let baseEntryByGlyph: [String: EmojiCatalogEntry] = {
+    Dictionary(baseEntries.map { ($0.emoji, $0) }, uniquingKeysWith: { first, _ in first })
+  }()
+
+  private static func preferredSearchEntry(rawQuery: String, group: String?) -> EmojiCatalogEntry? {
+    guard !rawQuery.isEmpty else { return nil }
+    // Search is explicit, so lowercase of an approved region code may also
+    // be used here. The typing index still requires the deliberate uppercase HK.
+    guard let glyph = typingIndex.suggestion(for: rawQuery)
+      ?? (rawQuery.count == 2 ? typingIndex.suggestion(for: rawQuery.uppercased()) : nil),
+      let entry = baseEntryByGlyph[glyph], group == nil || entry.group == group
+    else { return nil }
+    return entry
   }
 
   private static func searchable(_ text: String) -> String {

@@ -6,9 +6,13 @@ Unicode data and annotations license: https://www.unicode.org/license.txt
 The extension never downloads emoji data or sends emoji searches to a server.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import http.client
 import pathlib
 import re
+import time
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -26,6 +30,25 @@ CLDR_CHECKSUMS = {
     "zh_Hant_HK": "114c6ded42a386913117885b895624fa17fb469a25bbfbfa5b92916cc71bae80",
 }
 
+CLDR_DERIVED_SOURCE = "https://raw.githubusercontent.com/unicode-org/cldr/release-48-2/common/annotationsDerived"
+CLDR_TERRITORY_SOURCE = "https://raw.githubusercontent.com/unicode-org/cldr/release-48-2/common/main"
+CLDR_DERIVED_CHECKSUMS = {
+    "en": "d76bd041c8c9e7b00b716aff8b7d9dbf509877010e191d5efd068be2553e066e",
+    "de": "c7511229fdfa1471cecba195ff4a094d70507a320e5364e0edc8ca5c72eeae09",
+    "yue": "69e92a63bcedec01441bfbf2b580958e81b91740c3144673a4a3d5931b453430",
+    "zh": "777acebb7c4ed103c34f5605881a2537656e0a17d9d1127518da7cd54f612bcc",
+    "zh_Hant": "501e3ac6e138122f4a27d22bf85fdac3f6da590ee12a5c738f6651babaf502c6",
+    "zh_Hant_HK": "7513381efa897aa5ae46305cc6043390e39efc76714128ea1bcd312a6f06b9e5",
+}
+CLDR_TERRITORY_CHECKSUMS = {
+    "en": "67607f4c9cf57157e70564987d8ae92a9ddcd73c00a2f1cd6abf79524a969cbd",
+    "de": "15dbc0a59d188b243b9bd781ae245267f700ec8cd1b1d93ed760e5dd1b3cc1c6",
+    "yue": "62d7c05b042f2a3f9b885ec40f7a59ceac3ef1aa1c6a35088e69f9ac50522157",
+    "zh": "b1ef8bcadcf19fa8914d9ba812a7bcec124c72fecbf4acea02e4c8bd2fe51866",
+    "zh_Hant": "3af22c10d26b47fec92cbb1aeab62e057a45caf8760860dbbe6fdb548a24bc64",
+    "zh_Hant_HK": "162728c65f342893ae338c93582815f146cb6deecdf3687260db13c0225c2005",
+}
+
 
 def keyword_index(sources: list[bytes]) -> dict[str, set[str]]:
     index: dict[str, set[str]] = {}
@@ -39,18 +62,88 @@ def keyword_index(sources: list[bytes]) -> dict[str, set[str]]:
     return index
 
 
-def load_keywords(directory: pathlib.Path | None) -> dict[str, set[str]]:
-    payloads = []
-    for locale, checksum in CLDR_CHECKSUMS.items():
+def territory_aliases(sources: list[bytes]) -> dict[str, set[str]]:
+    """CLDR official and short region names, not an editorial country list."""
+    index: dict[str, set[str]] = {}
+    for data in sources:
+        for node in ET.fromstring(data).findall("./localeDisplayNames/territories/territory"):
+            code = node.attrib.get("type", "")
+            if not re.fullmatch(r"[A-Z]{2}", code) or node.attrib.get("alt") not in (None, "short"):
+                continue
+            word = re.sub(r"\s+", " ", (node.text or "").strip())
+            if word and word != "↑↑↑":
+                index.setdefault(code, set()).add(word)
+    return index
+
+
+def regional_indicator_code(glyph: str) -> str | None:
+    values = [ord(s) - 0x1F1E6 for s in glyph]
+    if len(values) != 2 or not all(0 <= value < 26 for value in values):
+        return None
+    return "".join(chr(ord("A") + value) for value in values)
+
+
+def localized_keyword_index(
+    primary: list[bytes], derived: list[bytes], territories: list[bytes],
+    rows: list[tuple[str, str, str]]
+) -> dict[str, set[str]]:
+    index = keyword_index(primary)
+    generated = keyword_index(derived)
+    regions = territory_aliases(territories)
+    for _, _, glyph in rows:
+        # Typing/search index the neutral entry; adding generated names for
+        # thousands of skin-tone variants adds bytes without discoverability.
+        if has_skin_tone(glyph):
+            continue
+        key = glyph.replace("\ufe0f", "")
+        aliases = generated.get(key, set()) | regions.get(regional_indicator_code(glyph), set())
+        if aliases:
+            index.setdefault(key, set()).update(aliases)
+    return index
+
+
+def read_cldr_remote(url: str) -> bytes:
+    """Bound retries to transient transport failures; hashes still fail closed."""
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read()
+        except (http.client.IncompleteRead, TimeoutError, urllib.error.URLError) as error:
+            if isinstance(error, urllib.error.HTTPError) and error.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if attempt == 2:
+                raise
+            time.sleep(0.25 * (2 ** attempt))
+    raise RuntimeError("CLDR read unexpectedly exhausted")
+
+
+def load_keywords(directory: pathlib.Path | None, rows: list[tuple[str, str, str]]) -> dict[str, set[str]]:
+    families = [
+        ("annotations", CLDR_SOURCE, CLDR_CHECKSUMS, ""),
+        ("annotationsDerived", CLDR_DERIVED_SOURCE, CLDR_DERIVED_CHECKSUMS, "derived"),
+        ("territories", CLDR_TERRITORY_SOURCE, CLDR_TERRITORY_CHECKSUMS, "territories"),
+    ]
+    requests = [(family, source, locale, checksum, subdir)
+                for family, source, checksums, subdir in families
+                for locale, checksum in checksums.items()]
+
+    def read(request):
+        family, source, locale, checksum, subdir = request
         if directory is not None:
-            data = (directory / f"{locale}.xml").read_bytes()
+            data = (directory / subdir / f"{locale}.xml").read_bytes()
         else:
-            with urllib.request.urlopen(f"{CLDR_SOURCE}/{locale}.xml", timeout=30) as response:
-                data = response.read()
+            data = read_cldr_remote(f"{source}/{locale}.xml")
         if hashlib.sha256(data).hexdigest() != checksum:
-            raise ValueError(f"Unexpected CLDR annotations checksum for {locale}")
-        payloads.append(data)
-    return keyword_index(payloads)
+            raise ValueError(f"Unexpected CLDR {family} checksum for {locale}")
+        return family, data
+
+    payloads: dict[str, list[bytes]] = {family: [] for family, _, _, _ in families}
+    # Independent pinned reads, bounded concurrency; deterministic aggregation.
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        for family, data in executor.map(read, requests):
+            payloads[family].append(data)
+    return localized_keyword_index(payloads["annotations"], payloads["annotationsDerived"],
+                                   payloads["territories"], rows)
 
 
 def parse_catalog(source: str) -> list[tuple[str, str, str]]:
@@ -138,7 +231,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", help="Optional local emoji-test.txt fixture")
     parser.add_argument("--output", default="EmojiResources/emoji_catalog.tsv")
-    parser.add_argument("--cldr-dir", type=pathlib.Path, help="Local copy of the pinned CLDR annotations")
+    parser.add_argument("--cldr-dir", type=pathlib.Path, help="Local pinned primary XML plus derived/ and territories/ locale XML")
     args = parser.parse_args()
     source_path = pathlib.Path(args.input) if args.input else DATA_DIR / "emoji-test-17.0.txt"
     source = source_path.read_text(encoding="utf-8")
@@ -150,7 +243,7 @@ def main() -> None:
     bases = canonical_tone_bases(entries)
     output = pathlib.Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    keywords = load_keywords(args.cldr_dir) if not args.input or args.cldr_dir else {}
+    keywords = load_keywords(args.cldr_dir, entries) if not args.input or args.cldr_dir else {}
     with output.open("w", encoding="utf-8") as file:
         file.write("group\tname\temoji\tkeywords\tbase\n")
         for group, name, emoji in entries:
