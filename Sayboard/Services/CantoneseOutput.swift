@@ -137,8 +137,16 @@ enum CantoneseOutput {
 /// a term unconditionally: the intended sense depends on the surrounding turn.
 enum CantoneseGermanMeaning {
   private static let grandfatherTerms = ["阿爺", "阿爷", "爺爺", "爷爷", "外公", "阿公", "公公", "祖父", "外祖父", "老爺", "老爷"]
+  // Only an unambiguous stand-alone or direct-address expression is eligible for
+  // a hard rejection. Brother/leader references can coexist with named entities
+  // or other family members; leave those to the contextual prompt instead.
+  private static let vocativeDaaiLo = try! NSRegularExpression(
+    pattern: #"(?:^|[。！？!?，,；;：:\n])[\t\p{Zs}]*大佬(?:[呀啊阿喂啦喇囉㗎])?[\t\p{Zs}]*(?=$|[。！？!?，,；;：:\n你您])"#
+  )
+  // Explicit family words only: "Grandpark" and "Opal" are not kinship.
+  // Latin boundaries handle code-switching without requiring spaces before Han.
   private static let sourceGrandfather = try! NSRegularExpression(
-    pattern: #"\b(?:grandfather|granddad|grandpa|grampa|opa|opi|gro(?:ß|ss)v[aä]ter)\p{L}*\b"#,
+    pattern: #"(?<![\p{Latin}\p{N}_])(?:grandfathers?|granddads?|grandpas?|grampas?|opas?|opis?|gro(?:ß|ss)v[aä]ter(?:s|n)?)(?![\p{Latin}\p{N}_])"#,
     options: .caseInsensitive
   )
   private static let germanGrandfather = try! NSRegularExpression(
@@ -219,7 +227,7 @@ enum CantoneseGermanMeaning {
   }
 
   static func preservesKinship(source: String, output: String, enabled: Bool) -> Bool {
-    guard enabled, source.contains("大佬"),
+    guard enabled, matches(vocativeDaaiLo, in: source),
           !grandfatherTerms.contains(where: source.contains),
           !matches(sourceGrandfather, in: source) else { return true }
     return !matches(germanGrandfather, in: output)
