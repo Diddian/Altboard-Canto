@@ -113,6 +113,20 @@ enum ChineseInputSmoke {
     ] {
       precondition(!policy.canCommitUnmatchedLiteral(at: original, current: other))
     }
+    // Swipe alternatives use this same full-caret proof. Identical current
+    // word suffixes elsewhere in a document do not authorize replacement.
+    let swipeStart = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: "First ", after: "then here")
+    let swipeOwned = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: "First hello ", after: "then here")
+    let swipeAtOtherWord = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
+      before: "First hello then hello ", after: "here")
+    precondition(swipeOwned.before?.hasSuffix("hello ") == true)
+    precondition(swipeAtOtherWord.before?.hasSuffix("hello ") == true)
+    precondition(policy.rebaseAfterOwnInsertion(original: swipeStart, beforeInsertion: swipeStart,
+      afterInsertion: swipeOwned, inserted: "hello ") == swipeOwned)
+    precondition(!policy.canCommitUnmatchedLiteral(at: swipeOwned, current: swipeAtOtherWord))
+    precondition(policy.canCommitUnmatchedLiteral(at: swipeOwned, current: swipeOwned))
     let emoji = "👩🏿‍💻"
     let inserted = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
       before: "previous " + emoji, after: " continuation")
