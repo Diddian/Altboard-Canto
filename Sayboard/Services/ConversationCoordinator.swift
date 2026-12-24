@@ -16,6 +16,7 @@ final class ConversationCoordinator: ObservableObject {
   @Published private(set) var livePreviewUnavailable = false
   @Published private(set) var status = "Ready to talk"
   @Published private(set) var elapsed: TimeInterval = 0
+  @Published private(set) var draftNeedsSave = false
 
   private let recorder = AudioRecorder()
   private let accumulator = AudioBufferAccumulator(maximumUnreadSamples: 16_000 * 28)
@@ -109,7 +110,7 @@ final class ConversationCoordinator: ObservableObject {
         guard !active else { return }
         Task { @MainActor [weak self, weak service] in
           guard let self, let service, self.recordingSide != nil else { return }
-          await self.stop(using: service)
+          await self.stop(using: service, interrupted: true)
         }
       }
       self.startLivePreview(using: service)
@@ -140,7 +141,7 @@ final class ConversationCoordinator: ObservableObject {
     }
   }
 
-  func stop(using service: SpeechRecognitionService) async {
+  func stop(using service: SpeechRecognitionService, interrupted: Bool = false) async {
     guard let side = self.recordingSide, !self.processing,
           let identifier = self.activeID else { return }
     self.processing = true
@@ -151,13 +152,31 @@ final class ConversationCoordinator: ObservableObject {
     self.sessionObservation = nil
     service.session.endCapture(owner: .conversation)
     let saved = self.recorder.stopRecording()
-    if let saved, let index = self.turns.firstIndex(where: { $0.id == identifier }) {
-      self.turns[index].duration = saved.duration
-      self.turns[index].status = .processing
+    let savedDuration: TimeInterval? = saved.flatMap { result in
+      FileManager.default.fileExists(atPath: result.url.path) ? result.duration : nil
+    }
+    let droppedSamples = self.accumulator.droppedSampleCount > 0
+    var samples = self.accumulator.consumeAll()
+    self.accumulator.reset()
+    // Prefer already captured PCM; only reopen the bounded saved file when
+    // conversion produced no samples or a full file can restore a dropped buffer.
+    var recoveredFromFile = false
+    if let saved, savedDuration != nil,
+       (samples.isEmpty || (droppedSamples && !saved.writeFailed)),
+       let recovered = Self.readAudio(at: saved.url), !recovered.isEmpty {
+      samples = recovered
+      recoveredFromFile = true
+    }
+    let resolution = ConversationTurnPolicy.captureResolution(savedDuration: savedDuration,
+      writeFailed: saved?.writeFailed ?? true, sampleCount: samples.count)
+    if let index = self.turns.firstIndex(where: { $0.id == identifier }) {
+      self.turns[index].duration = resolution.savedDuration
+      self.turns[index].audioIncomplete = resolution.audioIncomplete ? true : nil
+      self.turns[index].recordingInterrupted = interrupted ? true : nil
+      self.turns[index].transcriptionIncomplete = droppedSamples && !recoveredFromFile ? true : nil
+      self.turns[index].status = resolution.canRecognize ? .processing : .interrupted
       _ = self.persistDraft()
     }
-    let samples = self.accumulator.consumeAll()
-    self.accumulator.reset()
     if self.liveTask != nil {
       FeatureDiagnostics.record(.liveDictation, .stopped, operationID: identifier.uuidString)
     }
@@ -171,28 +190,25 @@ final class ConversationCoordinator: ObservableObject {
     self.startedAt = nil
     self.activeID = nil
     self.livePreviewUnavailable = false
-    guard let saved, !saved.writeFailed, saved.duration > 0 else {
-      self.status = "Audio could not be saved. Nothing was overwritten."
-      self.processing = false
-      FeatureDiagnostics.record(.conversation, .failed)
-      return
-    }
     let requested = self.captureOptions ?? Self.defaultOutput(for: side)
     self.captureOptions = nil
     guard let index = self.turns.firstIndex(where: { $0.id == identifier }) else {
       self.processing = false
       return
     }
-    self.turns[index].duration = saved.duration
-    self.turns[index].status = .processing
-    guard self.persistDraft() else {
-      self.status = "Could not save the turn. Audio file retained."
+    guard resolution.canRecognize else {
+      self.status = resolution.audioIncomplete
+        ? "Recording incomplete. No recoverable speech buffer; available audio retained."
+        : "No recoverable speech buffer. Saved audio can be retried."
       self.processing = false
-      FeatureDiagnostics.record(.conversation, .failed)
+      FeatureDiagnostics.record(.conversation, interrupted ? .interrupted : .failed)
       return
     }
-    FeatureDiagnostics.record(.conversation, .stopped,
-      audioDurationMs: Int(saved.duration * 1_000))
+    // Even if draft storage temporarily failed, recognizing the captured PCM
+    // gives the user a transcript they can recover without recording again.
+    FeatureDiagnostics.record(.conversation, interrupted ? .interrupted : .stopped,
+      audioDurationMs: Int(resolution.savedDuration * 1_000))
+    if resolution.audioIncomplete { FeatureDiagnostics.record(.conversation, .fallback) }
     await self.completeTurn(at: index, samples: samples, using: service, options: requested)
   }
 
@@ -209,7 +225,9 @@ final class ConversationCoordinator: ObservableObject {
     }
     guard service.activeLoadState == .loaded else {
       self.turns[index].status = .speechFailed
-      self.status = "Speech model unavailable. Audio saved; retry this turn."
+      self.status = self.turns[index].audioIncomplete == true
+        ? "Speech model unavailable. Available audio retained."
+        : "Speech model unavailable. Audio saved; retry this turn."
       _ = self.persistDraft()
       FeatureDiagnostics.record(.conversation, .unavailable)
       return
@@ -225,7 +243,9 @@ final class ConversationCoordinator: ObservableObject {
     )
     guard case .text(let output) = result else {
       self.turns[index].status = .speechFailed
-      self.status = "Recognition failed. Original audio was retained."
+      self.status = self.turns[index].audioIncomplete == true
+        ? "Recognition failed. Available audio retained."
+        : "Recognition failed. Original audio was retained."
       _ = self.persistDraft()
       FeatureDiagnostics.record(.conversation, .failed)
       return
@@ -234,7 +254,9 @@ final class ConversationCoordinator: ObservableObject {
       .trimmingCharacters(in: .whitespacesAndNewlines)
     guard !source.isEmpty else {
       self.turns[index].status = .noSpeech
-      self.status = "No speech detected. Audio retained."
+      self.status = self.turns[index].audioIncomplete == true
+        ? "No speech detected. Available audio retained."
+        : "No speech detected. Audio retained."
       _ = self.persistDraft()
       FeatureDiagnostics.record(.conversation, .noSpeech)
       return
@@ -351,8 +373,12 @@ final class ConversationCoordinator: ObservableObject {
       _ = self.persistDraft()
       return
     }
-    guard let audio = Self.audioFolder?.appendingPathComponent(turn.audioFileName),
+    guard ConversationTurnPolicy.validAudioFileName(turn.audioFileName),
+          let audio = Self.audioFolder?.appendingPathComponent(turn.audioFileName),
           let samples = Self.readAudio(at: audio), !samples.isEmpty else {
+      self.turns[index].audioIncomplete = true
+      self.turns[index].status = .interrupted
+      _ = self.persistDraft()
       self.status = "Saved audio could not be read."
       FeatureDiagnostics.record(.conversation, .failed, operationID: turnID.uuidString)
       return
@@ -386,6 +412,7 @@ final class ConversationCoordinator: ObservableObject {
       return false
     }
     self.turns = []
+    self.draftNeedsSave = false
     self.status = "Saved in Meetings"
     FeatureDiagnostics.record(.conversation, .completed)
     return true
@@ -403,6 +430,7 @@ final class ConversationCoordinator: ObservableObject {
       }
     }
     self.turns = []
+    self.draftNeedsSave = false
     self.draftStorageReadable = true
     self.status = "Conversation cleared"
     FeatureDiagnostics.record(.conversation, .cancelled)
@@ -561,18 +589,28 @@ final class ConversationCoordinator: ObservableObject {
   }
 
   private func persistDraft() -> Bool {
-    guard let folder = Self.folder else { return false }
+    guard let folder = Self.folder else {
+      self.draftNeedsSave = true
+      return false
+    }
     do {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       try JSONEncoder().encode(ConversationDraft(schemaVersion: 1, turns: self.turns)).write(
         to: folder.appendingPathComponent("turns.json"),
         options: [.atomic, .completeFileProtectionUnlessOpen]
       )
+      self.draftNeedsSave = false
       return true
     } catch {
+      self.draftNeedsSave = true
       FeatureDiagnostics.record(.conversation, .failed)
       return false
     }
+  }
+
+  func retrySavingDraft() {
+    guard self.recordingSide == nil, !self.processing, self.draftNeedsSave else { return }
+    if self.persistDraft() { self.status = "Conversation draft saved." }
   }
 
   private func restoreDraft() {
@@ -596,8 +634,15 @@ final class ConversationCoordinator: ObservableObject {
       self.turns[index].status = .interrupted
     }
     let audio = folder.appendingPathComponent("audio", isDirectory: true)
-    let files = (try? FileManager.default.contentsOfDirectory(at: audio,
-      includingPropertiesForKeys: nil)) ?? []
+    let listedFiles = try? FileManager.default.contentsOfDirectory(at: audio,
+      includingPropertiesForKeys: nil)
+    let files = listedFiles ?? []
+    if listedFiles != nil {
+      let present = Set(files.map(\.lastPathComponent))
+      for index in self.turns.indices where !present.contains(self.turns[index].audioFileName) {
+        self.turns[index].audioIncomplete = true
+      }
+    }
     for file in files where ConversationTurnPolicy.validAudioFileName(file.lastPathComponent) {
       guard let id = UUID(uuidString: file.deletingPathExtension().lastPathComponent),
             let recording = try? AVAudioFile(forReading: file),

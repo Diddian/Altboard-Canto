@@ -646,22 +646,38 @@ final class MeetingRecordingCoordinator: ObservableObject {
       try fm.createDirectory(at: destination, withIntermediateDirectories: true)
       var parts: [MeetingAudioPart] = []
       var offset: TimeInterval = 0
-      for (index, turn) in turns.enumerated() {
+      var hasIncompleteAudio = false
+      for turn in turns {
         guard ConversationTurnPolicy.validAudioFileName(turn.audioFileName)
         else { throw ConversationSaveError.invalidFilename }
         let original = audioDirectory.appendingPathComponent(turn.audioFileName)
         let copy = destination.appendingPathComponent(turn.audioFileName)
+        guard fm.fileExists(atPath: original.path) else {
+          hasIncompleteAudio = true
+          continue
+        }
+        // A missing file does not prevent preserving other turns. If copying
+        // an existing file fails, still abort and retain the complete draft.
         try fm.copyItem(at: original, to: copy)
+        let duration = turn.duration.isFinite && turn.duration > 0 ? turn.duration : 0
+        if turn.audioIncomplete == true || duration == 0 { hasIncompleteAudio = true }
         parts.append(MeetingAudioPart(
-          number: index + 1, fileName: turn.audioFileName,
-          startOffset: offset, duration: turn.duration
+          number: parts.count + 1, fileName: turn.audioFileName,
+          startOffset: offset, duration: duration
         ))
-        offset += turn.duration
+        offset += duration
       }
+      let audibleFiles = Set(parts.filter { $0.duration > 0 }.map(\.fileName))
       let transcript = turns.map { turn in
-        turn.speaker.title + " · Original: " +
-          (turn.sourceText.isEmpty ? "[Audio saved; recognition pending]" : turn.sourceText)
+        let placeholder = turn.status == .noSpeech ? "[No speech detected]"
+          : (audibleFiles.contains(turn.audioFileName)
+            ? "[Audio saved; recognition pending]" : "[No recoverable audio or transcript]")
+        return turn.speaker.title + " · Original: " +
+          (turn.sourceText.isEmpty ? placeholder : turn.sourceText)
       }.joined(separator: "\n\n")
+      let hasIncompleteTranscript = turns.contains {
+        $0.transcriptionIncomplete == true || ($0.sourceText.isEmpty && $0.status != .noSpeech)
+      }
       let translations = turns.compactMap { turn -> String? in
         guard let translated = turn.translatedText, !translated.isEmpty else { return nil }
         return turn.speaker.title + " · " + turn.targetCode.uppercased() + ": " + translated
@@ -675,7 +691,8 @@ final class MeetingRecordingCoordinator: ObservableObject {
         id: id,
         startedAt: Date().addingTimeInterval(-offset),
         endedAt: Date(),
-        parts: parts, transcript: transcript, state: .completed,
+        parts: parts, transcript: transcript, state: hasIncompleteAudio ? .partialAudio
+          : (hasIncompleteTranscript ? .partialTranscript : .completed),
         title: "Conversation " + Date().formatted(date: .abbreviated, time: .shortened),
         notes: "Offline two-party conversation",
         sequenceNumber: sequence

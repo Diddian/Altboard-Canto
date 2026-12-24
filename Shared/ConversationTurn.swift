@@ -37,6 +37,10 @@ struct ConversationTurn: Identifiable, Codable, Sendable, Equatable {
   var translatedText: String?
   var detectedLanguageCode: String?
   var status: ConversationTurnState
+  // Optional for manifests written before capture-quality metadata was added.
+  var audioIncomplete: Bool? = nil
+  var recordingInterrupted: Bool? = nil
+  var transcriptionIncomplete: Bool? = nil
 
   var needsRetry: Bool { status != .translated && status != .original }
 }
@@ -54,6 +58,20 @@ enum ConversationTurnPolicy {
                              "仆街", "撲街", "扑街", "黐線", "痴線", "癡線", "痴线",
                              "黐撚", "痴撚", "癡撚", "黐鳩", "做乜卵嘢"]
     return cantoneseMarkers.contains(where: { text.contains($0) }) ? "yue" : detected
+  }
+
+  struct CaptureResolution: Equatable {
+    let savedDuration: TimeInterval
+    let audioIncomplete: Bool
+    let canRecognize: Bool
+  }
+
+  /// A file write failure does not invalidate already captured PCM.
+  static func captureResolution(savedDuration: TimeInterval?, writeFailed: Bool, sampleCount: Int) -> CaptureResolution {
+    let duration = (savedDuration ?? 0)
+    let validDuration = duration.isFinite && duration > 0
+    return CaptureResolution(savedDuration: validDuration ? duration : 0,
+      audioIncomplete: !validDuration || writeFailed, canRecognize: sampleCount > 0)
   }
 
   struct PresentationLanguage: Equatable {

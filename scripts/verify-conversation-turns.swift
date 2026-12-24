@@ -141,6 +141,36 @@ struct VerifyConversationTurns {
     empty.translatedText = nil
     precondition(P.presentationLanguage(turn: empty, receiver: false, showingLiveSource: false, liveLanguage: nil) == nil)
     precondition(P.presentationLanguage(turn: nil, receiver: false, showingLiveSource: false, liveLanguage: nil) == nil)
+    // File-save failures do not erase the in-memory speech buffer.
+    let captured = P.captureResolution(savedDuration: 2, writeFailed: false, sampleCount: 32000)
+    precondition(captured.savedDuration == 2 && !captured.audioIncomplete && captured.canRecognize)
+    let partial = P.captureResolution(savedDuration: 1, writeFailed: true, sampleCount: 32000)
+    precondition(partial.savedDuration == 1 && partial.audioIncomplete && partial.canRecognize)
+    let missing = P.captureResolution(savedDuration: nil, writeFailed: true, sampleCount: 8000)
+    precondition(missing.savedDuration == 0 && missing.audioIncomplete && missing.canRecognize)
+    let noBuffer = P.captureResolution(savedDuration: 1, writeFailed: false, sampleCount: 0)
+    precondition(!noBuffer.audioIncomplete && !noBuffer.canRecognize)
+    let noCapture = P.captureResolution(savedDuration: nil, writeFailed: true, sampleCount: 0)
+    precondition(noCapture.audioIncomplete && !noCapture.canRecognize)
+    for invalid in [Double.nan, Double.infinity, -1, 0] {
+      let result = P.captureResolution(savedDuration: invalid, writeFailed: false, sampleCount: 1)
+      precondition(result.savedDuration == 0 && result.audioIncomplete && result.canRecognize)
+    }
+    var interrupted = old
+    interrupted.audioIncomplete = true
+    interrupted.recordingInterrupted = true
+    interrupted.transcriptionIncomplete = true
+    let restored = try JSONDecoder().decode(ConversationTurn.self, from: JSONEncoder().encode(interrupted))
+    precondition(restored == interrupted)
+    // Existing manifests decode without the added optional metadata.
+    let legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as! [String: Any]
+    var legacyWithoutMetadata = legacy
+    for key in ["audioIncomplete", "recordingInterrupted", "transcriptionIncomplete"] {
+      legacyWithoutMetadata.removeValue(forKey: key)
+    }
+    let restoredLegacy = try JSONDecoder().decode(ConversationTurn.self,
+      from: JSONSerialization.data(withJSONObject: legacyWithoutMetadata))
+    precondition(restoredLegacy == old)
     print("Conversation turn policy and preservation: PASS")
   }
 }

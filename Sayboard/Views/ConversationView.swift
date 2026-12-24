@@ -65,6 +65,12 @@ struct ConversationView: View {
           Task { await self.conversation.retry(last.id, using: self.speechService) }
         }.disabled(self.conversation.processing || self.conversation.recordingSide != nil)
       }
+      if self.conversation.draftNeedsSave {
+        Button("Retry Saving Conversation", systemImage: "arrow.clockwise") {
+          self.conversation.retrySavingDraft()
+        }
+        .disabled(self.conversation.processing || self.conversation.recordingSide != nil)
+      }
       Button("Save as Meeting", systemImage: "square.and.arrow.down") {
         _ = self.conversation.saveAsMeeting()
       }
@@ -112,8 +118,15 @@ struct ConversationView: View {
     } else if let recent {
       if showsOriginalLanguage {
         let source = recent.cleanedSourceText ?? recent.sourceText
-        displayText = source.isEmpty ? self.localeText("recognizing", target: target) :
-          self.visibleSource(source, detectedLanguage: recent.detectedLanguageCode)
+        if source.isEmpty {
+          let key = recent.status == .noSpeech ? "noSpeech"
+            : (self.conversation.processing ? "recognizing" : "recognitionFailed")
+          displayText = self.localeText(key, target: target)
+        } else {
+          displayText = self.visibleSource(source, detectedLanguage: recent.detectedLanguageCode)
+        }
+      } else if recent.sourceText.isEmpty && !self.conversation.processing {
+        displayText = self.localeText(recent.status == .noSpeech ? "noSpeech" : "recognitionFailed", target: target)
       } else {
         displayText = recent.translatedText ?? (
           self.conversation.processing ? self.localeText("preparing", target: target) :
@@ -158,6 +171,23 @@ struct ConversationView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
       }
 
+      if !live, speakerOwnsLastTurn || (recent == nil && side == .me) {
+        if self.conversation.draftNeedsSave && !self.conversation.processing {
+          Label("Draft save failed. Keep the app open and retry saving the conversation.",
+                systemImage: "exclamationmark.triangle")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+        if let recent, recent.audioIncomplete == true || recent.recordingInterrupted == true
+          || recent.transcriptionIncomplete == true {
+          Text(recent.audioIncomplete == true ? "Audio incomplete. Any available recording and transcript are retained."
+            : recent.transcriptionIncomplete == true ? "Transcript may be incomplete. Available recording is retained."
+            : "Recording interrupted. Available recording is retained.")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+      }
       if live && self.conversation.livePreviewUnavailable {
         Text(self.localeText("afterStop", target: target))
           .font(.caption2)
@@ -276,6 +306,8 @@ struct ConversationView: View {
       case "listening": return "錄音中，等候第一段文字…"
       case "liveUnavailable": return "錄音中，暫時未能即時辨識"
       case "recognizing": return "正在辨識語音…"
+      case "noSpeech": return "未偵測到語音。"
+      case "recognitionFailed": return "未有逐字稿。可以重試可用錄音。"
       case "preparing": return "正在翻譯…"
       case "unavailable": return "暫時譯唔到，可以撳重試。"
       case "tap": return "撳咪高峰開始錄音"
@@ -298,6 +330,8 @@ struct ConversationView: View {
       case "listening": return "Aufnahme läuft. Warte auf den ersten Text…"
       case "liveUnavailable": return "Aufnahme läuft. Live-Text nicht verfügbar."
       case "recognizing": return "Sprache wird erkannt…"
+      case "noSpeech": return "Keine Sprache erkannt."
+      case "recognitionFailed": return "Kein Transkript. Verfügbare Aufnahme erneut versuchen."
       case "preparing": return "Übersetzung wird vorbereitet…"
       case "unavailable": return "Übersetzung nicht verfügbar. Erneut versuchen."
       case "tap": return "Zum Starten auf das Mikrofon tippen."
@@ -320,6 +354,8 @@ struct ConversationView: View {
       case "listening": return "Recording · waiting for first words…"
       case "liveUnavailable": return "Recording · live text unavailable"
       case "recognizing": return "Recognizing speech…"
+      case "noSpeech": return "No speech detected."
+      case "recognitionFailed": return "No transcript. Retry available recording."
       case "preparing": return "Preparing translation…"
       case "unavailable": return "Translation unavailable. Retry the saved turn."
       case "tap": return "Tap the microphone to begin."

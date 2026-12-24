@@ -892,7 +892,7 @@ extension SpeechRecognitionService {
         if MeetingRecordingCoordinator.shared.isRecording {
           MeetingRecordingCoordinator.shared.stop(interrupted: true)
         } else if ConversationCoordinator.shared.recordingSide != nil, let self {
-          await ConversationCoordinator.shared.stop(using: self)
+          await ConversationCoordinator.shared.stop(using: self, interrupted: true)
         } else {
           await self?.stopRecording()
         }
@@ -903,7 +903,7 @@ extension SpeechRecognitionService {
         guard let self else { return }
         self.llmCoordinator?.releaseIdleVoiceModel()
         if ConversationCoordinator.shared.recordingSide != nil {
-          await ConversationCoordinator.shared.stop(using: self)
+          await ConversationCoordinator.shared.stop(using: self, interrupted: true)
         } else if self.isRecording {
           await self.stopRecording()
         }

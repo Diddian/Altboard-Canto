@@ -584,9 +584,20 @@ private struct MeetingRecordDetailView: View {
                   .font(.caption.monospaced())
               }
               .foregroundStyle(.secondary)
-              Text(turn.sourceText.isEmpty ? "Audio saved; recognition pending." : turn.sourceText)
+              let hasAudio = self.latest.parts.contains { $0.fileName == turn.audioFileName && $0.duration > 0 }
+              Text(turn.sourceText.isEmpty
+                ? (turn.status == .noSpeech ? "No speech detected."
+                  : (hasAudio ? "Audio saved; recognition pending." : "No recoverable audio or transcript."))
+                : turn.sourceText)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
+              if !hasAudio || turn.audioIncomplete == true || turn.recordingInterrupted == true
+                || turn.transcriptionIncomplete == true {
+                Text(!hasAudio || turn.audioIncomplete == true ? "Audio incomplete."
+                  : turn.transcriptionIncomplete == true ? "Transcript may be incomplete." : "Recording interrupted.")
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
+              }
               if let translated = turn.translatedText, !translated.isEmpty {
                 Text("Translation · " + PreferredVoiceLanguages.outputShortLabel(for: turn.targetCode))
                   .font(.caption.weight(.semibold))
