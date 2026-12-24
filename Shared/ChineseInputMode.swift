@@ -27,10 +27,32 @@ enum ChineseInputMode: String, CaseIterable, Sendable {
   var usesShapeTable: Bool { self != .phonetic }
   var isAlphabetic: Bool { self != .stroke }
 
-  var next: Self {
-    let modes = Self.allCases
-    let index = modes.firstIndex(of: self) ?? 0
-    return modes[(index + 1) % modes.count]
+  var next: Self { Self.nextInCycle(after: self, enabled: Self.allCases, locked: false) }
+
+  static let defaultCycleRaw = allCases.map(\.rawValue).joined(separator: ",")
+
+  static func cycleModes(_ raw: String) -> [Self] {
+    let ids = Set(raw.split(separator: ",").compactMap { Self(rawValue: String($0)) })
+    let modes = allCases.filter(ids.contains)
+    return modes.isEmpty ? allCases : modes
+  }
+
+  static func cycleAfterChanging(_ mode: Self, enabled: Bool, raw: String) -> String {
+    var modes = Set(cycleModes(raw))
+    if enabled { modes.insert(mode) }
+    else if modes.count > 1 { modes.remove(mode) }
+    return allCases.filter(modes.contains).map(\.rawValue).joined(separator: ",")
+  }
+
+  static func effectiveMode(stored: String, enabled: [Self]) -> Self {
+    if let mode = Self(rawValue: stored), enabled.contains(mode) { return mode }
+    return enabled.first ?? .phonetic
+  }
+
+  static func nextInCycle(after current: Self, enabled: [Self], locked: Bool) -> Self {
+    let effective = effectiveMode(stored: current.rawValue, enabled: enabled)
+    guard !locked, let index = enabled.firstIndex(of: effective) else { return effective }
+    return enabled[(index + 1) % enabled.count]
   }
 }
 

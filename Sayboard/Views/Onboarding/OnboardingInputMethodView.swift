@@ -11,7 +11,8 @@ struct OnboardingInputMethodView: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 28)
         .padding(.top, 32)
-      KeyboardInputSetupOptions(selection: self.$selection, mode: self.onboardingMethod)
+      KeyboardInputSetupOptions(selection: self.$selection, mode: self.onboardingMethod,
+                                enabledModes: self.selection.enabledModes)
         .padding(.horizontal, 16)
         .padding(.top, 24)
     } actions: {
@@ -48,10 +49,30 @@ struct KeyboardInputSetupView: View {
   @AppStorage(SharedKey.keyboardChineseInputModeLocked, store: UserDefaults(suiteName: AppGroup.identifier))
   private var methodLocked = false
 
+  @AppStorage(SharedKey.keyboardChineseInputModeCycle, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var modeCycleRaw = ChineseInputMode.defaultCycleRaw
+
+  private var enabledModes: [ChineseInputMode] {
+    ChineseInputMode.cycleModes(self.modeCycleRaw)
+  }
+
+  private func changeCycle(_ mode: ChineseInputMode, enabled: Bool) {
+    let raw = ChineseInputMode.cycleAfterChanging(mode, enabled: enabled, raw: self.modeCycleRaw)
+    guard raw != self.modeCycleRaw else { return }
+    let modes = ChineseInputMode.cycleModes(raw)
+    let effective = ChineseInputMode.effectiveMode(stored: self.modeRaw, enabled: modes)
+    if !modes.contains(ChineseInputMode(rawValue: self.modeRaw) ?? .phonetic) {
+      self.modeRaw = effective.rawValue
+    }
+    self.modeCycleRaw = raw
+    SharedSettings().synchronize()
+  }
+
   private var selectedMethod: Binding<ChineseInputMode> {
     Binding(
-      get: { ChineseInputMode(rawValue: self.modeRaw) ?? .phonetic },
+      get: { ChineseInputMode.effectiveMode(stored: self.modeRaw, enabled: self.enabledModes) },
       set: { mode in
+        guard self.enabledModes.contains(mode) else { return }
         let settings = SharedSettings()
         guard settings.defaults.string(forKey: SharedKey.keyboardChineseInputMode) != mode.rawValue else { return }
         self.modeRaw = mode.rawValue
@@ -63,7 +84,8 @@ struct KeyboardInputSetupView: View {
   var body: some View {
     ScrollView {
       KeyboardInputSetupOptions(selection: self.$selection, mode: self.selectedMethod,
-                                methodLocked: self.$methodLocked)
+                                enabledModes: self.enabledModes, methodLocked: self.$methodLocked,
+                                onChangeCycle: self.changeCycle)
         .padding(16)
     }
     .background(Color(.systemGroupedBackground))
@@ -81,9 +103,17 @@ struct KeyboardInputSetupView: View {
 
 private struct KeyboardInputSetupSelection: Equatable {
   var languages = SharedSettings().preferredTypingLanguages
-  var mode = ChineseInputMode(
-    rawValue: SharedSettings().defaults.string(forKey: SharedKey.keyboardChineseInputMode) ?? ""
-  ) ?? .phonetic
+  var enabledModes = ChineseInputMode.cycleModes(
+    SharedSettings().defaults.string(forKey: SharedKey.keyboardChineseInputModeCycle)
+      ?? ChineseInputMode.defaultCycleRaw
+  )
+  var mode = ChineseInputMode.effectiveMode(
+    stored: SharedSettings().defaults.string(forKey: SharedKey.keyboardChineseInputMode) ?? "",
+    enabled: ChineseInputMode.cycleModes(
+      SharedSettings().defaults.string(forKey: SharedKey.keyboardChineseInputModeCycle)
+        ?? ChineseInputMode.defaultCycleRaw
+    )
+  )
   var arrangement = SharedSettings().keyboardLetterArrangement
 
   func saveForOnboarding(writeMethod: Bool) {
@@ -111,7 +141,9 @@ private struct KeyboardInputSetupSelection: Equatable {
 private struct KeyboardInputSetupOptions: View {
   @Binding var selection: KeyboardInputSetupSelection
   @Binding var mode: ChineseInputMode
+  let enabledModes: [ChineseInputMode]
   var methodLocked: Binding<Bool>? = nil
+  var onChangeCycle: ((ChineseInputMode, Bool) -> Void)? = nil
 
   private var otherDictionaries: [String] {
     let codes = LatinWordSuggestionPolicy.preferredCodes(UITextChecker.availableLanguages)
@@ -143,8 +175,28 @@ private struct KeyboardInputSetupOptions: View {
         OnboardingCard {
           VStack(alignment: .leading, spacing: 12) {
             Text("How do you type Chinese?", tableName: "KeyboardSetup").font(.headline)
-            ForEach(ChineseInputMode.allCases, id: \.self) { mode in
+            ForEach(self.enabledModes, id: \.self) { mode in
               self.methodRow(mode)
+            }
+            if let onChangeCycle = self.onChangeCycle {
+              DisclosureGroup {
+                ForEach(ChineseInputMode.allCases, id: \.self) { mode in
+                  Toggle(isOn: Binding(
+                    get: { self.enabledModes.contains(mode) },
+                    set: { onChangeCycle(mode, $0) }
+                  )) {
+                    Text(self.methodName(mode), tableName: "KeyboardSetup")
+                  }
+                  .disabled(self.enabledModes == [mode])
+                }
+              } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                  Text("Action bar input methods", tableName: "KeyboardSetup")
+                  Text(verbatim: self.enabledModes.map(\.shortTitle).joined(separator: " → "))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+              }
             }
             if let methodLocked = self.methodLocked {
               Toggle(isOn: methodLocked) {
@@ -190,7 +242,8 @@ private struct KeyboardInputSetupOptions: View {
         .onChange(of: self.response) {
           if self.response.count > 32 { self.response = String(self.response.prefix(32)) }
         }
-        if let mode = KeyboardSetupPolicy.suggestedMethod(for: self.response) {
+        if let mode = KeyboardSetupPolicy.suggestedMethod(for: self.response),
+           self.enabledModes.contains(mode) {
           HStack(alignment: .top) {
             Text(self.methodName(mode), tableName: "KeyboardSetup").font(.headline)
             Spacer()
@@ -267,7 +320,7 @@ private struct KeyboardInputSetupOptions: View {
     case .phonetic: "Jyutping · 粵語拼音"
     case .quick: "Quick · 速成"
     case .cangjie: "Cangjie · 倉頡"
-    case .stroke: "Strokes · 筆畫"
+    case .stroke: "Strokes · 筆劃"
     }
   }
 }

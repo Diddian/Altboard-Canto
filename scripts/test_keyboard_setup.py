@@ -243,9 +243,33 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn("if self.arrangement != previous.arrangement", update)
         self.assertNotRegex(update, r"keyboardChineseInputMode|preferredSpokenLanguages|voiceOutputTarget")
         self.assertIn("store: UserDefaults(suiteName: AppGroup.identifier)", layout)
-        self.assertIn("ChineseInputMode(rawValue: self.chineseModeRaw) ?? .phonetic", layout)
+        self.assertIn("ChineseInputMode.effectiveMode(stored: self.chineseModeRaw, enabled: self.chineseModeCycle)", layout)
         self.assertIn("self.keyboardState.bootstrapLayoutSettings()", ctrl)
         self.assertIn("self.keyboardState.refresh()", ctrl)
+
+    def test_action_bar_cycle_uses_the_settings_subset_with_live_active_mode(self):
+        layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
+        setup = (ROOT / "Sayboard/Views/Onboarding/OnboardingInputMethodView.swift").read_text()
+        constants = (ROOT / "Shared/Constants.swift").read_text()
+        catalog = json.loads((ROOT / "Shared/KeyboardSetup.xcstrings").read_text())
+        self.assertIn('keyboardChineseInputModeCycle = "canto.keyboard.chineseInputModeCycle.v1"', constants)
+        for source in (setup, layout):
+            self.assertIn("@AppStorage(SharedKey.keyboardChineseInputModeCycle", source)
+            self.assertIn("ChineseInputMode.defaultCycleRaw", source)
+        self.assertIn("ChineseInputMode.cycleAfterChanging(mode, enabled: enabled, raw: self.modeCycleRaw)", setup)
+        self.assertIn(".disabled(self.enabledModes == [mode])", setup)
+        self.assertIn("ForEach(self.enabledModes, id:", setup)
+        self.assertIn("self.enabledModes.contains(mode)", setup)
+        self.assertIn('joined(separator: " → ")', setup)
+        self.assertIn("self.modeRaw = effective.rawValue", setup)
+        self.assertIn("self.modeCycleRaw = raw", setup)
+        self.assertIn(".onChange(of: self.chineseMode)", layout)
+        cycle = layout.split("private func cycleChineseMode()", 1)[1].split("private func", 1)[0]
+        self.assertIn("after: self.chineseMode, enabled: self.chineseModeCycle, locked: self.chineseModeLocked", cycle)
+        self.assertLess(cycle.index("guard next != self.chineseMode"), cycle.index("self.clearComposition()"))
+        self.assertTrue({"en", "de", "yue", "zh-Hant", "zh-Hans"}.issubset(
+            catalog["strings"]["Action bar input methods"]["localizations"]))
+
 
 if __name__ == "__main__":
     unittest.main()

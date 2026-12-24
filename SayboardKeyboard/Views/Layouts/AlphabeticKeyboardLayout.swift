@@ -28,6 +28,8 @@ struct AlphabeticKeyboardLayout: View {
     store: UserDefaults(suiteName: AppGroup.identifier)
   )
   private var chineseModeRaw = ChineseInputMode.phonetic.rawValue
+  @AppStorage(SharedKey.keyboardChineseInputModeCycle, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var chineseModeCycleRaw = ChineseInputMode.defaultCycleRaw
   @AppStorage(SharedKey.keyboardChineseInputModeLocked, store: UserDefaults(suiteName: AppGroup.identifier))
   private var chineseModeLocked = false
   @AppStorage(SharedKey.keyboardAutoCorrectionEnabled, store: UserDefaults(suiteName: AppGroup.identifier))
@@ -91,9 +93,13 @@ struct AlphabeticKeyboardLayout: View {
     )
   }
 
+  private var chineseModeCycle: [ChineseInputMode] {
+    ChineseInputMode.cycleModes(self.chineseModeCycleRaw)
+  }
+
   private var chineseMode: ChineseInputMode {
     guard self.offersCantonese else { return .phonetic }
-    return ChineseInputMode(rawValue: self.chineseModeRaw) ?? .phonetic
+    return ChineseInputMode.effectiveMode(stored: self.chineseModeRaw, enabled: self.chineseModeCycle)
   }
 
   private var usesShapeMode: Bool {
@@ -295,7 +301,7 @@ struct AlphabeticKeyboardLayout: View {
     .onChange(of: self.keyboardState.hostInputTraits.autocapitalizationType) { _, _ in
       self.refreshAutomaticShift()
     }
-    .onChange(of: self.chineseModeRaw) { _, _ in
+    .onChange(of: self.chineseMode) { _, _ in
       self.syncExpectedLetterRows()
       self.clearComposition()
       self.clearShapeComposition()
@@ -1783,8 +1789,11 @@ struct AlphabeticKeyboardLayout: View {
       FeatureDiagnostics.record(.chineseInput, .blocked)
       return
     }
+    let next = ChineseInputMode.nextInCycle(
+      after: self.chineseMode, enabled: self.chineseModeCycle, locked: self.chineseModeLocked
+    )
+    guard next != self.chineseMode else { return }
     FeatureDiagnostics.record(.chineseInput, .selected)
-    let next = self.chineseMode.next
     self.clearComposition()
     self.clearShapeComposition()
     self.nextCantoneseWords.removeAll()

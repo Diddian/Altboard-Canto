@@ -62,6 +62,30 @@ enum ChineseInputSmoke {
       ["quick.5": 8], mode: .quick) == 5)
     precondition(ChineseShapeRanking.preferredVariant(
       ["cangjie.3": 8], mode: .cangjie) == 3)
+    let modes = ChineseInputMode.allCases
+    precondition(ChineseInputMode.cycleModes(ChineseInputMode.defaultCycleRaw) == modes)
+    precondition(ChineseInputMode.cycleModes("") == modes)
+    precondition(ChineseInputMode.cycleModes("retired") == modes)
+    precondition(ChineseInputMode.cycleModes("stroke,unknown,phonetic,stroke") == [.phonetic, .stroke])
+    for mask in 1..<(1 << modes.count) {
+      let enabled = modes.enumerated().filter { (mask & (1 << $0.offset)) != 0 }.map(\.element)
+      let raw = enabled.map(\.rawValue).joined(separator: ",")
+      precondition(ChineseInputMode.cycleModes(raw) == enabled)
+      for current in modes {
+        let effective = ChineseInputMode.effectiveMode(stored: current.rawValue, enabled: enabled)
+        precondition(effective == (enabled.contains(current) ? current : enabled[0]))
+        let index = enabled.firstIndex(of: effective)!
+        precondition(ChineseInputMode.nextInCycle(after: effective, enabled: enabled, locked: false)
+          == enabled[(index + 1) % enabled.count])
+        precondition(ChineseInputMode.nextInCycle(after: effective, enabled: enabled, locked: true) == effective)
+        let removed = ChineseInputMode.cycleAfterChanging(current, enabled: false, raw: raw)
+        precondition(ChineseInputMode.cycleModes(removed) ==
+          (enabled.count > 1 ? enabled.filter { $0 != current } : enabled))
+        let restored = ChineseInputMode.cycleAfterChanging(current, enabled: true, raw: raw)
+        precondition(ChineseInputMode.cycleModes(restored) == modes.filter { enabled.contains($0) || $0 == current })
+      }
+    }
+
     let policy = ChineseShapeBoundaryPolicy.self
     for mode in [ChineseInputMode.quick, .cangjie] {
       let literal = policy.unmatchedLiteral(mode: mode, typed: "Qzx", hasShapeCandidate: false)

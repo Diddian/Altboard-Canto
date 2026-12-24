@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Action bar input methods": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Action bar input methods"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingabemethoden in der Aktionsleiste"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作列輸入法"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作列輸入法"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "操作栏输入法"
+          }
+        }
+      }
+    },
     "Make the keyboard yours": {
       "localizations": {
         "en": {
@@ -581,6 +615,12 @@
     },
     "Quick · 速成": {
       "localizations": {
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速成"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -609,6 +649,12 @@
     },
     "Cangjie · 倉頡": {
       "localizations": {
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "倉頡"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
@@ -635,24 +681,30 @@
         }
       }
     },
-    "Strokes · 筆畫": {
+    "Strokes · 筆劃": {
       "localizations": {
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "筆劃"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Strokes · 筆畫"
+            "value": "Strokes · 筆劃"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "筆畫"
+            "value": "筆劃"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Striche · 筆畫"
+            "value": "Striche · 筆劃"
           }
         },
         "zh-Hans": {
