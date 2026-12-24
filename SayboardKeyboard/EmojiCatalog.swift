@@ -80,11 +80,23 @@ enum EmojiCatalog {
     }
   }
 
+  // Catalogue data are immutable for this extension process. Cache at
+  // most five exact uniform choices per tone family, not a per-cell scan.
+  private static let preferredTonesByBase: [String: [Int: String]] = {
+    variantsByBase.reduce(into: [String: [Int: String]]()) { index, family in
+      guard family.value.count > 1 else { return }
+      let choices = EmojiToneIdentity.preferredToneChoices(variants: family.value.map(\.emoji))
+      if !choices.isEmpty { index[family.key] = choices }
+    }
+  }()
+
   static func emoji(_ base: String, withTone tone: Int) -> String {
     let canonical = canonicalBase(base)
-    let variants = variantsByBase[canonical] ?? []
-    let fallback = variants.first(where: { $0.emoji == canonical })?.emoji ?? base
-    return EmojiToneIdentity.resolvePreferredTone(base: fallback, variants: variants.map(\.emoji), tone: tone)
+    let fallback = canonical == base ? base : (baseEntryByGlyph[canonical]?.emoji ?? base)
+    guard (1...5).contains(tone), (variantsByBase[canonical]?.count ?? 0) > 1 else {
+      return fallback
+    }
+    return preferredTonesByBase[canonical]?[tone] ?? fallback
   }
 
   static func selectedTone(for emoji: String) -> Int? {
@@ -184,6 +196,9 @@ enum EmojiCatalog {
 
   private static let typingIndexPreparation = Task.detached(priority: .utility) {
     _ = Self.typingIndex
+    // Default tone 0 needs no tone-table construction. Warm an existing
+    // preferred tone off the interaction path when this process starts.
+    if Self.preferredTone > 0 { _ = Self.preferredTonesByBase }
   }
 
   static func prepareTypingSuggestions() async {

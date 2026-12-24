@@ -61,7 +61,7 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn("fields.count == 5", catalog)
         self.assertIn("canonicalBaseByGlyph", catalog)
         self.assertIn("EmojiToneIdentity.uniformPreference", catalog)
-        self.assertIn("EmojiToneIdentity.resolvePreferredTone", catalog)
+        self.assertIn("EmojiToneIdentity.preferredToneChoices", catalog)
         self.assertIn("EmojiToneIdentity", (ROOT / "scripts/verify-emoji-tone-identity.swift").read_text())
 
     def test_localized_region_aliases_use_official_short_names_and_ignore_inheritance(self):
@@ -170,6 +170,32 @@ class EmojiCatalogTests(unittest.TestCase):
             self.assertEqual(MOD.load_keywords(None, [("Flags", "flag: Hong Kong", "🇭🇰")])["🇭🇰"],
                              {"香港", "旗"})
             self.assertCountEqual([c.args[0] for c in read.call_args_list], payloads.keys())
+
+    def test_preferred_tone_cache_matches_every_pinned_rgi_family_and_hot_path_does_not_scan(self):
+        rows = MOD.parse_catalog((ROOT / "scripts/data/emoji-test-17.0.txt").read_text())
+        groups = {}
+        bases = MOD.canonical_tone_bases(rows)
+        for _, _, glyph in rows:
+            groups.setdefault(bases[glyph], []).append(glyph)
+        def uniform(glyph):
+            tones = {ord(c) - 0x1F3FA for c in glyph if 0x1F3FB <= ord(c) <= 0x1F3FF}
+            return 0 if not tones else next(iter(tones)) if len(tones) == 1 else None
+        for base, variants in groups.items():
+            cache = {}
+            for glyph in variants:
+                tone = uniform(glyph)
+                if tone is not None and tone > 0:
+                    cache.setdefault(tone, glyph)
+            for tone in range(6):
+                expected = next((g for g in variants if tone > 0 and uniform(g) == tone), base)
+                self.assertEqual(cache.get(tone, base), expected, (base, tone))
+        catalog = (ROOT / "SayboardKeyboard/EmojiCatalog.swift").read_text()
+        hot = catalog.split("static func emoji(_ base:", 1)[1].split("static func selectedTone", 1)[0]
+        self.assertIn("preferredTonesByBase[canonical]?[tone]", hot)
+        self.assertNotIn("variants.map", hot)
+        self.assertNotIn(".first(where:", hot)
+        self.assertIn("EmojiToneIdentity.preferredToneChoices", catalog)
+        self.assertIn("if Self.preferredTone > 0", catalog)
 
     def test_keyword_index_combines_locale_and_selector_variants(self):
         english = """<ldml><annotations>

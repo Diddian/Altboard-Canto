@@ -14,9 +14,16 @@ enum EmojiToneIdentity {
     return modifiers.first
   }
 
-  static func resolvePreferredTone(base: String, variants: [String], tone: Int) -> String {
-    guard (1...5).contains(tone) else { return base }
-    return variants.first { uniformPreference(for: $0) == tone } ?? base
+  /// Build once for a tone family. Preserve the first exact uniform RGI
+  /// choice (same as the scan), and never store a mixed-tone choice.
+  static func preferredToneChoices(variants: [String]) -> [Int: String] {
+    var choices: [Int: String] = [:]
+    for glyph in variants {
+      guard let tone = uniformPreference(for: glyph), tone > 0,
+            choices[tone] == nil else { continue }
+      choices[tone] = glyph
+    }
+    return choices
   }
 
   /// Legacy resource fallback only. New catalogues provide the exact neutral
