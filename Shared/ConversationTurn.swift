@@ -41,6 +41,7 @@ struct ConversationTurn: Identifiable, Codable, Sendable, Equatable {
   var audioIncomplete: Bool? = nil
   var recordingInterrupted: Bool? = nil
   var transcriptionIncomplete: Bool? = nil
+  var outputConfiguration: VoiceOutputConfiguration? = nil
 
   var needsRetry: Bool { status != .translated && status != .original }
 }

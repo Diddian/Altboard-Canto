@@ -76,7 +76,8 @@ final class ConversationCoordinator: ObservableObject {
         id: identifier, speaker: side, audioFileName: name, duration: 0,
         targetCode: PreferredVoiceLanguages.currentCode(
           target: options.target, custom: options.customLanguage
-        ), sourceText: "", translatedText: nil, detectedLanguageCode: nil, status: .recording
+        ), sourceText: "", translatedText: nil, detectedLanguageCode: nil, status: .recording,
+        outputConfiguration: options
       ))
       guard self.persistDraft() else {
         self.turns.removeAll { $0.id == identifier }
@@ -332,7 +333,7 @@ final class ConversationCoordinator: ObservableObject {
           let index = self.turns.firstIndex(where: { $0.id == turnID })
     else { return }
     let turn = self.turns[index]
-    let options = Self.output(for: turn.targetCode)
+    let options = turn.outputConfiguration ?? Self.output(for: turn.targetCode)
     if !turn.sourceText.isEmpty {
       self.processing = true
       defer { self.processing = false }
@@ -573,18 +574,10 @@ final class ConversationCoordinator: ObservableObject {
   }
 
   private static func output(for code: String) -> VoiceOutputConfiguration {
-    let target: VoiceOutputTarget =
-      switch code {
-      case "yue": .cantonese
-      case "zh": .traditionalChinese
-      case "en": .english
-      case "de": .german
-      case "": .original
-      default: .custom
-      }
+    let choice = PreferredVoiceLanguages.choice(for: code)
     return .init(
-      cleanupEnabled: true, target: target,
-      register: .faithful, customLanguage: target == .custom ? code : ""
+      cleanupEnabled: true, target: choice.target,
+      register: .faithful, customLanguage: choice.target == .custom ? choice.languageCode : ""
     )
   }
 

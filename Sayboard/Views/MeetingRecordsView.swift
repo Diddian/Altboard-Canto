@@ -380,7 +380,7 @@ struct MeetingRecordsView: View {
 private struct MeetingRecordDetailView: View {
   let record: MeetingRecord
   @EnvironmentObject private var speechService: SpeechRecognitionService
-  @State private var meetingTarget = VoiceOutputTarget.cantonese
+  @State private var meetingSelection = "yue"
   @State private var outputLanguage = "tr"
   @ObservedObject private var recorder = MeetingRecordingCoordinator.shared
   @State private var name = ""
@@ -394,7 +394,10 @@ private struct MeetingRecordDetailView: View {
     self.recorder.records.first(where: { $0.id == self.record.id }) ?? self.record
   }
 
-  private var selectedTarget: VoiceOutputTarget { self.meetingTarget }
+  private var selectedChoice: PreferredVoiceLanguages.Choice {
+    HostVoiceLanguageSelection.choice(selection: self.meetingSelection, otherCode: self.outputLanguage)
+  }
+  private var selectedTarget: VoiceOutputTarget { self.selectedChoice.target }
 
   private var originalPreview: String {
     let text = self.latest.transcript
@@ -414,7 +417,7 @@ private struct MeetingRecordDetailView: View {
       cleanupEnabled: options.cleanupEnabled,
       target: self.selectedTarget,
       register: options.register,
-      customLanguage: self.selectedTarget == .custom ? self.outputLanguage : "",
+      customLanguage: self.selectedTarget == .custom ? self.selectedChoice.languageCode : "",
       punctuationEnabled: options.punctuationEnabled
     )
   }
@@ -422,12 +425,14 @@ private struct MeetingRecordDetailView: View {
   private var canTranslate: Bool {
     self.selectedTarget != .original &&
       (self.selectedTarget != .custom ||
-       VoiceOutputTarget.customLanguageName(self.outputLanguage) != nil)
+       VoiceOutputTarget.customLanguageName(self.selectedChoice.languageCode) != nil)
   }
 
   private var selectedLanguageName: String {
-    let label = self.selectedTarget.title
-    return self.selectedTarget == .custom ? "\(label) (\(self.outputLanguage))" : label
+    if self.selectedTarget == .custom && VoiceOutputTarget.customLanguageName(self.selectedChoice.languageCode) == nil {
+      return self.selectedTarget.title
+    }
+    return SpeechLanguageNames.name(for: self.selectedChoice.languageCode)
   }
 
   private var folder: URL? {
@@ -488,15 +493,12 @@ private struct MeetingRecordDetailView: View {
         }
       }
       Section("Translation") {
-        Picker("Translate to", selection: self.$meetingTarget) {
-          Text("粵語 · Cantonese").tag(VoiceOutputTarget.cantonese)
-          Text("English · EN").tag(VoiceOutputTarget.english)
-          Text("German · DE").tag(VoiceOutputTarget.german)
-          Text("繁體中文 · Written Chinese").tag(VoiceOutputTarget.traditionalChinese)
-          Text("Other language").tag(VoiceOutputTarget.custom)
+        LabeledContent("Translate to") {
+          HostVoiceLanguageMenu(selection: self.$meetingSelection, otherCode: self.outputLanguage,
+            allowsOriginal: false, compact: false, label: "Translate to")
         }
         .disabled(self.recorder.translatingRecordID == self.record.id)
-        if self.selectedTarget == .custom {
+        if self.meetingSelection == HostVoiceLanguageSelection.other {
           TextField("Language code, e.g. tr, ja, ar", text: self.$outputLanguage)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -668,13 +670,11 @@ private struct MeetingRecordDetailView: View {
     .onAppear {
       self.name = self.latest.title ?? ""
       self.notes = self.latest.notes ?? ""
-      if let savedCode = self.latest.translatedLanguageCode {
-        let choice = PreferredVoiceLanguages.choice(for: savedCode)
-        if choice.target != .original && (choice.target != .custom ||
-          VoiceOutputTarget.customLanguageName(choice.languageCode) != nil) {
-          self.meetingTarget = choice.target
-          if choice.target == .custom { self.outputLanguage = choice.languageCode }
-        }
+      if let savedCode = self.latest.translatedLanguageCode,
+         let restored = HostVoiceLanguageSelection.restore(savedCode: savedCode, allowsOriginal: false,
+           preferredLanguages: SharedSettings().preferredSpokenLanguages) {
+        self.meetingSelection = restored.selection
+        if let otherCode = restored.otherCode { self.outputLanguage = otherCode }
       }
     }
     .onChange(of: self.name) { _, _ in self.saved = false; self.saveFailed = false }

@@ -115,3 +115,44 @@ enum PreferredVoiceLanguages {
   }
 }
 
+
+/// Host translation has independent selectors for each conversation side and meeting.
+/// Codes are the identity; localized names and compact labels are display only.
+enum HostVoiceLanguageSelection {
+  static let other = "other:"
+
+  struct Restoration: Equatable {
+    let selection: String
+    let otherCode: String?
+  }
+
+  static func choices(allowsOriginal: Bool, preferredLanguages: [String] = [],
+                      saved: String = "") -> [PreferredVoiceLanguages.Choice] {
+    PreferredVoiceLanguages.choices(from: preferredLanguages, saved: saved)
+      .filter { allowsOriginal || $0.target != .original }
+  }
+
+  static func choice(selection: String, otherCode: String) -> PreferredVoiceLanguages.Choice {
+    guard selection == Self.other else { return PreferredVoiceLanguages.choice(for: selection) }
+    let code = otherCode.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    // Invalid custom entry must remain invalid rather than silently selecting
+    // Original Language or borrowing the other speaker's language.
+    guard VoiceOutputTarget.customLanguageName(code) != nil else {
+      return .init(target: .custom, languageCode: code, label: "→")
+    }
+    return PreferredVoiceLanguages.choice(for: code)
+  }
+
+  static func restore(savedCode: String, allowsOriginal: Bool,
+                      preferredLanguages: [String] = []) -> Restoration? {
+    let choice = PreferredVoiceLanguages.choice(for: savedCode)
+    if Self.choices(allowsOriginal: allowsOriginal, preferredLanguages: preferredLanguages)
+      .contains(where: { $0.languageCode == choice.languageCode }) {
+      return .init(selection: choice.languageCode, otherCode: nil)
+    }
+    guard choice.target == .custom, VoiceOutputTarget.customLanguageName(choice.languageCode) != nil else {
+      return nil
+    }
+    return .init(selection: Self.other, otherCode: choice.languageCode)
+  }
+}

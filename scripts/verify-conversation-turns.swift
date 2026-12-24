@@ -171,6 +171,17 @@ struct VerifyConversationTurns {
     let restoredLegacy = try JSONDecoder().decode(ConversationTurn.self,
       from: JSONSerialization.data(withJSONObject: legacyWithoutMetadata))
     precondition(restoredLegacy == old)
+    var capturedSettings = old
+    capturedSettings.outputConfiguration = VoiceOutputConfiguration(
+      cleanupEnabled: false, target: .cantonese, register: .formal,
+      customLanguage: "", punctuationEnabled: false
+    )
+    let restoredSettings = try JSONDecoder().decode(ConversationTurn.self,
+      from: JSONEncoder().encode(capturedSettings))
+    precondition(restoredSettings.outputConfiguration == capturedSettings.outputConfiguration)
+    precondition(restoredSettings.outputConfiguration?.cleanupEnabled == false)
+    precondition(restoredSettings.outputConfiguration?.punctuationEnabled == false)
+    precondition(old.outputConfiguration == nil)
     print("Conversation turn policy and preservation: PASS")
   }
 }

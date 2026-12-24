@@ -5,8 +5,8 @@ struct ConversationView: View {
   @EnvironmentObject private var speechService: SpeechRecognitionService
   @ObservedObject private var conversation = ConversationCoordinator.shared
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var visitorOutput = VoiceOutputTarget.german
-  @State private var myOutput = VoiceOutputTarget.cantonese
+  @State private var visitorSelection = "de"
+  @State private var mySelection = "yue"
   @State private var visitorCode = "de"
   @State private var myCode = "yue"
   @State private var showingDiscard = false
@@ -96,7 +96,8 @@ struct ConversationView: View {
     let recent = self.conversation.turns.last
     let speakerOwnsLastTurn = recent?.speaker == side
     let showsOriginalLanguage = speakerOwnsLastTurn || recent?.targetCode == ""
-    let target = side == .other ? self.visitorOutput : self.myOutput
+    let choice = self.choice(for: side)
+    let target = choice.target
     let isReceiver = recent != nil && !speakerOwnsLastTurn
     let showingLiveSource = live || (self.conversation.processing && recent?.sourceText.isEmpty == true
       && !self.conversation.liveSource.isEmpty)
@@ -107,7 +108,7 @@ struct ConversationView: View {
     let displayText: String
     if live {
       displayText = self.conversation.liveSource.isEmpty
-        ? self.localeText(self.conversation.livePreviewUnavailable ? "liveUnavailable" : "listening", target: target)
+        ? self.localeText(self.conversation.livePreviewUnavailable ? "liveUnavailable" : "listening", choice: choice)
         : self.visibleSource(self.conversation.liveSource, detectedLanguage: liveLanguage)
     } else if self.conversation.processing,
               let recent, recent.sourceText.isEmpty,
@@ -121,32 +122,32 @@ struct ConversationView: View {
         if source.isEmpty {
           let key = recent.status == .noSpeech ? "noSpeech"
             : (self.conversation.processing ? "recognizing" : "recognitionFailed")
-          displayText = self.localeText(key, target: target)
+          displayText = self.localeText(key, choice: choice)
         } else {
           displayText = self.visibleSource(source, detectedLanguage: recent.detectedLanguageCode)
         }
       } else if recent.sourceText.isEmpty && !self.conversation.processing {
-        displayText = self.localeText(recent.status == .noSpeech ? "noSpeech" : "recognitionFailed", target: target)
+        displayText = self.localeText(recent.status == .noSpeech ? "noSpeech" : "recognitionFailed", choice: choice)
       } else {
         displayText = recent.translatedText ?? (
-          self.conversation.processing ? self.localeText("preparing", target: target) :
-            self.localeText("unavailable", target: target)
+          self.conversation.processing ? self.localeText("preparing", choice: choice) :
+            self.localeText("unavailable", choice: choice)
         )
       }
     } else {
-      displayText = self.localeText("tap", target: target)
+      displayText = self.localeText("tap", choice: choice)
     }
 
     return VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
-        Text(self.localeText(side == .other ? "other" : "you", target: target))
+        Text(self.localeText(side == .other ? "other" : "you", choice: choice))
           .font(.headline)
         Spacer(minLength: 8)
         if let presentedLanguage, !presentedLanguage.code.isEmpty {
           Text(self.nativeLanguageName(presentedLanguage.code))
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
-            .accessibilityLabel(self.localeText(presentedLanguage.isTranslation ? "translation" : "detected", target: target)
+            .accessibilityLabel(self.localeText(presentedLanguage.isTranslation ? "translation" : "detected", choice: choice)
               + ": " + self.nativeLanguageName(presentedLanguage.code))
         }
         if target != .original {
@@ -159,7 +160,7 @@ struct ConversationView: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           Text(self.localeText(live ? "live" :
-            (showingLiveSource || showsOriginalLanguage ? "transcript" : "translation"), target: target))
+            (showingLiveSource || showsOriginalLanguage ? "transcript" : "translation"), choice: choice))
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
           Text(displayText)
@@ -189,7 +190,7 @@ struct ConversationView: View {
         }
       }
       if live && self.conversation.livePreviewUnavailable {
-        Text(self.localeText("afterStop", target: target))
+        Text(self.localeText("afterStop", choice: choice))
           .font(.caption2)
           .foregroundStyle(.secondary)
           .lineLimit(2)
@@ -200,7 +201,7 @@ struct ConversationView: View {
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .center)
       } else if let recent, isReceiver, recent.status == .translationFailed {
-        Text(self.localeText("unavailable", target: target))
+        Text(self.localeText("unavailable", choice: choice))
           .font(.caption2)
           .foregroundStyle(.secondary)
           .lineLimit(2)
@@ -246,21 +247,21 @@ struct ConversationView: View {
     .accessibilityValue(working ? Text("Processing") : Text(""))
   }
 
+  private func choice(for side: ConversationSpeaker) -> PreferredVoiceLanguages.Choice {
+    HostVoiceLanguageSelection.choice(
+      selection: side == .other ? self.visitorSelection : self.mySelection,
+      otherCode: side == .other ? self.visitorCode : self.myCode
+    )
+  }
+
   @ViewBuilder
   private func targetPicker(side: ConversationSpeaker) -> some View {
-    let binding: Binding<VoiceOutputTarget> =
-      side == .other ? self.$visitorOutput : self.$myOutput
-    Picker("Translate next", selection: binding) {
-      Text("粵").tag(VoiceOutputTarget.cantonese)
-      Text("EN").tag(VoiceOutputTarget.english)
-      Text("DE").tag(VoiceOutputTarget.german)
-      Text("繁").tag(VoiceOutputTarget.traditionalChinese)
-      Text("Other").tag(VoiceOutputTarget.custom)
-      Text("Original Language").tag(VoiceOutputTarget.original)
-    }
-    .pickerStyle(.menu)
-    .disabled(self.conversation.recordingSide != nil || self.conversation.processing)
-    if (side == .other ? self.visitorOutput : self.myOutput) == .custom {
+    let binding = side == .other ? self.$visitorSelection : self.$mySelection
+    HostVoiceLanguageMenu(selection: binding,
+      otherCode: side == .other ? self.visitorCode : self.myCode,
+      allowsOriginal: true, compact: true, label: "Translate next")
+      .disabled(self.conversation.recordingSide != nil || self.conversation.processing)
+    if binding.wrappedValue == HostVoiceLanguageSelection.other {
       TextField("Language", text: side == .other ? self.$visitorCode : self.$myCode)
         .font(.caption)
         .textInputAutocapitalization(.never)
@@ -284,18 +285,10 @@ struct ConversationView: View {
     return SpeechLanguageNames.name(for: code)
   }
 
-  private func localeText(_ key: String, target: VoiceOutputTarget) -> String {
-    let language = target == .custom ?
-      (self.visitorOutput == .custom ? self.visitorCode : self.myCode) : ""
-    let code = switch target {
-      case .cantonese: "yue"
-      case .traditionalChinese: "zh"
-      case .german: "de"
-      case .english, .original: "en"
-      case .custom: language
-    }
+  private func localeText(_ key: String, choice: PreferredVoiceLanguages.Choice) -> String {
+    let code = LanguagePriority.code(choice.languageCode)
     switch code {
-    case "yue", "zh":
+    case "yue":
       switch key {
       case "other": return "對方"
       case "you": return "我"
@@ -319,6 +312,34 @@ struct ConversationView: View {
       case "retry": return "重試"
       default: return key
       }
+    case "zh":
+      // Written Mandarin copy has its own grammar; then honor the selected
+      // script rather than displaying Cantonese text in both Mandarin modes.
+      let written: String
+      switch key {
+      case "other": written = "對方"
+      case "you": written = "我"
+      case "original": written = "原文"
+      case "live": written = "即時語音轉文字"
+      case "transcript": written = "逐字稿"
+      case "translation": written = "翻譯"
+      case "listening": written = "錄音中，等待第一段文字…"
+      case "liveUnavailable": written = "錄音中，暫時無法即時辨識"
+      case "recognizing": written = "正在辨識語音…"
+      case "noSpeech": written = "未偵測到語音。"
+      case "recognitionFailed": written = "沒有逐字稿。可以重試可用錄音。"
+      case "preparing": written = "正在翻譯…"
+      case "unavailable": written = "暫時無法翻譯，可以重試。"
+      case "tap": written = "點擊麥克風開始錄音"
+      case "detected": written = "辨識語言"
+      case "afterStop": written = "錄音會保留；停止後產生逐字稿。"
+      case "cleanupHint": written = self.cleanupEnabled ? "錄音後會整理逐字稿。" : "錄音後不會整理原文。"
+      case "ready": written = "翻譯完成"
+      case "pending": written = "處理中…"
+      case "retry": written = "重試"
+      default: written = key
+      }
+      return choice.languageCode == "zh-hans" ? VoiceOutputScriptPolicy.simplify(written) : written
     case "de":
       switch key {
       case "other": return "Gegenüber"
@@ -371,14 +392,12 @@ struct ConversationView: View {
   }
 
   private func output(for speaker: ConversationSpeaker) -> VoiceOutputConfiguration {
-    let target = speaker == .me ? self.visitorOutput : self.myOutput
-    let code = speaker == .me ? self.visitorCode : self.myCode
+    let receiver = self.choice(for: speaker == .me ? .other : .me)
     return VoiceOutputConfiguration(
       cleanupEnabled: self.cleanupEnabled,
-      target: target,
+      target: receiver.target,
       register: .faithful,
-      customLanguage: target == .custom ? code : ""
+      customLanguage: receiver.target == .custom ? receiver.languageCode : ""
     )
   }
 }
-

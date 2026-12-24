@@ -176,7 +176,7 @@ enum VoiceOutputRegister: String, CaseIterable, Identifiable, Codable, Sendable 
   }
 }
 
-struct VoiceOutputConfiguration: Equatable, Sendable {
+struct VoiceOutputConfiguration: Codable, Equatable, Sendable {
   let cleanupEnabled: Bool
   let target: VoiceOutputTarget
   let register: VoiceOutputRegister
