@@ -35,6 +35,7 @@ final class JyutpingDictionary {
   static let shared = JyutpingDictionary()
 
   private var database: OpaquePointer?
+  private let statementCache = DictionaryStatementCache()
   private var pronunciationLookupAvailable = false
   private static let pronunciationLookup = """
     SELECT e.word,e.romanization,a.hint_mask FROM pronunciation_aliases a
@@ -565,25 +566,17 @@ final class JyutpingDictionary {
     guard let database = self.database, (1...2).contains(prefix.count) else { return [] }
     let sql = "SELECT word FROM curated_cantonese_next WHERE prefix=? "
       + "ORDER BY seed_weight DESC,word LIMIT ?"
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
-      sqlite3_finalize(statement)
-      if sql == Self.pronunciationLookup {
-        self.pronunciationLookupAvailable = false
-        FeatureDiagnostics.record(.cantonesePronunciation, .fallback)
+    return self.statementCache.withStatement(database, sql: sql) { statement in
+      let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      _ = prefix.withCString { sqlite3_bind_text(statement, 1, $0, -1, destructor) }
+      sqlite3_bind_int(statement, 2, Int32(limit))
+      var next = [String]()
+      while sqlite3_step(statement) == SQLITE_ROW,
+            let text = sqlite3_column_text(statement, 0) {
+        next.append(String(cString: text))
       }
-      return []
-    }
-    defer { sqlite3_finalize(statement) }
-    let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    _ = prefix.withCString { sqlite3_bind_text(statement, 1, $0, -1, destructor) }
-    sqlite3_bind_int(statement, 2, Int32(limit))
-    var next = [String]()
-    while sqlite3_step(statement) == SQLITE_ROW,
-          let text = sqlite3_column_text(statement, 0) {
-      next.append(String(cString: text))
-    }
-    return next
+      return next
+    } ?? []
   }
 
   private func corpusContinuations(
@@ -594,27 +587,23 @@ final class JyutpingDictionary {
     let weight = curated ? "seed_weight" : "frequency"
     let sql = "SELECT gram FROM \(table) WHERE gram>=? AND gram<? "
       + "AND length(gram)>\(prefix.count) ORDER BY \(weight) DESC LIMIT ?"
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
-      sqlite3_finalize(statement)
-      return []
-    }
-    defer { sqlite3_finalize(statement) }
-    let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    _ = prefix.withCString { sqlite3_bind_text(statement, 1, $0, -1, destructor) }
-    _ = (prefix + "\u{10FFFF}").withCString {
-      sqlite3_bind_text(statement, 2, $0, -1, destructor)
-    }
-    sqlite3_bind_int(statement, 3, Int32(limit))
-    var suggestions = [String]()
-    while sqlite3_step(statement) == SQLITE_ROW,
-          let value = sqlite3_column_text(statement, 0) {
-      let gram = String(cString: value)
-      if gram.hasPrefix(prefix), gram.count > prefix.count {
-        suggestions.append(String(gram.dropFirst(prefix.count)))
+    return self.statementCache.withStatement(database, sql: sql) { statement in
+      let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      _ = prefix.withCString { sqlite3_bind_text(statement, 1, $0, -1, destructor) }
+      _ = (prefix + "\u{10FFFF}").withCString {
+        sqlite3_bind_text(statement, 2, $0, -1, destructor)
       }
-    }
-    return suggestions
+      sqlite3_bind_int(statement, 3, Int32(limit))
+      var suggestions = [String]()
+      while sqlite3_step(statement) == SQLITE_ROW,
+            let value = sqlite3_column_text(statement, 0) {
+        let gram = String(cString: value)
+        if gram.hasPrefix(prefix), gram.count > prefix.count {
+          suggestions.append(String(gram.dropFirst(prefix.count)))
+        }
+      }
+      return suggestions
+    } ?? []
   }
 
   private func ngramCandidates(for spelling: String, limit: Int) -> [JyutpingCandidate] {
@@ -710,18 +699,13 @@ final class JyutpingDictionary {
     let sql = table == "corpus_words"
       ? "SELECT frequency FROM corpus_words WHERE word=? LIMIT 1"
       : "SELECT frequency FROM corpus_ngrams WHERE gram=? LIMIT 1"
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
-      sqlite3_finalize(statement)
-      return 0
-    }
-    defer { sqlite3_finalize(statement) }
-    let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    _ = key.withCString { pointer in
-      sqlite3_bind_text(statement, 1, pointer, -1, destructor)
-    }
-    let observed = sqlite3_step(statement) == SQLITE_ROW
-      ? Int(sqlite3_column_int(statement, 0)) : 0
+    guard let observed = self.statementCache.withStatement(database, sql: sql, { statement in
+      let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      _ = key.withCString { pointer in
+        sqlite3_bind_text(statement, 1, pointer, -1, destructor)
+      }
+      return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int(statement, 0)) : 0
+    }) else { return 0 }
     if observed > 0 { return observed }
     let seedWeight = table == "corpus_words"
       ? self.curatedWordWeights[key] ?? 0 : self.curatedGramWeights[key] ?? 0
@@ -756,32 +740,28 @@ final class JyutpingDictionary {
     _ sql: String, argument: String, limit: Int, upperBound: String? = nil
   ) -> [JyutpingCandidate] {
     guard let database = self.database else { return [] }
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else {
-      sqlite3_finalize(statement)
-      return []
-    }
-    defer { sqlite3_finalize(statement) }
-    let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    let paramCount = sqlite3_bind_parameter_count(statement)
-    _ = argument.withCString { pointer in
-      sqlite3_bind_text(statement, 1, pointer, -1, destructor)
-    }
-    if paramCount == 3 {
-      _ = (upperBound ?? (argument + "{")).withCString { pointer in
-        sqlite3_bind_text(statement, 2, pointer, -1, destructor)
+    return self.statementCache.withStatement(database, sql: sql) { statement in
+      let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      let paramCount = sqlite3_bind_parameter_count(statement)
+      _ = argument.withCString { pointer in
+        sqlite3_bind_text(statement, 1, pointer, -1, destructor)
       }
-    }
-    sqlite3_bind_int(statement, paramCount, Int32(limit))
-    var found = [JyutpingCandidate]()
-    while sqlite3_step(statement) == SQLITE_ROW {
-      guard let word = sqlite3_column_text(statement, 0),
-            let romanization = sqlite3_column_text(statement, 1) else { continue }
-      let mask = sqlite3_column_count(statement) > 2 ? Int(sqlite3_column_int(statement, 2)) : 0
-      found.append(JyutpingCandidate(
-        text: String(cString: word), romanization: String(cString: romanization), pronunciationMask: mask
-      ))
-    }
-    return found
+      if paramCount == 3 {
+        _ = (upperBound ?? (argument + "{")).withCString { pointer in
+          sqlite3_bind_text(statement, 2, pointer, -1, destructor)
+        }
+      }
+      sqlite3_bind_int(statement, paramCount, Int32(limit))
+      var found = [JyutpingCandidate]()
+      while sqlite3_step(statement) == SQLITE_ROW {
+        guard let word = sqlite3_column_text(statement, 0),
+              let romanization = sqlite3_column_text(statement, 1) else { continue }
+        let mask = sqlite3_column_count(statement) > 2 ? Int(sqlite3_column_int(statement, 2)) : 0
+        found.append(JyutpingCandidate(
+          text: String(cString: word), romanization: String(cString: romanization), pronunciationMask: mask
+        ))
+      }
+      return found
+    } ?? []
   }
 }

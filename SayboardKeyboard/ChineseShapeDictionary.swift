@@ -18,6 +18,7 @@ final class ChineseShapeDictionary {
   static let shared = ChineseShapeDictionary()
 
   private var database: OpaquePointer?
+  private let statementCache = DictionaryStatementCache()
   private let defaults = UserDefaults(suiteName: AppGroup.identifier)
   private let generationKey = ConfirmedChoiceLearning.shapeGenerationKey
   private let wordKey = ConfirmedChoiceLearning.shapeWordKey
@@ -184,41 +185,38 @@ final class ChineseShapeDictionary {
       : prefix
         ? "SELECT word,code,variant,priority FROM entries WHERE method=? AND code>=? AND code<? AND code!=? ORDER BY priority LIMIT ?"
         : "SELECT word,code,variant,priority FROM entries WHERE method=? AND code=? ORDER BY priority LIMIT ?"
-    var statement: OpaquePointer?
-    guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK
-    else { sqlite3_finalize(statement); return [] }
-    defer { sqlite3_finalize(statement) }
-
-    let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-    func bind(_ string: String, index: Int32) {
-      _ = string.withCString { sqlite3_bind_text(statement, index, $0, -1, destructor) }
-    }
-    if shortStroke {
-      bind(code, index: 1)
-      sqlite3_bind_int(statement, 2, Int32(limit))
-    } else {
-      bind(mode.rawValue, index: 1)
-      bind(code, index: 2)
-      if prefix {
-        bind(code + "\u{10FFFF}", index: 3)
-        bind(code, index: 4)
-        sqlite3_bind_int(statement, 5, Int32(limit))
-      } else {
-        sqlite3_bind_int(statement, 3, Int32(limit))
+    return self.statementCache.withStatement(db, sql: sql) { statement in
+      let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      func bind(_ string: String, index: Int32) {
+        _ = string.withCString { sqlite3_bind_text(statement, index, $0, -1, destructor) }
       }
-    }
+      if shortStroke {
+        bind(code, index: 1)
+        sqlite3_bind_int(statement, 2, Int32(limit))
+      } else {
+        bind(mode.rawValue, index: 1)
+        bind(code, index: 2)
+        if prefix {
+          bind(code + "\u{10FFFF}", index: 3)
+          bind(code, index: 4)
+          sqlite3_bind_int(statement, 5, Int32(limit))
+        } else {
+          sqlite3_bind_int(statement, 3, Int32(limit))
+        }
+      }
 
-    var result = [Hit]()
-    while sqlite3_step(statement) == SQLITE_ROW {
-      guard let rawWord = sqlite3_column_text(statement, 0),
-            let rawCode = sqlite3_column_text(statement, 1) else { continue }
-      result.append(Hit(
-        word: String(cString: rawWord),
-        code: String(cString: rawCode),
-        variant: Int(sqlite3_column_int(statement, 2)),
-        priority: Int(sqlite3_column_int64(statement, 3))
-      ))
-    }
-    return result
+      var result = [Hit]()
+      while sqlite3_step(statement) == SQLITE_ROW {
+        guard let rawWord = sqlite3_column_text(statement, 0),
+              let rawCode = sqlite3_column_text(statement, 1) else { continue }
+        result.append(Hit(
+          word: String(cString: rawWord),
+          code: String(cString: rawCode),
+          variant: Int(sqlite3_column_int(statement, 2)),
+          priority: Int(sqlite3_column_int64(statement, 3))
+        ))
+      }
+      return result
+    } ?? []
   }
 }
