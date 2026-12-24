@@ -63,7 +63,8 @@ struct AlphabeticKeyboardLayout: View {
   @StateObject private var swipeTrail = SwipeTrailState()
   @State private var nextCantoneseWords = [String]()
   @State private var nextLatinWords = [LatinWordSuggestion]()
-  @State private var predictionAnchor: String?
+  @State private var nextCantoneseCaret: ChineseShapeBoundaryPolicy.Caret?
+  @State private var nextLatinCaret: ChineseShapeBoundaryPolicy.Caret?
   @State private var nextChineseQuoteCloses = false
   private let swipeTypingEnabled = true
   @State private var contextualLatinPhrase: LatinPhraseSuggestionPolicy.Match?
@@ -276,10 +277,10 @@ struct AlphabeticKeyboardLayout: View {
       self.cursorRefreshTask?.cancel()
       self.swipeAlternatives.removeAll()
       self.swipeCaret = nil
-      self.nextCantoneseWords.removeAll()
-      self.nextLatinWords.removeAll()
+      self.clearCantoneseContinuations()
+      self.clearLatinContinuations()
       self.latinSuggestions.removeAll()
-      self.predictionAnchor = nil
+
       self.swipeTrail.clear()
     }
     .onChange(of: self.keyboardState.keyboardAppearanceRevision) { _, _ in
@@ -307,6 +308,8 @@ struct AlphabeticKeyboardLayout: View {
       self.syncExpectedLetterRows()
       self.clearComposition()
       self.clearShapeComposition()
+      self.clearCantoneseContinuations()
+      self.clearLatinContinuations()
       self.swipeTrail.clear()
       self.updateCandidates()
     }
@@ -321,8 +324,8 @@ struct AlphabeticKeyboardLayout: View {
         self.clearComposition()
         self.clearShapeComposition()
       }
-      self.nextCantoneseWords.removeAll()
-      self.nextLatinWords.removeAll()
+      self.clearCantoneseContinuations()
+      self.clearLatinContinuations()
       self.expandedLatinSuggestions.removeAll()
       self.swipeAlternatives.removeAll()
       self.swipeCaret = nil
@@ -334,6 +337,13 @@ struct AlphabeticKeyboardLayout: View {
     .onChange(of: self.keyboardState.textContextRevision) { _, _ in
       if !self.swipeAlternatives.isEmpty && !self.hasOwnedSwipeContext(self.swipeCaret) {
         self.clearSwipeAlternatives()
+      }
+      if !self.nextCantoneseWords.isEmpty &&
+          !self.matchesContinuationCaret(self.nextCantoneseCaret) {
+        self.clearCantoneseContinuations()
+      }
+      if !self.nextLatinWords.isEmpty && !self.matchesContinuationCaret(self.nextLatinCaret) {
+        self.clearLatinContinuations()
       }
       if !self.shapeBuffer.isEmpty &&
          self.shapeHostAnchor != self.proxy.documentContextBeforeInput() {
@@ -355,7 +365,8 @@ struct AlphabeticKeyboardLayout: View {
       self.activeLatinWord = nil
       self.swipeAlternatives.removeAll()
       self.swipeCaret = nil
-      self.nextLatinWords.removeAll()
+      self.clearCantoneseContinuations()
+      self.clearLatinContinuations()
       self.latinSuggestions.removeAll()
       self.composition.clear()
       self.candidates.removeAll()
@@ -463,8 +474,8 @@ struct AlphabeticKeyboardLayout: View {
       self.clearComposition()
       self.clearShapeComposition()
       self.typedHongKongShorthand = nil
-      self.nextCantoneseWords.removeAll()
-      self.predictionAnchor = nil
+      self.clearCantoneseContinuations()
+
       self.refreshAutomaticShift()
       self.updateCandidates()
     }
@@ -786,6 +797,7 @@ struct AlphabeticKeyboardLayout: View {
 
   private var nextCantoneseCandidateStrip: some View {
     GeometryReader { geometry in
+      let owner = self.nextCantoneseCaret
       ScrollView(.horizontal) {
         HStack(spacing: 0) {
           if let shorthand = self.committedHongKongShorthand {
@@ -800,7 +812,7 @@ struct AlphabeticKeyboardLayout: View {
             self.suggestionCell(
               word, width: nil, showDivider: true
             ) {
-              self.chooseContinuation(word)
+              self.chooseContinuation(word, owner: owner)
             }
           }
         }
@@ -820,25 +832,53 @@ struct AlphabeticKeyboardLayout: View {
     return true
   }
 
-  private func chooseContinuation(_ text: String) {
-    guard self.canSelectSuggestion(text), let anchor = self.predictionAnchor,
-          self.proxy.documentContextBeforeInput()?.hasSuffix(anchor) == true else {
-      self.nextCantoneseWords.removeAll()
-      self.predictionAnchor = nil
+  private func clearCantoneseContinuations() {
+    self.nextCantoneseWords.removeAll()
+    self.nextCantoneseCaret = nil
+  }
+
+  private func clearLatinContinuations() {
+    self.nextLatinWords.removeAll()
+    self.nextLatinCaret = nil
+  }
+
+  private func matchesContinuationCaret(_ owner: ChineseShapeBoundaryPolicy.Caret?) -> Bool {
+    ChineseShapeBoundaryPolicy.canCommitUnmatchedLiteral(
+      at: owner, current: self.proxy.shapeLiteralCaret()
+    )
+  }
+
+  private func prepareCantoneseContinuations(after text: String) {
+    self.clearCantoneseContinuations()
+    guard self.offersCantonese, let owner = self.proxy.shapeLiteralCaret(),
+          owner.before?.hasSuffix(text) == true else { return }
+    let words = JyutpingDictionary.shared.continuations(after: text)
+    guard !words.isEmpty else { return }
+    self.nextCantoneseCaret = owner
+    self.nextCantoneseWords = words
+  }
+
+  private func chooseContinuation(_ text: String, owner: ChineseShapeBoundaryPolicy.Caret?) {
+    guard owner == self.nextCantoneseCaret,
+          self.nextCantoneseWords.contains(text),
+          self.matchesContinuationCaret(owner),
+          self.canSelectSuggestion(text) else {
+      if owner == self.nextCantoneseCaret { self.clearCantoneseContinuations() }
       return
     }
     KeyboardTouchLearning.shared.invalidate()
+    self.clearCantoneseContinuations()
     self.proxy.insertText(text)
     _ = ConfirmedChoiceLearning.rememberConfirmedChinese(
       text, defaults: AppGroup.sharedDefaults
     )
-    self.predictionAnchor = text
-    self.nextCantoneseWords = JyutpingDictionary.shared.continuations(after: text)
+    self.prepareCantoneseContinuations(after: text)
     self.updateCandidates()
   }
 
   private var nextLatinCandidateStrip: some View {
     GeometryReader { geometry in
+      let owner = self.nextLatinCaret
       ScrollView(.horizontal) {
         HStack(spacing: 0) {
           if let shorthand = self.committedHongKongShorthand {
@@ -849,7 +889,7 @@ struct AlphabeticKeyboardLayout: View {
             self.suggestionCell(
               suggestion.text, width: nil, showDivider: true
             ) {
-              self.chooseLatinContinuation(suggestion)
+              self.chooseLatinContinuation(suggestion, owner: owner)
             }
           }
         }
@@ -859,16 +899,19 @@ struct AlphabeticKeyboardLayout: View {
     .frame(height: KeyboardChromeMetrics.keyHeight)
   }
 
-  private func chooseLatinContinuation(_ choice: LatinWordSuggestion) {
-    let context = self.proxy.documentContextBeforeInput()
-    let preferred = SharedSettings().preferredTypingLanguages
-    guard LatinWordSuggestions.shared.nextWords(
-      after: context, preferred: preferred
-    ).contains(where: { $0.id == choice.id }) else {
-      self.nextLatinWords.removeAll()
+  private func chooseLatinContinuation(_ choice: LatinWordSuggestion,
+                                       owner: ChineseShapeBoundaryPolicy.Caret?) {
+    // The displayed, owned choice is already ranked. No second n-gram lookup
+    // is needed on tap; hidden words still get the existing safety check.
+    guard owner == self.nextLatinCaret,
+          self.matchesContinuationCaret(owner),
+          self.nextLatinWords.contains(where: { $0.id == choice.id }),
+          self.canSelectSuggestion(choice.text) else {
+      if owner == self.nextLatinCaret { self.clearLatinContinuations() }
       return
     }
     KeyboardTouchLearning.shared.invalidate()
+    self.clearLatinContinuations()
     self.proxy.insertText(choice.text + " ")
     LatinWordSuggestions.shared.remember(choice)
     self.updateCandidates()
@@ -1422,9 +1465,9 @@ struct AlphabeticKeyboardLayout: View {
     }
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
-    self.nextCantoneseWords.removeAll()
-    self.nextLatinWords.removeAll()
-    self.predictionAnchor = nil
+    self.clearCantoneseContinuations()
+    self.clearLatinContinuations()
+
     if self.usesChinesePunctuation {
       if character == "「" || character == "『" { self.nextChineseQuoteCloses = true }
       if character == "」" || character == "』" { self.nextChineseQuoteCloses = false }
@@ -1469,7 +1512,7 @@ struct AlphabeticKeyboardLayout: View {
     guard !self.isCursorTracking else { return }
     self.cantoneseRefreshTask?.cancel()
     if self.usesShapeMode {
-      self.nextLatinWords.removeAll()
+      self.clearLatinContinuations()
       self.candidates.removeAll()
       self.expandedCandidates.removeAll()
       self.expandedLatinSuggestions.removeAll()
@@ -1568,13 +1611,15 @@ struct AlphabeticKeyboardLayout: View {
       : nil
     self.activeLatinWord = typed
     self.latinRefreshTask?.cancel()
-    if typed == nil && self.page == .letters && self.composition.isEmpty {
+    if typed == nil, self.page == .letters, self.composition.isEmpty,
+       let owner = self.proxy.shapeLiteralCaret(), owner.before?.last?.isWhitespace == true {
       self.nextLatinWords = LatinWordSuggestions.shared.nextWords(
-        after: self.proxy.documentContextBeforeInput(),
+        after: owner.before,
         preferred: SharedSettings().preferredTypingLanguages
       )
+      self.nextLatinCaret = self.nextLatinWords.isEmpty ? nil : owner
     } else {
-      self.nextLatinWords.removeAll()
+      self.clearLatinContinuations()
     }
     guard let typed else {
       self.latinSuggestions.removeAll()
@@ -1643,7 +1688,8 @@ struct AlphabeticKeyboardLayout: View {
     self.cantoneseRefreshTask?.cancel()
     self.isCursorTracking = true
     self.swipeTrail.clear()
-    self.nextLatinWords.removeAll()
+    self.clearCantoneseContinuations()
+    self.clearLatinContinuations()
     self.activeLatinWord = nil
     self.latinSuggestions.removeAll()
     self.expandedLatinSuggestions.removeAll()
@@ -1721,8 +1767,8 @@ struct AlphabeticKeyboardLayout: View {
 
   private func handleHostDeletion() {
     self.typedHongKongShorthand = nil
-    self.nextCantoneseWords.removeAll()
-    self.predictionAnchor = nil
+    self.clearCantoneseContinuations()
+
     if !self.composition.isEmpty { _ = self.composition.backspace() }
     if !self.composition.isEmpty && !self.trackedTextMatches {
       self.clearComposition()
@@ -1772,8 +1818,8 @@ struct AlphabeticKeyboardLayout: View {
     KeyboardTouchLearning.shared.invalidate()
     self.latinRefreshTask?.cancel()
     self.clearComposition()
-    self.nextCantoneseWords.removeAll()
-    self.predictionAnchor = nil
+    self.clearCantoneseContinuations()
+
     self.refreshAutomaticShift()
     self.updateCandidates()
   }
@@ -1795,8 +1841,7 @@ struct AlphabeticKeyboardLayout: View {
     KeyboardTouchLearning.shared.invalidate()
     for _ in 0..<count { self.proxy.deleteBackward() }
     self.proxy.insertText(candidate.text)
-    self.predictionAnchor = candidate.text
-    self.nextCantoneseWords = JyutpingDictionary.shared.continuations(after: candidate.text)
+    self.prepareCantoneseContinuations(after: candidate.text)
     KeyboardInputTrace.record(.candidateChosen)
     JyutpingDictionary.shared.remember(candidate, typed: typedSpelling)
     self.refreshAutomaticShift()
@@ -1823,7 +1868,7 @@ struct AlphabeticKeyboardLayout: View {
     FeatureDiagnostics.record(.chineseInput, .selected)
     self.clearComposition()
     self.clearShapeComposition()
-    self.nextCantoneseWords.removeAll()
+    self.clearCantoneseContinuations()
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
     self.chineseModeRaw = next.rawValue
@@ -1844,7 +1889,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     self.shapeBuffer += code
     if self.chineseMode != .stroke { self.shapeLatinBuffer += raw }
-    self.nextCantoneseWords.removeAll()
+    self.clearCantoneseContinuations()
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
     self.lastShiftTap = nil
@@ -1891,8 +1936,8 @@ struct AlphabeticKeyboardLayout: View {
     }
     self.clearShapeComposition()
     self.proxy.insertText(ChineseShapeBoundaryPolicy.literalPayload(text, addSpace: addSpace))
-    self.nextCantoneseWords.removeAll()
-    self.predictionAnchor = nil
+    self.clearCantoneseContinuations()
+
     KeyboardInputTrace.record(.latinKept)
     self.refreshAutomaticShift()
     self.updateCandidates()
@@ -1918,9 +1963,7 @@ struct AlphabeticKeyboardLayout: View {
     KeyboardTouchLearning.shared.invalidate()
     self.proxy.insertText(candidate.text)
     ChineseShapeDictionary.shared.remember(candidate, typedCode: typedCode)
-    self.predictionAnchor = candidate.text
-    self.nextCantoneseWords = self.offersCantonese
-      ? JyutpingDictionary.shared.continuations(after: candidate.text) : []
+    self.prepareCantoneseContinuations(after: candidate.text)
     KeyboardInputTrace.record(.candidateChosen)
     self.refreshAutomaticShift()
     self.updateCandidates()
@@ -1979,8 +2022,8 @@ struct AlphabeticKeyboardLayout: View {
     }
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
-    self.nextCantoneseWords.removeAll()
-    self.predictionAnchor = nil
+    self.clearCantoneseContinuations()
+
     let returnToLetters = self.page != .letters && self.lastInputWasSymbol
     self.applyAutomaticLatinCorrection()
     self.clearComposition()
@@ -2029,8 +2072,8 @@ struct AlphabeticKeyboardLayout: View {
     self.applyAutomaticLatinCorrection()
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
-    self.nextCantoneseWords.removeAll()
-    self.predictionAnchor = nil
+    self.clearCantoneseContinuations()
+
     self.lastInputWasSymbol = false
     self.clearComposition()
     self.proxy.insertText("\n")
@@ -2049,8 +2092,8 @@ struct AlphabeticKeyboardLayout: View {
     self.cantoneseRefreshTask?.cancel()
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
-    self.nextCantoneseWords.removeAll()
-    self.nextLatinWords.removeAll()
+    self.clearCantoneseContinuations()
+    self.clearLatinContinuations()
     self.swipeTrail.clear()
     self.latinRefreshTask?.cancel()
     self.cursorRefreshTask?.cancel()
@@ -2079,7 +2122,7 @@ struct AlphabeticKeyboardLayout: View {
     } else if !self.shapeBuffer.isEmpty {
       self.clearShapeComposition()
     }
-    self.predictionAnchor = nil
+
     self.refreshAutomaticShift()
   }
 
