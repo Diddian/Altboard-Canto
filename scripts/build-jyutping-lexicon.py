@@ -288,6 +288,65 @@ def load_hk_japanese_index(path: pathlib.Path) -> list[tuple[str, str, str, str,
     return items
 
 
+# Only broad ranges benefit from avoiding the temporary priority sort. A
+# high-cardinality range (at least 1024 matches) stores the same first 72 rows the
+# runtime's legacy SQL returns. Small ranges keep the smaller/faster range index.
+SHORT_PREFIX_COLUMNS = ("plain", "compact", "yale", "sidney")
+SHORT_PREFIX_MIN_CARDINALITY = 1024
+SHORT_PREFIX_LIMIT = 72
+SHORT_PREFIX_MAX_LENGTH = 2
+
+
+def install_short_prefix_index(db: sqlite3.Connection) -> int:
+    counts: dict[tuple[int, str], int] = {}
+    top: dict[tuple[int, str], list[int]] = {}
+    columns = ",".join(SHORT_PREFIX_COLUMNS)
+    for priority, *codes in db.execute(
+        f"SELECT priority,{columns} FROM entries ORDER BY priority"
+    ):
+        for column_id, code in enumerate(codes):
+            for length in range(1, SHORT_PREFIX_MAX_LENGTH + 1):
+                prefix = code[:length]
+                if len(prefix) != length or not prefix.isascii() or not prefix.isalnum():
+                    continue
+                key = (column_id, prefix)
+                count = counts.get(key, 0) + 1
+                counts[key] = count
+                if count <= SHORT_PREFIX_LIMIT:
+                    top.setdefault(key, []).append(priority)
+
+    db.execute("""CREATE TABLE short_prefix_entries (
+        column_id INTEGER NOT NULL,
+        prefix TEXT NOT NULL,
+        priority INTEGER NOT NULL,
+        PRIMARY KEY (column_id, prefix, priority)
+    ) WITHOUT ROWID""")
+    # Startup reads only verified coverage keys, not every candidate row.
+    db.execute("""CREATE TABLE short_prefix_coverage (
+        column_id INTEGER NOT NULL,
+        prefix TEXT NOT NULL,
+        PRIMARY KEY (column_id, prefix)
+    ) WITHOUT ROWID""")
+    rows = 0
+    for (column_id, prefix), priorities in sorted(top.items()):
+        if counts[column_id, prefix] < SHORT_PREFIX_MIN_CARDINALITY:
+            continue
+        # Gate every generated prefix against the legacy SQL even on the full
+        # upstream dictionary, not just the checked-in test fixture.
+        column = SHORT_PREFIX_COLUMNS[column_id]
+        legacy = [row[0] for row in db.execute(
+            f"SELECT priority FROM entries WHERE {column}>=? AND {column}<? ORDER BY priority LIMIT ?",
+            (prefix, prefix + "{", SHORT_PREFIX_LIMIT)
+        )]
+        if priorities != legacy:
+            raise ValueError(f"Short-prefix ordering mismatch in {column} for {prefix}")
+        db.executemany("INSERT INTO short_prefix_entries VALUES (?,?,?)",
+                       ((column_id, prefix, priority) for priority in priorities))
+        db.execute("INSERT INTO short_prefix_coverage VALUES (?,?)", (column_id, prefix))
+        rows += len(priorities)
+    return rows
+
+
 def compile_database(source: bytes, output: pathlib.Path, verify_upstream: bool) -> int:
     if verify_upstream:
         digest = hashlib.sha1(b"blob " + str(len(source)).encode() + b"\0" + source).hexdigest()
@@ -406,6 +465,7 @@ def compile_database(source: bytes, output: pathlib.Path, verify_upstream: bool)
             CREATE INDEX idx_entries_initials ON entries(initials, priority);
             CREATE INDEX idx_mixed_alias ON mixed_aliases(alias, priority);
         """)
+        install_short_prefix_index(db)
         db.commit()
         db.execute("VACUUM")
         db.execute("PRAGMA optimize")

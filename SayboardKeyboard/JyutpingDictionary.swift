@@ -37,6 +37,12 @@ final class JyutpingDictionary {
   private var database: OpaquePointer?
   private let statementCache = DictionaryStatementCache()
   private var pronunciationLookupAvailable = false
+  private struct ShortPrefixKey: Hashable {
+    let columnID: Int
+    let prefix: String
+  }
+  private static let shortPrefixLimit = 72
+  private var shortPrefixCoverage = Set<ShortPrefixKey>()
   private static let pronunciationLookup = """
     SELECT e.word,e.romanization,a.hint_mask FROM pronunciation_aliases a
     JOIN entries e ON e.priority=a.priority WHERE a.alias=? ORDER BY a.priority LIMIT ?
@@ -59,6 +65,7 @@ final class JyutpingDictionary {
     var handle: OpaquePointer?
     if sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK {
       self.database = handle
+      self.shortPrefixCoverage = self.loadShortPrefixCoverage()
       var corpusProbe: OpaquePointer?
       if sqlite3_prepare_v2(handle, "SELECT 1 FROM corpus_ngrams LIMIT 1",
                             -1, &corpusProbe, nil) == SQLITE_OK {
@@ -102,19 +109,22 @@ final class JyutpingDictionary {
     var results: [JyutpingCandidate] = []
     var usedWords = Set<String>()
     var originRank = [String: Int]()
-    func gather(_ sql: String, _ argument: String, rank: Int) {
-      for candidate in self.query(sql, argument: argument, limit: queryLimit) {
+    func gatherCandidates(_ candidates: [JyutpingCandidate], rank: Int) {
+      for candidate in candidates {
         if usedWords.insert(candidate.text).inserted {
           results.append(candidate)
           originRank[candidate.id] = rank
         }
       }
     }
+    func gather(_ sql: String, _ argument: String, rank: Int) {
+      gatherCandidates(self.query(sql, argument: argument, limit: queryLimit), rank: rank)
+    }
 
     _ = scheme
     if hasTone {
       gather("SELECT word,romanization FROM entries WHERE compact=? ORDER BY priority LIMIT ?", input, rank: 0)
-      gather("SELECT word,romanization FROM entries WHERE compact>=? AND compact<? ORDER BY priority LIMIT ?", input, rank: 2)
+      gatherCandidates(self.prefixCandidates(for: input, column: "compact", limit: queryLimit), rank: 2)
     } else {
       let preferenceCounts = self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:]
       let columns = CantoneseSchemePreference.lookupOrder(preferenceCounts)
@@ -135,10 +145,7 @@ final class JyutpingDictionary {
         )
       }
       for column in columns {
-        gather(
-          "SELECT word,romanization FROM entries WHERE \(column)>=? AND \(column)<? ORDER BY priority LIMIT ?",
-          plain, rank: 2
-        )
+        gatherCandidates(self.prefixCandidates(for: plain, column: column, limit: queryLimit), rank: 2)
       }
       if plain.count >= 2 {
         gather("SELECT word,romanization FROM entries WHERE initials=? ORDER BY priority LIMIT ?", plain, rank: 3)
@@ -733,6 +740,48 @@ final class JyutpingDictionary {
     )
     _ = ConfirmedChoiceLearning.rememberConfirmedChinese(
       candidate.text, defaults: self.defaults
+    )
+  }
+
+  // Static coverage from the generated resource, not a cache of user inputs.
+  // Legacy bundles have no table; the original range query remains available.
+  private func loadShortPrefixCoverage() -> Set<ShortPrefixKey> {
+    guard let database = self.database else { return [] }
+    let sql = "SELECT column_id,prefix FROM short_prefix_coverage"
+    return self.statementCache.withStatement(database, sql: sql) { statement in
+      var keys = Set<ShortPrefixKey>()
+      while sqlite3_step(statement) == SQLITE_ROW, let prefix = sqlite3_column_text(statement, 1) {
+        keys.insert(.init(columnID: Int(sqlite3_column_int(statement, 0)), prefix: String(cString: prefix)))
+      }
+      return keys
+    } ?? []
+  }
+
+  private func prefixCandidates(for input: String, column: String, limit: Int) -> [JyutpingCandidate] {
+    // IDs match SHORT_PREFIX_COLUMNS in the resource compiler. Keep SQL
+    // interpolation restricted to this existing set of dictionary columns.
+    let columnID: Int
+    switch column {
+    case "plain": columnID = 0
+    case "compact": columnID = 1
+    case "yale": columnID = 2
+    case "sidney": columnID = 3
+    default: return []
+    }
+    if (1...Self.shortPrefixLimit).contains(limit),
+       (1...2).contains(input.count),
+       self.shortPrefixCoverage.contains(.init(columnID: columnID, prefix: input)) {
+      let matches = self.query(
+        "SELECT e.word,e.romanization FROM short_prefix_entries p JOIN entries e ON e.priority=p.priority WHERE p.column_id=\(columnID) AND p.prefix=? ORDER BY p.priority LIMIT ?",
+        argument: input, limit: limit
+      )
+      // A prepared resource always has 72 rows for each covered prefix.
+      // Preserve the legacy result if a future/older bundle is incomplete.
+      if matches.count == limit { return matches }
+    }
+    return self.query(
+      "SELECT word,romanization FROM entries WHERE \(column)>=? AND \(column)<? ORDER BY priority LIMIT ?",
+      argument: input, limit: limit
     )
   }
 
