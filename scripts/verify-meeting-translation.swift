@@ -71,6 +71,36 @@ struct VerifyMeetingTranslationPolicy {
     precondition(cursor == 4 && saved == ["translated A", "translated B", "translated C", "translated D"])
     precondition(P.combined(nil, next: "   粵語內容  ") == "粵語內容")
     precondition(P.combined("粵語內容", next: " 下一段 ") == "粵語內容\n下一段")
+    let currentFingerprint = P.sourceFingerprint("Original meeting")
+    let currentConfig = P.configurationKey(target: "cantonese", customLanguage: "", register: "faithful",
+      cleanupEnabled: true, punctuationEnabled: true)
+    let changedRegister = P.configurationKey(target: "cantonese", customLanguage: "", register: "formal",
+      cleanupEnabled: true, punctuationEnabled: true)
+    let changedPunctuation = P.configurationKey(target: "cantonese", customLanguage: "", register: "faithful",
+      cleanupEnabled: true, punctuationEnabled: false)
+    let changedCleanup = P.configurationKey(target: "cantonese", customLanguage: "", register: "faithful",
+      cleanupEnabled: false, punctuationEnabled: true)
+    let cases: [(String?, String?, String?, String?, Bool)] = [
+      ("translated", "yue", currentFingerprint, currentConfig, true),
+      ("translated", "yue", nil, nil, false),
+      ("translated", "yue", P.sourceFingerprint("Updated meeting"), currentConfig, false),
+      ("translated", "yue", currentFingerprint, changedRegister, false),
+      ("translated", "yue", currentFingerprint, changedPunctuation, false),
+      ("translated", "yue", currentFingerprint, changedCleanup, false),
+      ("translated", "en", currentFingerprint, currentConfig, false),
+      ("  ", "yue", currentFingerprint, currentConfig, false),
+      (nil, "yue", currentFingerprint, currentConfig, false),
+      ("translated", "mixed", currentFingerprint, currentConfig, false),
+    ]
+    for (saved, lang, fingerprint, configuration, expected) in cases {
+      precondition(P.hasMatchingSavedOutput(saved, savedLanguage: lang, targetLanguage: "yue",
+        savedFingerprint: fingerprint, sourceFingerprint: currentFingerprint,
+        savedConfigurationKey: configuration, configurationKey: currentConfig) == expected)
+    }
+    precondition(currentConfig == "cantonese||faithful|clean|punct")
+    precondition(!P.canResume(sourceFingerprint: currentFingerprint, configurationKey: currentConfig,
+      savedFingerprint: currentFingerprint, savedConfigurationKey: changedRegister, processedChunks: 2,
+      totalChunks: 3, savedTranslation: "Draft"))
     print("meeting translation policy: bounded segmentation, resume and original fidelity PASS")
   }
 }

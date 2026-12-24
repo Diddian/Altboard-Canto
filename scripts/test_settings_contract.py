@@ -481,7 +481,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("defer { self.processing = false }", finalization)
         self.assertNotIn("self.liveSource =", finalization)
         self.assertIn("!self.conversation.liveSource.isEmpty", view)
-        self.assertIn("self.conversation.liveSource, spokenBy: recent.speaker", view)
+        self.assertIn("self.conversation.liveSource, detectedLanguage: liveLanguage", view)
         self.assertIn("self.conversation.processing,", view)
         self.assertIn("sourcePreview: self.keyboardState.liveSourcePreview", chrome)
         self.assertIn("CantoneseOutput.sourceForDictation(", live)
@@ -567,7 +567,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("let recent = self.conversation.turns.last", ui)
         self.assertIn("speakerOwnsLastTurn || recent?.targetCode == \"\"", ui)
         self.assertIn("self.targetPicker(side: side)", ui)
-        self.assertIn("self.visibleSource(self.conversation.liveSource, spokenBy: activeSpeaker ?? side)", ui)
+        self.assertIn("self.visibleSource(self.conversation.liveSource, detectedLanguage: liveLanguage)", ui)
         self.assertIn("if target != .original", ui)
         self.assertIn("let target = speaker == .me ? self.visitorOutput : self.myOutput", ui)
         self.assertIn('Text(self.localeText(live ? "live"', ui)
@@ -589,8 +589,13 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("preferredLanguages: self.recordingSpokenLanguages", live)
         self.assertIn("LiveDictationChunkPolicy.samples(", conversation)
         self.assertIn("hasAttemptedFirst: hasAttemptedFirst", conversation)
-        self.assertIn("spokenBy: activeSpeaker ?? side", ui)
-        self.assertIn("selected == .cantonese ? CantoneseOutput.normalize(source) : source", ui)
+        self.assertIn("self.visibleSource(self.conversation.liveSource, detectedLanguage: liveLanguage)", ui)
+        self.assertIn("self.visibleSource(source, detectedLanguage: recent.detectedLanguageCode)", ui)
+        source_helper = ui.split("private func visibleSource", 1)[1].split("private func nativeLanguageName", 1)[0]
+        self.assertIn("CantoneseOutput.translationSource(", source_helper)
+        self.assertIn("knownCantonese: nil, detectedLanguage: detectedLanguage", source_helper)
+        self.assertNotIn("visitorOutput", source_helper)
+        self.assertNotIn("myOutput", source_helper)
 
     def test_meeting_translation_failure_has_recovery_and_saved_output(self):
         meeting = read("Sayboard/Services/MeetingRecordingCoordinator.swift")

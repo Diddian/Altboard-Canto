@@ -419,13 +419,6 @@ private struct MeetingRecordDetailView: View {
     )
   }
 
-  private var translationMatchesSaved: Bool {
-    let language = PreferredVoiceLanguages.currentCode(target: self.selectedTarget, custom: self.outputLanguage)
-    return self.latest.translationDraftNextChunk == nil &&
-      MeetingTranslationPolicy.hasMatchingSavedOutput(self.latest.translatedTranscript,
-        savedLanguage: self.latest.translatedLanguageCode, targetLanguage: language)
-  }
-
   private var canTranslate: Bool {
     self.selectedTarget != .original &&
       (self.selectedTarget != .custom ||
@@ -442,7 +435,10 @@ private struct MeetingRecordDetailView: View {
   }
 
   var body: some View {
-    Form {
+    let identity = self.latest.translationIdentity(for: self.translationOptions)
+    let translationMatchesSaved = self.latest.matchesSavedTranslation(identity)
+    let draftMatches = self.latest.matchesTranslationDraft(identity)
+    return Form {
       Section("Meeting") {
         TextField("Name", text: self.$name)
           .textInputAutocapitalization(.sentences)
@@ -512,7 +508,10 @@ private struct MeetingRecordDetailView: View {
           }
         }
         if let translated = self.latest.translatedTranscript, !translated.isEmpty {
-          if !self.translationMatchesSaved {
+          if !translationMatchesSaved {
+            Label("Saved translation · Previous settings or source", systemImage: "clock")
+              .font(.caption.weight(.semibold))
+              .foregroundStyle(.secondary)
             LabeledContent("Saved language", value: PreferredVoiceLanguages.outputShortLabel(
               for: self.latest.translatedLanguageCode ?? ""))
           }
@@ -536,7 +535,8 @@ private struct MeetingRecordDetailView: View {
             .textSelection(.enabled)
         }
         if let count = self.latest.translationDraftNextChunk, count > 0 {
-          Label("Saved \(count) translated sections. Tap Translate to resume.",
+          Label(draftMatches ? "Saved \(count) translated sections. Tap Translate to resume."
+                : "Saved sections belong to different settings or earlier text. Translate starts a new version.",
                 systemImage: "arrow.clockwise")
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -547,8 +547,13 @@ private struct MeetingRecordDetailView: View {
             self.recorder.cancelTranslation(id: self.record.id)
           }
           .accessibilityHint("Preserves original transcript and saved translated sections")
-        } else if !self.translationMatchesSaved {
-          Button("Translate to \(self.selectedLanguageName)") {
+        } else if !translationMatchesSaved || draftMatches {
+          if self.latest.translatedTranscript?.isEmpty == false {
+            Text("Previous translation retained until a new version is saved.")
+              .font(.footnote)
+              .foregroundStyle(.secondary)
+          }
+          Button(draftMatches ? "Resume translation" : "Translate to \(self.selectedLanguageName)") {
             self.recorder.translateRecord(
               id: self.record.id, using: self.speechService,
               options: self.translationOptions
@@ -653,14 +658,11 @@ private struct MeetingRecordDetailView: View {
       self.name = self.latest.title ?? ""
       self.notes = self.latest.notes ?? ""
       if let savedCode = self.latest.translatedLanguageCode {
-        switch savedCode {
-        case "yue": self.meetingTarget = .cantonese
-        case "de": self.meetingTarget = .german
-        case "en": self.meetingTarget = .english
-        case "zh": self.meetingTarget = .traditionalChinese
-        default:
-          self.meetingTarget = .custom
-          self.outputLanguage = savedCode
+        let choice = PreferredVoiceLanguages.choice(for: savedCode)
+        if choice.target != .original && (choice.target != .custom ||
+          VoiceOutputTarget.customLanguageName(choice.languageCode) != nil) {
+          self.meetingTarget = choice.target
+          if choice.target == .custom { self.outputLanguage = choice.languageCode }
         }
       }
     }

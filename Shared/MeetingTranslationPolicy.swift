@@ -55,11 +55,22 @@ enum MeetingTranslationPolicy {
     return index..<totalChunks
   }
 
+  static func configurationKey(target: String, customLanguage: String, register: String,
+                               cleanupEnabled: Bool, punctuationEnabled: Bool) -> String {
+    [target, customLanguage, register, cleanupEnabled ? "clean" : "raw",
+     punctuationEnabled ? "punct" : "plain"].joined(separator: "|")
+  }
+
   static func hasMatchingSavedOutput(
-    _ saved: String?, savedLanguage: String?, targetLanguage: String
+    _ saved: String?, savedLanguage: String?, targetLanguage: String,
+    savedFingerprint: String?, sourceFingerprint: String,
+    savedConfigurationKey: String?, configurationKey: String
   ) -> Bool {
-    savedLanguage == targetLanguage && !(saved ?? "")
-      .trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    // Older manifests have no provenance: keep their output, but don't
+    // represent it as a verified translation of the current selection.
+    savedLanguage == targetLanguage && savedFingerprint == sourceFingerprint
+      && savedConfigurationKey == configurationKey
+      && !(saved ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   static func combined(_ current: String?, next: String) -> String {

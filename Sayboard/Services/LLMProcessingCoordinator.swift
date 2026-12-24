@@ -122,7 +122,8 @@ final class LLMProcessingCoordinator: ObservableObject {
       conversation: ConversationTranslationContext(
         sourceLanguage: sourceLanguage, isRetranslation: isRetranslation
       ),
-      sourceIsCantonese: sourceLanguage.map(LanguagePriority.code) == "yue"
+      sourceIsCantonese: sourceLanguage.map { LanguagePriority.code($0) == "yue" },
+      sourceLanguage: sourceLanguage
     )
     if translation != nil {
       FeatureDiagnostics.record(

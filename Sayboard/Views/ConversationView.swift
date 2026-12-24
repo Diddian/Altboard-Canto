@@ -91,26 +91,29 @@ struct ConversationView: View {
     let speakerOwnsLastTurn = recent?.speaker == side
     let showsOriginalLanguage = speakerOwnsLastTurn || recent?.targetCode == ""
     let target = side == .other ? self.visitorOutput : self.myOutput
-    let detected = live ? self.liveLanguage : recent.flatMap {
-      ConversationTurnPolicy.sourceLanguage(for: $0.sourceText, detected: $0.detectedLanguageCode)
-    }
     let isReceiver = recent != nil && !speakerOwnsLastTurn
+    let showingLiveSource = live || (self.conversation.processing && recent?.sourceText.isEmpty == true
+      && !self.conversation.liveSource.isEmpty)
+    let liveLanguage = showingLiveSource ? self.liveLanguage : nil
+    let presentedLanguage = ConversationTurnPolicy.presentationLanguage(
+      turn: recent, receiver: isReceiver, showingLiveSource: showingLiveSource, liveLanguage: liveLanguage
+    )
     let displayText: String
     if live {
       displayText = self.conversation.liveSource.isEmpty
         ? self.localeText(self.conversation.livePreviewUnavailable ? "liveUnavailable" : "listening", target: target)
-        : self.visibleSource(self.conversation.liveSource, spokenBy: activeSpeaker ?? side)
+        : self.visibleSource(self.conversation.liveSource, detectedLanguage: liveLanguage)
     } else if self.conversation.processing,
               let recent, recent.sourceText.isEmpty,
               !self.conversation.liveSource.isEmpty {
       displayText = self.visibleSource(
-        self.conversation.liveSource, spokenBy: recent.speaker
+        self.conversation.liveSource, detectedLanguage: liveLanguage
       )
     } else if let recent {
       if showsOriginalLanguage {
         let source = recent.cleanedSourceText ?? recent.sourceText
         displayText = source.isEmpty ? self.localeText("recognizing", target: target) :
-          self.visibleSource(source, spokenBy: recent.speaker)
+          self.visibleSource(source, detectedLanguage: recent.detectedLanguageCode)
       } else {
         displayText = recent.translatedText ?? (
           self.conversation.processing ? self.localeText("preparing", target: target) :
@@ -126,11 +129,12 @@ struct ConversationView: View {
         Text(self.localeText(side == .other ? "other" : "you", target: target))
           .font(.headline)
         Spacer(minLength: 8)
-        if let detected, !detected.isEmpty {
-          Text(self.nativeLanguageName(detected))
+        if let presentedLanguage, !presentedLanguage.code.isEmpty {
+          Text(self.nativeLanguageName(presentedLanguage.code))
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
-            .accessibilityLabel(self.localeText("detected", target: target) + ": " + self.nativeLanguageName(detected))
+            .accessibilityLabel(self.localeText(presentedLanguage.isTranslation ? "translation" : "detected", target: target)
+              + ": " + self.nativeLanguageName(presentedLanguage.code))
         }
         if target != .original {
           Image(systemName: "arrow.left.arrow.right")
@@ -142,7 +146,7 @@ struct ConversationView: View {
       ScrollView {
         VStack(alignment: .leading, spacing: 8) {
           Text(self.localeText(live ? "live" :
-            (showsOriginalLanguage ? "transcript" : "translation"), target: target))
+            (showingLiveSource || showsOriginalLanguage ? "transcript" : "translation"), target: target))
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
           Text(displayText)
@@ -159,6 +163,11 @@ struct ConversationView: View {
           .font(.caption2)
           .foregroundStyle(.secondary)
           .lineLimit(2)
+          .frame(maxWidth: .infinity, alignment: .center)
+      } else if isReceiver && self.conversation.status.hasPrefix("Previous translation retained") {
+        Text(self.conversation.status)
+          .font(.caption2)
+          .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity, alignment: .center)
       } else if let recent, isReceiver, recent.status == .translationFailed {
         Text(self.localeText("unavailable", target: target))
@@ -211,7 +220,7 @@ struct ConversationView: View {
   private func targetPicker(side: ConversationSpeaker) -> some View {
     let binding: Binding<VoiceOutputTarget> =
       side == .other ? self.$visitorOutput : self.$myOutput
-    Picker("Translate to", selection: binding) {
+    Picker("Translate next", selection: binding) {
       Text("粵").tag(VoiceOutputTarget.cantonese)
       Text("EN").tag(VoiceOutputTarget.english)
       Text("DE").tag(VoiceOutputTarget.german)
@@ -232,9 +241,12 @@ struct ConversationView: View {
     }
   }
 
-  private func visibleSource(_ source: String, spokenBy speaker: ConversationSpeaker) -> String {
-    let selected = speaker == .other ? self.visitorOutput : self.myOutput
-    return selected == .cantonese ? CantoneseOutput.normalize(source) : source
+  private func visibleSource(_ source: String, detectedLanguage: String?) -> String {
+    // The target selector is for the next turn. It cannot change the
+    // displayed original script of speech that was already recognized.
+    return CantoneseOutput.translationSource(
+      source, knownCantonese: nil, detectedLanguage: detectedLanguage
+    ).text
   }
 
   private func nativeLanguageName(_ code: String) -> String {

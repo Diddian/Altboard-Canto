@@ -19,7 +19,7 @@ class CantoneseGermanMeaningIntegration(unittest.TestCase):
         self.assertIn("source: input, enabled: germanFromCantonese, retry: attempt > 1", engine)
         self.assertIn("CantoneseGermanMeaning.preservesKinship(source: input, output: candidate", engine)
         self.assertIn("CantoneseGermanMeaning.preservesKinship(source: input, output: output", engine)
-        self.assertIn("sourceIsCantonese: sourceLanguage.map(LanguagePriority.code) ==", path)
+        self.assertIn("sourceIsCantonese: sourceLanguage.map { LanguagePriority.code($0) ==", path)
         self.assertIn("failureReason: .changedKinship", engine)
 
 if __name__ == "__main__":

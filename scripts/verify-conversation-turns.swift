@@ -121,6 +121,26 @@ struct VerifyConversationTurns {
     precondition(decoded.count == 1 && decoded[0].sourceText == old.sourceText)
     precondition(decoded[0].translatedText == old.translatedText)
     precondition(!decoded[0].needsRetry)
+    typealias P = ConversationTurnPolicy
+    let receiver = P.presentationLanguage(turn: old, receiver: true, showingLiveSource: false, liveLanguage: nil)
+    precondition(receiver == P.PresentationLanguage(code: "yue", isTranslation: true))
+    let source = P.presentationLanguage(turn: old, receiver: false, showingLiveSource: false, liveLanguage: nil)
+    precondition(source == P.PresentationLanguage(code: "tr", isTranslation: false))
+    // While live source is visible, the previous saved translation must not
+    // be labeled as the fresh utterance (even on the receiving panel).
+    let live = P.presentationLanguage(turn: old, receiver: true, showingLiveSource: true, liveLanguage: "en")
+    precondition(live == P.PresentationLanguage(code: "en", isTranslation: false))
+    precondition(P.presentationLanguage(turn: old, receiver: true, showingLiveSource: true, liveLanguage: nil) == nil)
+    var failed = old
+    failed.translatedText = nil
+    failed.status = .translationFailed
+    precondition(P.presentationLanguage(turn: failed, receiver: true, showingLiveSource: false, liveLanguage: nil) == nil)
+    precondition(P.presentationLanguage(turn: failed, receiver: false, showingLiveSource: false, liveLanguage: nil) == source)
+    var empty = old
+    empty.sourceText = ""
+    empty.translatedText = nil
+    precondition(P.presentationLanguage(turn: empty, receiver: false, showingLiveSource: false, liveLanguage: nil) == nil)
+    precondition(P.presentationLanguage(turn: nil, receiver: false, showingLiveSource: false, liveLanguage: nil) == nil)
     print("Conversation turn policy and preservation: PASS")
   }
 }
