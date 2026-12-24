@@ -259,7 +259,7 @@ enum CantoneseTranslationQuality {
         instruction += " Use Cantonese grammar, not Mandarin in Traditional characters. For informal disbelief, „Ist das dein Ernst?“ can be 「你講真㗎？」. Match the context; do not make a neutral question ruder."
       }
     }
-    if dineInChoice(source) {
+    if FoodOrderingChoice.hasSourceChoice(source, sourceLanguage: sourceLanguage, targetLanguage: "yue") {
       instruction += " In ordering food, dine-in and takeaway are 「喺度食」 and 「拎走」. Use 「定係」 to ask which one."
     }
     if retry {
@@ -270,9 +270,12 @@ enum CantoneseTranslationQuality {
 
   static func usable(
     _ output: String, source: String, enabled: Bool,
-    register: VoiceOutputRegister = .faithful
+    register: VoiceOutputRegister = .faithful, sourceLanguage: String? = nil
   ) -> Bool {
     guard enabled else { return true }
+    // A numeric-only output is legal for other utterances, not when it has
+    // dropped both explicitly spoken ordering alternatives.
+    guard FoodOrderingChoice.preserves(source: source, output: output, sourceLanguage: sourceLanguage, targetLanguage: "yue") else { return false }
     guard output.count <= max(32, min(320, source.count * 3 + 12)) else { return false }
     let stream = output.unicodeScalars.filter {
       !CharacterSet.whitespacesAndNewlines.contains($0) && !CharacterSet.punctuationCharacters.contains($0)
@@ -295,14 +298,6 @@ enum CantoneseTranslationQuality {
       }
     }
     if register != .formal && !hasSpokenRegister(output, source: source) { return false }
-    if dineInChoice(source) {
-      let lower = output.lowercased()
-      let choices = ["定係", "定系", "或者", "抑或", "還是", "还是"]
-      let hasChoice = choices.contains(where: output.contains)
-        || output.range(of: #"(?<![決决肯一設设固規规指預预穩稳暫暂淡])定(?![要義义律額额期])"#,
-                        options: .regularExpression) != nil
-      return hasChoice && !hasDineInWord(lower) && !lower.contains("mitnehmen")
-    }
     return true
   }
 
@@ -353,13 +348,83 @@ enum CantoneseTranslationQuality {
     }
   }
 
-  private static func dineInChoice(_ source: String) -> Bool {
-    let lower = source.lowercased()
-    return hasDineInWord(lower) && lower.contains("mitnehmen")
-      && lower.range(of: #"\boder\b"#, options: .regularExpression) != nil
+}
+
+/// Narrow semantic omission check for explicit food-ordering alternatives.
+/// Do not force particular wording, infer unrelated clauses, or edit the source.
+enum FoodOrderingChoice {
+  private static let deDineIn = try! NSRegularExpression(
+    pattern: #"\b(?:hier(?:\s*essen)?|vor\s+ort|im\s+(?:restaurant|lokal|laden))\b"#, options: .caseInsensitive
+  )
+  // Require an explicit food context on the source side. The output may use
+  // abbreviated ordering language like "Hier oder zum Mitnehmen?".
+  private static let deSourceDineIn = try! NSRegularExpression(
+    pattern: #"\b(?:hier\s*essen|vor\s+ort\s+essen|im\s+(?:restaurant|lokal)\s+essen|hier(?=\s+oder\s+zum\s+mitnehmen\b))\b"#, options: .caseInsensitive
+  )
+  private static let deTakeaway = try! NSRegularExpression(
+    pattern: #"\b(?:mitnehmen|mit\s+nach\s+hause\s+nehmen|au(?:ß|ss)er\s+haus)\b"#, options: .caseInsensitive
+  )
+  private static let deAlternative = try! NSRegularExpression(
+    pattern: #"\boder\b"#, options: .caseInsensitive
+  )
+  private static let enDineIn = try! NSRegularExpression(
+    pattern: #"\b(?:for\s+here|eat(?:ing)?[ -]in|dine[ -]in|dining[ -]in|eat(?:ing)?\s+here)\b"#, options: .caseInsensitive
+  )
+  private static let enTakeaway = try! NSRegularExpression(
+    pattern: #"\b(?:to[ -]go|take[ -]?away|take[ -]?out|take(?:\s+it)?\s+home)\b"#, options: .caseInsensitive
+  )
+  private static let enAlternative = try! NSRegularExpression(
+    pattern: #"\bor\b"#, options: .caseInsensitive
+  )
+  private static let yueDineIn = try! NSRegularExpression(
+    pattern: #"(?:堂食|店[內内](?:用餐|食|吃)|餐[廳厅](?:用餐|食|吃)|在[這这](?:[裡里裏]|[兒儿])(?:吃|用餐)|喺(?:[呢依]度|度)(?:食|用餐)|(?:留低|坐低|即場|即场)(?:食|用餐))"#
+  )
+  private static let yueTakeaway = try! NSRegularExpression(
+    pattern: #"(?:拎走|攞走|[帶带]走|外[賣卖帶带]|打包|[拎攞帶带]返屋企(?:食|吃))"#
+  )
+  private static let yueAlternative = try! NSRegularExpression(
+    pattern: #"(?:定[係系]|或者|抑或|[還还]是|(?<![決决肯一設设固規规指預预穩稳暫暂淡])定(?![要義义律額额期]))"#
+  )
+
+  private static func hasTerms(_ text: String, language: String, isSource: Bool = false) -> Bool {
+    let patterns: [NSRegularExpression]
+    switch language {
+    case "de": patterns = [isSource ? deSourceDineIn : deDineIn, deTakeaway, deAlternative]
+    case "en": patterns = [enDineIn, enTakeaway, enAlternative]
+    case "yue": patterns = [yueDineIn, yueTakeaway, yueAlternative]
+    default: return false
+    }
+    // A disconnected mention in another sentence is not an alternative.
+    return text.split(whereSeparator: { "。！？!?；;\r\n.".contains($0) }).contains { clause in
+      let value = String(clause)
+      return patterns.allSatisfy { $0.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil }
+    }
   }
 
-  private static func hasDineInWord(_ lower: String) -> Bool {
-    lower.contains("hieressen") || lower.contains("hier essen") || lower.contains("vor ort essen")
+  static func hasSourceChoice(_ source: String, sourceLanguage: String?, targetLanguage: String) -> Bool {
+    let sourceCode = sourceLanguage.map(LanguagePriority.code)
+    switch targetLanguage {
+    case "yue":
+      // A clearly expressed English/German choice may be detected by its actual
+      // terms if recognition has no language label. Do not reclassify other languages.
+      if let sourceCode { return ["de", "en"].contains(sourceCode) && hasTerms(source, language: sourceCode, isSource: true) }
+      return hasTerms(source, language: "de", isSource: true) || hasTerms(source, language: "en", isSource: true)
+    case "de", "en":
+      return sourceCode == "yue" && hasTerms(source, language: "yue")
+    default: return false
+    }
+  }
+
+  static func preserves(source: String, output: String, sourceLanguage: String?, targetLanguage: String) -> Bool {
+    guard hasSourceChoice(source, sourceLanguage: sourceLanguage, targetLanguage: targetLanguage) else { return true }
+    guard hasTerms(output, language: targetLanguage) else { return false }
+    if targetLanguage == "yue" {
+      // Preserve the prior protection against copying an untranslated German
+      // alternative, while allowing normal code-switching elsewhere.
+      let lower = output.lowercased()
+      return !lower.contains("mitnehmen") && !lower.contains("hier essen")
+        && !lower.contains("hieressen") && !lower.contains("vor ort essen")
+    }
+    return true
   }
 }

@@ -312,6 +312,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     let dayContext = ConversationTranslationContext(
       sourceLanguage: sourceIsCantonese ? "yue" : (conversation?.sourceLanguage ?? sourceLanguage)
     )
+    let foodTargetLanguage = effectiveTarget == .german ? "de" : effectiveTarget == .english ? "en" : ""
     var result: String?
     for attempt in 1...VoiceOutputPrompt.maximumTranslationAttempts {
       guard self.canContinueTranslation(keyboardRequestID: keyboardRequestID) else { return nil }
@@ -350,8 +351,11 @@ final class LLMProcessingCoordinator: ObservableObject {
          CantoneseGermanMeaning.avoidsLiteralCalque(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseGermanMeaning.preservesKinship(source: input, output: candidate, enabled: germanFromCantonese),
          CantoneseTranslationQuality.usable(
-           candidate, source: input, enabled: producesCantonese, register: options.register
+           candidate, source: input, enabled: producesCantonese, register: options.register,
+           sourceLanguage: dayContext.sourceLanguage
          ),
+         FoodOrderingChoice.preserves(source: input, output: candidate,
+           sourceLanguage: dayContext.sourceLanguage, targetLanguage: foodTargetLanguage),
          dayContext.preservesRelativeDay(source: input, output: candidate, options: options),
          (input.count < 30 || candidate.count <= max(input.count * 4, input.count + 200)) {
         self.lastVoiceOutputIssue = nil
@@ -380,7 +384,8 @@ final class LLMProcessingCoordinator: ObservableObject {
       return nil
     }
     if !CantoneseTranslationQuality.usable(
-      output, source: input, enabled: producesCantonese, register: options.register
+      output, source: input, enabled: producesCantonese, register: options.register,
+      sourceLanguage: dayContext.sourceLanguage
     ) {
       self.lastVoiceOutputIssue = "The Cantonese translation did not pass the quality check. The original transcript was preserved."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .invalidCantoneseTranslation)
@@ -394,6 +399,12 @@ final class LLMProcessingCoordinator: ObservableObject {
     if !CantoneseGermanMeaning.preservesKinship(source: input, output: output, enabled: germanFromCantonese) {
       self.lastVoiceOutputIssue = "The German translation changed the meaning. The original transcript was preserved."
       FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .changedKinship)
+      return nil
+    }
+    if !FoodOrderingChoice.preserves(source: input, output: output,
+      sourceLanguage: dayContext.sourceLanguage, targetLanguage: foodTargetLanguage) {
+      self.lastVoiceOutputIssue = "The translation omitted an ordering choice. The original transcript was preserved."
+      FeatureDiagnostics.record(.voiceOutput, .rejected, failureReason: .omittedOrderingChoice)
       return nil
     }
     if !dayContext.preservesRelativeDay(source: input, output: output, options: options) {
