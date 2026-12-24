@@ -5,6 +5,7 @@ Supports legacy Altboard IPAs with an emoji_catalog.tsv and the new unified
 build that intentionally uses the iOS system Emoji keyboard instead.
 """
 import argparse
+import importlib.util
 import json
 import pathlib
 import plistlib
@@ -53,6 +54,7 @@ def inspect_ipa(
     expected_primary_language: str | None = None,
     expect_native_emoji: bool = False,
     expect_emoji_catalog: bool = False,
+    expect_emoji_bases: bool = False,
     expect_key_sounds: bool = False,
     expect_key_sound_gains: bool = False,
     min_entries: int = 10_000,
@@ -81,7 +83,7 @@ def inspect_ipa(
                 raise BundleValidationError("Offline SQLite resource unexpectedly large")
             if expect_native_emoji and EMOJI in names:
                 raise BundleValidationError("Obsolete custom Emoji catalog present in native-Emoji IPA")
-            if expect_emoji_catalog:
+            if expect_emoji_catalog or expect_emoji_bases:
                 absent_emoji = {EMOJI, UNICODE_LICENSE} - names
                 if absent_emoji:
                     raise BundleValidationError("Emoji resources missing: " + ", ".join(sorted(absent_emoji)))
@@ -195,21 +197,53 @@ def inspect_ipa(
                         db.close()
 
             emoji_count = 0
+            emoji_base_groups = 0
             if EMOJI in names:
                 rows = ipa.read(EMOJI).decode("utf-8").splitlines()
+                base_header = "group\tname\temoji\tkeywords\tbase"
                 if not rows or rows[0] not in (
                     "group\tname\temoji", "group\tname\temoji\tversion",
-                    "group\tname\temoji\tkeywords"
+                    "group\tname\temoji\tkeywords", base_header
                 ):
                     raise BundleValidationError("Malformed legacy Emoji catalogue")
+                if expect_emoji_bases and rows[0] != base_header:
+                    raise BundleValidationError("Missing canonical Emoji base metadata")
                 width = len(rows[0].split("\t"))
                 symbols = set()
+                canonical: dict[str, tuple[str, str]] = {}
+                catalog_rows = []
                 for line in rows[1:]:
                     cols = line.split("\t")
-                    required = cols[:3] if rows[0].endswith("\tkeywords") else cols
+                    if rows[0] == base_header:
+                        required = cols[:3] + cols[4:]
+                    elif rows[0].endswith("\tkeywords"):
+                        required = cols[:3]
+                    else:
+                        required = cols
                     if len(cols) != width or not all(required) or cols[2] in symbols:
                         raise BundleValidationError("Invalid or duplicate Emoji row")
                     symbols.add(cols[2])
+                    if rows[0] == base_header:
+                        canonical[cols[2]] = (cols[0], cols[4])
+                        catalog_rows.append((cols[0], cols[1], cols[2]))
+                if rows[0] == base_header:
+                    # Recompute the same canonical rule used by the resource
+                    # builder (no network) instead of merely accepting any
+                    # existing neutral glyph in the same category.
+                    spec = importlib.util.spec_from_file_location(
+                        "emoji_catalog_builder", pathlib.Path(__file__).with_name("build-emoji-catalog.py")
+                    )
+                    if spec is None or spec.loader is None:
+                        raise BundleValidationError("Emoji base verifier unavailable")
+                    builder = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(builder)
+                    try:
+                        expected = builder.canonical_tone_bases(catalog_rows)
+                    except ValueError as error:
+                        raise BundleValidationError("Invalid canonical Emoji base: " + str(error)) from error
+                    if {glyph: base for glyph, (_, base) in canonical.items()} != expected:
+                        raise BundleValidationError("Invalid canonical Emoji base")
+                    emoji_base_groups = len(set(expected.values()))
                 emoji_count = len(symbols)
                 if emoji_count < min_emoji:
                     raise BundleValidationError("Legacy Emoji catalogue unexpectedly small")
@@ -224,9 +258,10 @@ def inspect_ipa(
                 "primary_language": primary_language,
                 "sqlite_entries": count,
                 "sqlite_indexes": len(indexes),
-                "emoji_mode": ("custom_extension" if expect_emoji_catalog else
+                "emoji_mode": ("custom_extension" if expect_emoji_catalog or expect_emoji_bases else
                                ("system" if EMOJI not in names else "legacy_extension")),
                 "emoji_entries": emoji_count,
+                "emoji_base_groups": emoji_base_groups,
                 "stroke_sources": stroke_sources,
                 "ipa_bytes": path.stat().st_size,
             }
@@ -243,6 +278,8 @@ def main() -> None:
     parser.add_argument("--expected-primary-language", help="Keyboard registration language")
     parser.add_argument("--expect-native-emoji", action="store_true")
     parser.add_argument("--expect-emoji-catalog", action="store_true")
+    parser.add_argument("--expect-emoji-bases", action="store_true",
+                        help="Require validated canonical neutral RGI base metadata")
     parser.add_argument("--expect-key-sounds", action="store_true")
     parser.add_argument("--expect-key-sound-gains", action="store_true")
     parser.add_argument("--expect-merged-shapes", action="store_true")
@@ -255,6 +292,7 @@ def main() -> None:
             expected_primary_language=args.expected_primary_language,
             expect_native_emoji=args.expect_native_emoji,
             expect_emoji_catalog=args.expect_emoji_catalog,
+            expect_emoji_bases=args.expect_emoji_bases,
             expect_key_sounds=args.expect_key_sounds,
             expect_key_sound_gains=args.expect_key_sound_gains,
             expect_merged_shapes=args.expect_merged_shapes

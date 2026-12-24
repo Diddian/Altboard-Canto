@@ -51,6 +51,9 @@ jobs:
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
             SayboardKeyboard/EmojiTypingIndex.swift scripts/verify-emoji-typing.swift
           "$RUNNER_TEMP/emoji-typing-smoke"
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-tone-identity-smoke" \
+            SayboardKeyboard/EmojiToneIdentity.swift scripts/verify-emoji-tone-identity.swift
+          "$RUNNER_TEMP/emoji-tone-identity-smoke"
           swiftc -swift-version 6 -o "$RUNNER_TEMP/latin-phrase-smoke" \
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift \
             Shared/LatinTypoPolicy.swift Shared/LatinPhraseSuggestionPolicy.swift \
@@ -153,6 +156,9 @@ jobs:
           swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-tone-picker-smoke" \
             Shared/EmojiTonePickerGeometry.swift scripts/verify-emoji-tone-picker.swift
           "$RUNNER_TEMP/emoji-tone-picker-smoke"
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-tone-identity-smoke" \
+            SayboardKeyboard/EmojiToneIdentity.swift scripts/verify-emoji-tone-identity.swift
+          "$RUNNER_TEMP/emoji-tone-identity-smoke"
           swiftc -swift-version 6 -o "$RUNNER_TEMP/emoji-typing-smoke" \
             Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
             SayboardKeyboard/EmojiTypingIndex.swift scripts/verify-emoji-typing.swift
@@ -365,6 +371,7 @@ jobs:
           set -euo pipefail
           resources_ready() {
             test -s EmojiResources/emoji_catalog.tsv &&
+            python3 -c 'from pathlib import Path; import sys; expected = "group\tname\temoji\tkeywords\tbase"; sys.exit(0 if Path("EmojiResources/emoji_catalog.tsv").open(encoding="utf-8").readline().rstrip("\n") == expected else 1)' &&
             test -s EmojiResources/UnicodeLicense.txt &&
             test -s JyutpingResources/jyutping.sqlite3 &&
             test -s JyutpingResources/chinese-shapes.sqlite3 &&
@@ -708,7 +715,7 @@ jobs:
             --expected-build-number "$ALT_CANTO_BUILD_NUMBER" \
             --expected-display-name 'AltCanto Board' \
             --expected-primary-language mul \
-            --expect-emoji-catalog --expect-key-sounds --expect-key-sound-gains --expect-merged-shapes
+            --expect-emoji-catalog --expect-emoji-bases --expect-key-sounds --expect-key-sound-gains --expect-merged-shapes
 
       - name: Name the development IPA
         id: package

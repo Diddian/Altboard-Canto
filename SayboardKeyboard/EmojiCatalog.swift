@@ -5,6 +5,7 @@ struct EmojiCatalogEntry: Identifiable, Sendable {
   let name: String
   let emoji: String
   var keywords = ""
+  var baseEmoji: String? = nil
   var id: String { self.emoji }
 }
 
@@ -18,41 +19,52 @@ enum EmojiCatalog {
     let values = contents.split(separator: "\n").dropFirst().compactMap {
       line -> EmojiCatalogEntry? in
       let fields = line.split(separator: "\t", omittingEmptySubsequences: false)
-      guard (3...4).contains(fields.count), !fields[2].isEmpty else { return nil }
+      guard (3...5).contains(fields.count), !fields[2].isEmpty else { return nil }
       return EmojiCatalogEntry(
         group: String(fields[0]),
         name: String(fields[1]),
         emoji: String(fields[2]),
-        keywords: fields.count == 4 ? String(fields[3]) : ""
+        keywords: fields.count >= 4 ? String(fields[3]) : "",
+        baseEmoji: fields.count == 5 && !fields[4].isEmpty ? String(fields[4]) : nil
       )
     }
     FeatureDiagnostics.record(.keyboardEmoji, values.isEmpty ? .fallback : .ready)
     return values.isEmpty ? fallback : values
   }()
 
-  private static let skinToneScalars = Set(0x1F3FB...0x1F3FF)
+  // Every new catalogue row carries the exact neutral RGI glyph. Keep a
+  // compatibility path for older 3/4-column catalogues and fallback assets.
+  private static let canonicalBaseByGlyph: [String: String] = {
+    let glyphs = Set(entries.map(\.emoji))
+    return entries.reduce(into: [:]) { index, entry in
+      if let base = entry.baseEmoji, glyphs.contains(base),
+         EmojiToneIdentity.uniformPreference(for: base) == 0 {
+        index[entry.emoji] = base
+      } else {
+        index[entry.emoji] = EmojiToneIdentity.legacyBase(entry.emoji)
+      }
+    }
+  }()
 
-  private static func normalizedBase(_ emoji: String) -> String {
-    String(String.UnicodeScalarView(
-      emoji.unicodeScalars.filter { !skinToneScalars.contains(Int($0.value)) }
-    ))
+  private static func canonicalBase(_ emoji: String) -> String {
+    canonicalBaseByGlyph[emoji] ?? EmojiToneIdentity.legacyBase(emoji)
   }
 
   static let baseEntries: [EmojiCatalogEntry] = {
     var visited = Set<String>()
     return entries.compactMap { entry in
-      let base = normalizedBase(entry.emoji)
+      let base = canonicalBase(entry.emoji)
       guard visited.insert(base).inserted else { return nil }
       return variantsByBase[base]?.first(where: { $0.emoji == base }) ?? entry
     }
   }()
 
   private static let variantsByBase: [String: [EmojiCatalogEntry]] = {
-    Dictionary(grouping: entries) { normalizedBase($0.emoji) }
+    Dictionary(grouping: entries) { canonicalBase($0.emoji) }
   }()
 
   static func skinVariants(for emoji: String) -> [EmojiCatalogEntry] {
-    let variants = variantsByBase[normalizedBase(emoji)] ?? []
+    let variants = variantsByBase[canonicalBase(emoji)] ?? []
     guard variants.count > 1 else { return [] }
     return variants
   }
@@ -69,22 +81,14 @@ enum EmojiCatalog {
   }
 
   static func emoji(_ base: String, withTone tone: Int) -> String {
-    let normalized = normalizedBase(base)
-    let fallback = variantsByBase[normalized]?.first(where: { $0.emoji == normalized })?.emoji ?? base
-    guard tone > 0, tone <= 5 else { return fallback }
-    let modifier = UInt32(0x1F3FA + tone)
-    return skinVariants(for: base).first {
-      $0.emoji.unicodeScalars.contains { $0.value == modifier }
-    }?.emoji ?? fallback
+    let canonical = canonicalBase(base)
+    let variants = variantsByBase[canonical] ?? []
+    let fallback = variants.first(where: { $0.emoji == canonical })?.emoji ?? base
+    return EmojiToneIdentity.resolvePreferredTone(base: fallback, variants: variants.map(\.emoji), tone: tone)
   }
 
-  static func selectedTone(for emoji: String) -> Int {
-    for scalar in emoji.unicodeScalars {
-      if (0x1F3FB...0x1F3FF).contains(Int(scalar.value)) {
-        return Int(scalar.value) - 0x1F3FA
-      }
-    }
-    return 0
+  static func selectedTone(for emoji: String) -> Int? {
+    EmojiToneIdentity.uniformPreference(for: emoji)
   }
 
   static let categories = [

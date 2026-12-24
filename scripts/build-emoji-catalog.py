@@ -80,6 +80,60 @@ def parse_catalog(source: str) -> list[tuple[str, str, str]]:
     return rows
 
 
+SKIN_TONES = frozenset(range(0x1F3FB, 0x1F400))
+TONE_SUFFIX = re.compile(
+    r"(?:: |, )(?:light|medium-light|medium|medium-dark|dark) skin tone"
+    r"(?:, (?:light|medium-light|medium|medium-dark|dark) skin tone)*$"
+)
+
+
+def has_skin_tone(glyph: str) -> bool:
+    return any(ord(scalar) in SKIN_TONES for scalar in glyph)
+
+
+def neutral_scalar_key(glyph: str) -> str:
+    # RGI unmodified emoji often require FE0F; modifier forms do not.
+    return "".join(s for s in glyph if ord(s) not in SKIN_TONES and s != "\ufe0f")
+
+
+def canonical_tone_bases(rows: list[tuple[str, str, str]]) -> dict[str, str]:
+    """Resolve every exact RGI glyph to a real neutral glyph in the same catalogue.
+
+    The scalar key covers ordinary tone sequences. Expanded multi-person
+    sequences (e.g. mixed-tone handshake) use an exact official Unicode name
+    when the unmodified glyph is a shorter legacy sequence. Never invent a
+    glyph by stripping modifiers/variation selectors for insertion.
+    """
+    neutral_by_key: dict[tuple[str, str], str] = {}
+    neutral_by_name: dict[tuple[str, str], str] = {}
+    for group, name, glyph in rows:
+        if has_skin_tone(glyph):
+            continue
+        for index, key in ((neutral_by_key, (group, neutral_scalar_key(glyph))),
+                           (neutral_by_name, (group, name))):
+            if key in index and index[key] != glyph:
+                raise ValueError(f"Ambiguous neutral emoji: {group}, {name}")
+            index[key] = glyph
+
+    result = {}
+    for group, name, glyph in rows:
+        if not has_skin_tone(glyph):
+            result[glyph] = glyph
+            continue
+        neutral = neutral_by_key.get((group, neutral_scalar_key(glyph)))
+        if neutral is None:
+            # Expanded gender-neutral kiss/couple names spell out "person,
+            # person"; their legacy base name omits that suffix.
+            stem = TONE_SUFFIX.sub("", name)
+            neutral = neutral_by_name.get((group, stem))
+            if neutral is None and stem.endswith(": person, person"):
+                neutral = neutral_by_name.get((group, stem.removesuffix(": person, person")))
+        if neutral is None:
+            raise ValueError(f"No unique neutral emoji for {group}, {name}")
+        result[glyph] = neutral
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", help="Optional local emoji-test.txt fixture")
@@ -93,14 +147,15 @@ def main() -> None:
     entries = parse_catalog(source)
     if not args.input and len(entries) < 3000:
         raise ValueError(f"Incomplete emoji catalogue: {len(entries)} entries")
+    bases = canonical_tone_bases(entries)
     output = pathlib.Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     keywords = load_keywords(args.cldr_dir) if not args.input or args.cldr_dir else {}
     with output.open("w", encoding="utf-8") as file:
-        file.write("group\tname\temoji\tkeywords\n")
+        file.write("group\tname\temoji\tkeywords\tbase\n")
         for group, name, emoji in entries:
             annotations = " | ".join(sorted(keywords.get(emoji.replace("\ufe0f", ""), ())))
-            file.write(f"{group}\t{name}\t{emoji}\t{annotations}\n")
+            file.write(f"{group}\t{name}\t{emoji}\t{annotations}\t{bases[emoji]}\n")
     if not args.input:
         license_text = (DATA_DIR / "UnicodeLicense.txt").read_text(encoding="utf-8")
         if "UNICODE LICENSE V3" not in license_text:

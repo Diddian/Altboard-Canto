@@ -12,6 +12,58 @@ SPEC.loader.exec_module(MOD)
 
 
 class EmojiCatalogTests(unittest.TestCase):
+    def test_full_unicode_catalog_has_one_neutral_base_per_tone_family(self):
+        rows = MOD.parse_catalog((ROOT / "scripts/data/emoji-test-17.0.txt").read_text())
+        bases = MOD.canonical_tone_bases(rows)
+        tones = lambda glyph: [ord(c) - 0x1F3FA for c in glyph if 0x1F3FB <= ord(c) <= 0x1F3FF]
+        neutral = {glyph for _, _, glyph in rows if not tones(glyph)}
+        self.assertEqual(len(bases), 3944)
+        self.assertEqual(set(bases.values()), neutral)
+        self.assertEqual(len(neutral), 1914)
+        self.assertEqual(list(dict.fromkeys(bases.values())), [g for _, _, g in rows if g in neutral])
+        self.assertTrue(all(bases[glyph] == glyph for glyph in neutral))
+        families = {}
+        for glyph, base in bases.items():
+            families.setdefault(base, []).append(glyph)
+        self.assertEqual(sum(len(items) == 26 for items in families.values()), 19)
+        self.assertEqual(max(map(len, families.values())), 26)
+        for base, glyphs in families.items():
+            if len(glyphs) == 1:
+                continue
+            for tone in range(1, 6):
+                uniform = [g for g in glyphs if tones(g) and set(tones(g)) == {tone}]
+                self.assertEqual(len(uniform), 1, (base, tone))
+            self.assertEqual(len({tuple(tones(g)) for g in glyphs}), len(glyphs))
+        for toned, base in [("✌🏻", "✌️"), ("🖐🏽", "🖐️"), ("🕵🏿‍♀️", "🕵️‍♀️"),
+                            ("🫱🏻‍🫲🏿", "🤝"), ("👩🏻‍🤝‍👩🏿", "👭"),
+                            ("🧑🏻‍❤️‍💋‍🧑🏿", "💏"), ("🧑🏻‍❤️‍🧑🏿", "💑"),
+                            ("🧑🏻‍🐰‍🧑🏿", "👯"), ("🧑🏻‍🫯‍🧑🏿", "🤼")]:
+            self.assertEqual(bases[toned], base)
+
+    def test_tone_base_builder_fails_closed_for_unpaired_or_ambiguous_neutral(self):
+        with self.assertRaisesRegex(ValueError, "No unique neutral"):
+            MOD.canonical_tone_bases([("People", "person: light skin tone", "🧑🏻")])
+        with self.assertRaisesRegex(ValueError, "Ambiguous neutral"):
+            MOD.canonical_tone_bases([("People", "person", "🧑"), ("People", "person", "👨")])
+
+    def test_tone_metadata_is_emitted_and_used_by_actual_catalog(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = pathlib.Path(temp)
+            source = path / "emoji-test.txt"
+            source.write_text("# group: People & Body\n270C FE0F ; fully-qualified # ✌️ E0.6 victory hand\n270C 1F3FB ; fully-qualified # ✌🏻 E1.0 victory hand: light skin tone\n")
+            output = path / "catalog.tsv"
+            subprocess.run(["python3", str(ROOT / "scripts/build-emoji-catalog.py"),
+                            "--input", str(source), "--output", str(output)], check=True)
+            rows = output.read_text().splitlines()
+            self.assertEqual(rows[0], "group\tname\temoji\tkeywords\tbase")
+            self.assertEqual(rows[2].split("\t")[-1], "✌️")
+        catalog = (ROOT / "SayboardKeyboard/EmojiCatalog.swift").read_text()
+        self.assertIn("fields.count == 5", catalog)
+        self.assertIn("canonicalBaseByGlyph", catalog)
+        self.assertIn("EmojiToneIdentity.uniformPreference", catalog)
+        self.assertIn("EmojiToneIdentity.resolvePreferredTone", catalog)
+        self.assertIn("EmojiToneIdentity", (ROOT / "scripts/verify-emoji-tone-identity.swift").read_text())
+
     def test_keyword_index_combines_locale_and_selector_variants(self):
         english = """<ldml><annotations>
           <annotation cp="😄">smile | grin</annotation>

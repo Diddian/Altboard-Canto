@@ -113,6 +113,31 @@ class IPABundleTests(unittest.TestCase):
             result = MOD.inspect_ipa(ipa, expect_emoji_catalog=True, min_entries=1, min_emoji=2)
             self.assertEqual(result["emoji_entries"], 2)
 
+    def test_canonical_emoji_metadata_accepts_empty_keywords_and_exact_bases(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipa = fixture(tmp, unicode_license=True)
+            with zipfile.ZipFile(ipa, "a") as out:
+                out.writestr(MOD.EMOJI, "group\tname\temoji\tkeywords\tbase\nPeople\tpeace\t✌️\t\t✌️\nPeople\tpeace: light skin tone\t✌🏻\t\t✌️\n")
+            result = MOD.inspect_ipa(ipa, expect_emoji_bases=True, min_entries=1, min_emoji=2)
+            self.assertEqual(result["emoji_entries"], 2)
+            self.assertEqual(result["emoji_base_groups"], 1)
+
+    def test_new_build_rejects_stale_emoji_metadata_schema(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipa = fixture(tmp, legacy=True, unicode_license=True)
+            with self.assertRaisesRegex(MOD.BundleValidationError, "canonical Emoji base metadata"):
+                MOD.inspect_ipa(ipa, expect_emoji_bases=True, min_entries=1, min_emoji=1)
+
+    def test_invalid_canonical_emoji_metadata_does_not_pass_artifact_gate(self):
+        for base, group in (("✌🏻", "People"), ("✌️", "Symbols"), ("👋", "People")):
+            with self.subTest(base=base, group=group), tempfile.TemporaryDirectory() as tmp:
+                ipa = fixture(tmp, unicode_license=True)
+                with zipfile.ZipFile(ipa, "a") as out:
+                    out.writestr(MOD.EMOJI, "group\tname\temoji\tkeywords\tbase\nPeople\tpeace\t✌️\t\t✌️\nPeople\twaving hand\t👋\t\t👋\n"
+                                 + f"{group}\tpeace: light skin tone\t✌🏻\t\t{base}\n")
+                with self.assertRaisesRegex(MOD.BundleValidationError, "Invalid canonical Emoji base"):
+                    MOD.inspect_ipa(ipa, expect_emoji_bases=True, min_entries=1, min_emoji=2)
+
     def test_sound_gain_assets_required_in_both_bundles(self):
         with tempfile.TemporaryDirectory() as tmp:
             ipa = fixture(tmp)
