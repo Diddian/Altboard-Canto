@@ -13,6 +13,7 @@ struct KeyboardLayoutPreview: View {
   static let keyFill = Color(uiColor: KeyboardPalette.keyFill)
 
   let kind: KeyboardKind
+  @State private var cantonesePreview = KeyboardCantonesePreviewState.read()
   var microphoneLayout: MicrophoneKeyboardLayout = .defaultLayout
   @AppStorage(SharedKey.keyboardShowGlobeKey, store: AppGroup.sharedDefaults ?? .standard)
   private var showExtraGlobeKey = false
@@ -60,6 +61,11 @@ struct KeyboardLayoutPreview: View {
            height: Self.size(for: self.kind, microphoneLayout: self.microphoneLayout).height,
            alignment: self.compact ? .center : .top)
     .background(Self.backdrop)
+    .onAppear { self.cantonesePreview = KeyboardCantonesePreviewState.read() }
+    .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+      let current = KeyboardCantonesePreviewState.read()
+      if self.cantonesePreview != current { self.cantonesePreview = current }
+    }
     .accessibilityHidden(true)
   }
 
@@ -174,6 +180,9 @@ struct KeyboardLayoutPreview: View {
           self.symbolKey("globe", width: 38)
         }
         if self.showSettingsKey { self.symbolKey("gearshape", width: 38) }
+        if self.cantonesePreview.available {
+          KeyboardCantonesePreviewBadge(state: self.cantonesePreview, width: 38)
+        }
         if self.showOutputKey { self.outputKey(width: 38) }
         if self.showsAI {
           self.symbolKey("sparkles", width: 38)
@@ -184,16 +193,22 @@ struct KeyboardLayoutPreview: View {
       }
       .padding(.horizontal, Self.edgeInset)
       .frame(height: Self.keyHeight)
-      self.characterRow(self.letters[0], inset: 6.67)
-      self.characterRow(self.letters[1], inset: 28)
-      HStack(spacing: Self.keySpacing) {
-        self.symbolKey("shift", width: 48)
-        ForEach(self.letters[2], id: \.self) { key in
-          self.textKey(key, width: nil)
+      if self.cantonesePreview.mode == .stroke {
+        KeyboardStrokePreviewGrid(interactive: false)
+      } else {
+        VStack(spacing: Self.rowSpacing) {
+          self.characterRow(self.letters[0], inset: 6.67)
+          self.characterRow(self.letters[1], inset: 28)
+          HStack(spacing: Self.keySpacing) {
+            self.symbolKey("shift", width: 48)
+            ForEach(self.letters[2], id: \.self) { key in
+              self.textKey(key, width: nil)
+            }
+            self.symbolKey("delete.left", width: 48)
+          }
+          .padding(.horizontal, KeyboardLayoutGeometry.alphabetSpecialRowInset)
         }
-        self.symbolKey("delete.left", width: 48)
       }
-      .padding(.horizontal, KeyboardLayoutGeometry.alphabetSpecialRowInset)
       HStack(spacing: Self.keySpacing) {
         self.textKey("?123", width: 48, size: 16)
         self.emojiKey(width: 48)
@@ -256,6 +271,11 @@ struct KeyboardLayoutPreview: View {
       .frame(maxWidth: width ?? .infinity)
       .frame(width: width, height: Self.keyHeight)
       .background(Self.keyFill, in: RoundedRectangle(cornerRadius: Self.keyRadius, style: .continuous))
+    .overlay(alignment: .topTrailing) {
+      if self.kind == .alphabetic {
+        KeyboardPreviewRadicalHint(key: text, mode: self.cantonesePreview.mode)
+      }
+    }
   }
 
   @ViewBuilder

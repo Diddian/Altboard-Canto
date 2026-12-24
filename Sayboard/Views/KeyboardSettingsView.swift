@@ -132,6 +132,7 @@ private struct KeyboardTestPreview: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ObservedObject private var sensoryPulse = KeyboardSensoryPulse.shared
   @State private var previewUppercase = false
+  @State private var cantonesePreview = KeyboardCantonesePreviewState.read()
   let kind: KeyboardKind
   let microphoneLayout: MicrophoneKeyboardLayout
   let letterArrangement: LetterKeyArrangement
@@ -164,19 +165,23 @@ private struct KeyboardTestPreview: View {
         self.alphabetToolbar
           .padding(.top, KeyboardLayoutGeometry.alphabetToolbarTopInset)
           .padding(.bottom, KeyboardLayoutGeometry.alphabetToolbarBottomInset)
-        VStack(spacing: KeyboardLayoutGeometry.alphabetRowSpacing) {
-          self.letterRow(self.letterArrangement.rows[0], inset: KeyboardLayoutGeometry.alphabetEdgeInset)
-          self.letterRow(self.letterArrangement.rows[1], inset: KeyboardLayoutGeometry.alphabetSecondInset)
-          HStack(spacing: KeyboardLayoutGeometry.alphabetSpecialGap) {
-            self.shiftPreview
-            HStack(spacing: 6) {
-              ForEach(self.letterArrangement.rows[2], id: \.self) { self.letter($0) }
+        if self.cantonesePreview.mode == .stroke {
+          KeyboardStrokePreviewGrid(interactive: true)
+        } else {
+          VStack(spacing: KeyboardLayoutGeometry.alphabetRowSpacing) {
+            self.letterRow(self.letterArrangement.rows[0], inset: KeyboardLayoutGeometry.alphabetEdgeInset)
+            self.letterRow(self.letterArrangement.rows[1], inset: KeyboardLayoutGeometry.alphabetSecondInset)
+            HStack(spacing: KeyboardLayoutGeometry.alphabetSpecialGap) {
+              self.shiftPreview
+              HStack(spacing: 6) {
+                ForEach(self.letterArrangement.rows[2], id: \.self) { self.letter($0) }
+              }
+              self.key("delete.left", width: 50)
             }
-            self.key("delete.left", width: 50)
+            .padding(.horizontal, 6.67)
           }
-          .padding(.horizontal, 6.67)
+          .padding(.top, 0)
         }
-        .padding(.top, 0)
         self.alphabetBottomRow.padding(.top, KeyboardLayoutGeometry.alphabetRowSpacing)
       } else if self.kind == .extended {
         HStack(spacing: 6) {
@@ -249,6 +254,11 @@ private struct KeyboardTestPreview: View {
     .background(Color(uiColor: KeyboardPalette.backdrop),
                 in: RoundedRectangle(cornerRadius: KeyboardLayoutGeometry.topCornerRadius,
                                      style: .continuous))
+    .onAppear { self.cantonesePreview = KeyboardCantonesePreviewState.read() }
+    .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+      let current = KeyboardCantonesePreviewState.read()
+      if self.cantonesePreview != current { self.cantonesePreview = current }
+    }
     .animation(self.reduceMotion ? nil : .easeInOut(duration: 0.15), value: self.microphoneLayout)
     .sensoryFeedback(.selection, trigger: self.sensoryPulse.count)
     .accessibilityElement(children: .contain)
@@ -256,18 +266,29 @@ private struct KeyboardTestPreview: View {
   }
 
   private var alphabetToolbar: some View {
-    HStack(spacing: 6) {
-      if self.showExtraGlobeKey || self.systemSwitchRequired { self.key("globe", width: 48) }
-      if self.showSettingsKey { self.key("gearshape", width: 48) }
-      if self.showOutputLanguageButton { self.translatePreview(width: 48) }
-      if self.showsAI {
-        self.key("sparkles", width: 48)
-          .opacity(self.hasUsableLLMModel ? 1 : 0.42)
+    GeometryReader { geometry in
+      let count = (self.showExtraGlobeKey || self.systemSwitchRequired ? 1 : 0)
+        + (self.showSettingsKey ? 1 : 0) + (self.cantonesePreview.available ? 1 : 0)
+        + (self.showOutputLanguageButton ? 1 : 0) + (self.showsAI ? 1 : 0)
+      let mic = KeyboardLayoutGeometry.alphabetMicWidth
+      let side = min(48, max(0, (geometry.size.width - mic - 15.34
+        - CGFloat(count + 1) * 6) / CGFloat(max(1, count))))
+      HStack(spacing: 6) {
+        if self.showExtraGlobeKey || self.systemSwitchRequired { self.key("globe", width: side) }
+        if self.showSettingsKey { self.key("gearshape", width: side) }
+        if self.cantonesePreview.available {
+          KeyboardCantonesePreviewBadge(state: self.cantonesePreview, width: side)
+        }
+        if self.showOutputLanguageButton { self.translatePreview(width: side) }
+        if self.showsAI {
+          self.key("sparkles", width: side)
+            .opacity(self.hasUsableLLMModel ? 1 : 0.42)
+        }
+        Spacer(minLength: 2)
+        self.key("mic.fill", width: mic, capsule: true)
       }
-      Spacer(minLength: 2)
-      self.key("mic.fill", width: KeyboardLayoutGeometry.alphabetMicWidth, capsule: true)
+      .padding(.horizontal, 6.67)
     }
-    .padding(.horizontal, 6.67)
     .frame(height: 45)
   }
 
@@ -310,6 +331,9 @@ private struct KeyboardTestPreview: View {
         .frame(height: 45)
         .background(Color(uiColor: KeyboardPalette.keyFill),
                     in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+          KeyboardPreviewRadicalHint(key: title, mode: self.cantonesePreview.mode)
+        }
     }
     .buttonStyle(.plain)
     .accessibilityLabel(title + " preview")

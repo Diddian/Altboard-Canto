@@ -1006,7 +1006,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('self.symbolKey("sparkles", width: 38)', phone)
         self.assertNotIn("self.showGlobeKey", settings)
         self.assertEqual(settings.count('if self.systemSwitchRequired && !self.showExtraGlobeKey'), 1)
-        self.assertIn('self.key("globe", width: 48)', settings)
+        self.assertIn('self.key("globe", width: side)', settings)
         self.assertIn("else if self.keyboardState.showAIButton", alphabet)
         self.assertIn("Output language unavailable. Open AltCanto Board", alphabet)
         self.assertIn("AI actions unavailable. Open AltCanto Board", alphabet)
@@ -1331,7 +1331,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("var needsInputModeSwitchKey: Bool", config)
         self.assertIn("if self.keyboardState.showsGlobeButton", keyboard)
         self.assertIn('iconName = "globe"', native)
-        self.assertIn('self.key("globe", width: 48)', preview)
+        self.assertIn('self.key("globe", width: side)', preview)
         bottom = keyboard.split("struct KeyboardBottomRow: View", 1)[1]
         emoji = bottom.split("if let openEmoji = self.onEmojiAction", 1)[1].split(
             "} else if self.keyboardState.showsGlobeButton", 1
