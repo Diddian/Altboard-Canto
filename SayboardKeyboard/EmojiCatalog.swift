@@ -166,6 +166,59 @@ enum EmojiCatalog {
     }.prefix(limit - initial.count).map { $0.entry })
   }
 
+  // Picker-only fallback. Keep direct emoji/region matches authoritative; the
+  // optional Cantonese dictionary is consulted only when no direct match exists.
+  // Search Space is a syllable separator (the IME itself accepts compact codes).
+  private static let pickerLimit = 700
+
+  static func pickerSearch(
+    _ text: String, cantoneseEnabled: Bool, romanizedWords: (String, Int) -> [String]
+  ) -> [EmojiCatalogEntry] {
+    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return [] }
+    let direct = search(query, group: nil, limit: pickerLimit)
+    guard direct.isEmpty, cantoneseEnabled,
+          let normalized = normalizedRomanizedQuery(query) else { return direct }
+
+    var seen = Set<String>()
+    var matches = [EmojiCatalogEntry]()
+    for word in romanizedWords(normalized, 6).prefix(6) where !word.isEmpty {
+      // Keep the existing dictionary/candidate order and exact-glyph identity.
+      // Bound the *combined* result, not each candidate independently.
+      for entry in search(word, group: nil, limit: pickerLimit) {
+        guard seen.insert(entry.emoji).inserted else { continue }
+        matches.append(entry)
+        if matches.count == pickerLimit { return matches }
+      }
+    }
+    return matches
+  }
+
+  private static func normalizedRomanizedQuery(_ query: String) -> String? {
+    guard query.utf8.count <= 48, query.allSatisfy(\.isASCII) else { return nil }
+    var normalized = ""
+    var letterCount = 0
+    var toneCanFollow = false
+    for character in query.lowercased() {
+      if character.isASCII && character.isLetter {
+        normalized.append(character)
+        letterCount += 1
+        toneCanFollow = true
+      } else if character == " " {
+        // Spaces are allowed between syllables, without changing the displayed
+        // text or inserting anything in the host document.
+        toneCanFollow = false
+      } else if "123456".contains(character), toneCanFollow {
+        normalized.append(character)
+        toneCanFollow = false
+      } else {
+        return nil
+      }
+    }
+    guard (3...24).contains(letterCount), normalized.count <= 30 else { return nil }
+    return normalized
+  }
+
   private static let baseEntryByGlyph: [String: EmojiCatalogEntry] = {
     Dictionary(baseEntries.map { ($0.emoji, $0) }, uniquingKeysWith: { first, _ in first })
   }()

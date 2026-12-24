@@ -405,6 +405,18 @@ jobs:
           python3 -m unittest discover -s scripts -p 'test_keyboard_safety_contract.py'
           python3 -m unittest discover -s scripts -p 'test_emoji_catalog.py'
           python3 -m unittest discover -s scripts -p 'test_ipa_bundle.py'
+          mkdir -p "$RUNNER_TEMP/emoji-picker-check"
+          cp EmojiResources/emoji_catalog.tsv JyutpingResources/jyutping.sqlite3 "$RUNNER_TEMP/emoji-picker-check/"
+          swiftc -O -swift-version 6 -lsqlite3 -o "$RUNNER_TEMP/emoji-picker-check/verify" \
+            Shared/LanguagePriority.swift Shared/LatinWordSuggestionPolicy.swift Shared/LatinTypoPolicy.swift \
+            SayboardKeyboard/EmojiTypingIndex.swift SayboardKeyboard/EmojiRecentsStore.swift \
+            SayboardKeyboard/EmojiToneIdentity.swift SayboardKeyboard/EmojiCatalog.swift \
+            Shared/KeyboardKind.swift Shared/ChineseInputMode.swift Shared/CantoneseRomanizationVariants.swift \
+            Shared/CantoneseSyllableEditing.swift Shared/CantoneseSchemePreference.swift \
+            Shared/ConfirmedChoiceLearning.swift Shared/CantoneseNgramDecoder.swift \
+            SayboardKeyboard/DictionaryStatementCache.swift SayboardKeyboard/JyutpingDictionary.swift \
+            scripts/verify-emoji-picker-search.swift
+          "$RUNNER_TEMP/emoji-picker-check/verify"
           swiftc -o "$RUNNER_TEMP/punctuation-smoke" \
             Shared/ChinesePunctuationPolicy.swift scripts/verify-chinese-punctuation.swift
           "$RUNNER_TEMP/punctuation-smoke"

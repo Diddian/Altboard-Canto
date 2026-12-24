@@ -100,16 +100,11 @@ struct EmojiKeyboardView: View {
   }
 
   private func results(for text: String) -> [EmojiCatalogEntry] {
-    let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !query.isEmpty else { return [] }
-    let direct = EmojiCatalog.search(query, group: nil)
-    guard direct.isEmpty, (3...24).contains(query.count),
-          query.allSatisfy({ $0.isASCII && $0.isLetter }),
-          SharedSettings().preferredTypingLanguages.contains("yue") else { return direct }
-    var seen = Set<String>()
-    return JyutpingDictionary.shared.candidates(for: query, limit: 6).flatMap {
-      EmojiCatalog.search($0.text, group: nil)
-    }.filter { seen.insert($0.emoji).inserted }
+    EmojiCatalog.pickerSearch(
+      text, cantoneseEnabled: SharedSettings().preferredTypingLanguages.contains("yue")
+    ) { query, limit in
+      JyutpingDictionary.shared.candidates(for: query, limit: limit).map(\.text)
+    }
   }
 
   private var emojiPager: some View {

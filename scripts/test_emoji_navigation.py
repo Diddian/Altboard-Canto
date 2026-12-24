@@ -106,12 +106,29 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn("? 116.kbScaled : .infinity", toolbar)
         self.assertIn("self.refreshSearchShift()", toolbar)
         self.assertIn("SentenceCapitalization.shouldUseUppercase(after: self.search)", self.emoji)
-        self.assertIn("JyutpingDictionary.shared.candidates(for: query, limit: 6)", self.emoji)
+        self.assertIn("EmojiCatalog.pickerSearch(", self.emoji)
+        self.assertIn("JyutpingDictionary.shared.candidates(for: query, limit: limit)", self.emoji)
         suggestions = self.emoji.split("private var searchSuggestions:", 1)[1].split(
             "private var searchKeypad:", 1
         )[0]
         self.assertIn("self.searchResults.prefix(12)", suggestions)
         self.assertIn("self.selectEmoji(emoji)", suggestions)
+
+    def test_romanized_search_preserves_direct_results_and_bounds_the_fallback(self):
+        picker = source("SayboardKeyboard/EmojiCatalog.swift")
+        self.assertIn("static func pickerSearch(", picker)
+        method = picker.split("static func pickerSearch(", 1)[1].split(
+            "private static func normalizedRomanizedQuery", 1
+        )[0]
+        self.assertIn("direct.isEmpty, cantoneseEnabled", method)
+        self.assertIn("normalizedRomanizedQuery(query)", method)
+        self.assertIn("romanizedWords(normalized, 6).prefix(6)", method)
+        self.assertIn("if matches.count == pickerLimit { return matches }", method)
+        self.assertNotIn(".flatMap", method)
+        self.assertIn("self.searchResults = self.results(for: query)", self.emoji)
+        result = function(self.emoji, "results")
+        self.assertIn("preferredTypingLanguages.contains(\"yue\")", result)
+        self.assertNotIn("self.proxy", result)
 
     def test_touch_accessibility_and_diagnostics_use_existing_owners(self):
         cell = self.emoji.split("private struct EmojiTouchCell:", 1)[1]
