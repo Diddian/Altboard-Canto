@@ -56,6 +56,27 @@ enum ConversationTurnPolicy {
     return cantoneseMarkers.contains(where: { text.contains($0) }) ? "yue" : detected
   }
 
+  struct PresentationLanguage: Equatable {
+    let code: String
+    let isTranslation: Bool
+  }
+
+  /// The badge describes the text being shown, never the next-turn picker.
+  static func presentationLanguage(turn: ConversationTurn?, receiver: Bool,
+                                   showingLiveSource: Bool, liveLanguage: String?) -> PresentationLanguage? {
+    if showingLiveSource {
+      return liveLanguage.map { PresentationLanguage(code: $0, isTranslation: false) }
+    }
+    guard let turn else { return nil }
+    if receiver && !turn.targetCode.isEmpty {
+      guard !(turn.translatedText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+      return PresentationLanguage(code: turn.targetCode, isTranslation: true)
+    }
+    guard !turn.sourceText.isEmpty else { return nil }
+    return sourceLanguage(for: turn.sourceText, detected: turn.detectedLanguageCode)
+      .map { PresentationLanguage(code: $0, isTranslation: false) }
+  }
+
   static func canRecoverAudio(frameCount: Int64, sampleRate: Double) -> Bool {
     guard frameCount >= 0, sampleRate.isFinite, sampleRate > 0 else { return false }
     return Double(frameCount) / sampleRate <= maximumRecoverySeconds

@@ -316,7 +316,9 @@ final class ConversationCoordinator: ObservableObject {
       defer { self.processing = false }
       guard let coordinator = service.llmCoordinator,
             coordinator.downloadService?.hasUsableModel == true else {
-        self.status = "Select a downloaded Text Model to translate."
+        self.status = turn.translatedText?.isEmpty == false
+          ? "Previous translation retained. Select a downloaded Text Model to translate."
+          : "Select a downloaded Text Model to translate."
         return
       }
       self.status = "Retrying translation…"
@@ -338,7 +340,13 @@ final class ConversationCoordinator: ObservableObject {
         self.turns[index].status = .translated
         self.status = "Translation ready"
       } else {
-        self.status = coordinator.lastVoiceOutputIssue ?? "Translation still unavailable. Original saved."
+        let detail = coordinator.lastVoiceOutputIssue ?? "Translation still unavailable. Original saved."
+        if turn.translatedText?.isEmpty == false {
+          self.status = "Previous translation retained. " + detail
+        } else {
+          self.turns[index].status = .translationFailed
+          self.status = detail
+        }
       }
       _ = self.persistDraft()
       return

@@ -31,11 +31,51 @@ struct MeetingRecord: Codable, Identifiable {
   var sequenceNumber: Int? = nil
   var translatedTranscript: String? = nil
   var translatedLanguageCode: String? = nil
+  var translatedFingerprint: String? = nil
+  var translatedConfiguration: String? = nil
   var translationDraftText: String? = nil
   var translationDraftConfiguration: String? = nil
   var translationDraftFingerprint: String? = nil
   var translationDraftNextChunk: Int? = nil
   var conversationTurns: [ConversationTurn]? = nil
+
+  struct TranslationIdentity {
+    let sourceFingerprint: String
+    let configuration: String
+    let language: String
+  }
+
+  func translationIdentity(for options: VoiceOutputConfiguration) -> TranslationIdentity {
+    TranslationIdentity(
+      sourceFingerprint: MeetingTranslationPolicy.sourceFingerprint(self.transcript),
+      configuration: MeetingTranslationPolicy.configurationKey(
+        target: options.target.rawValue, customLanguage: options.customLanguage,
+        register: options.register.rawValue, cleanupEnabled: options.cleanupEnabled,
+        punctuationEnabled: options.punctuationEnabled
+      ),
+      language: PreferredVoiceLanguages.currentCode(target: options.target, custom: options.customLanguage)
+    )
+  }
+
+  func matchesSavedTranslation(_ identity: TranslationIdentity) -> Bool {
+    MeetingTranslationPolicy.hasMatchingSavedOutput(
+      self.translatedTranscript, savedLanguage: self.translatedLanguageCode,
+      targetLanguage: identity.language, savedFingerprint: self.translatedFingerprint,
+      sourceFingerprint: identity.sourceFingerprint, savedConfigurationKey: self.translatedConfiguration,
+      configurationKey: identity.configuration
+    )
+  }
+
+  func matchesTranslationDraft(_ identity: TranslationIdentity) -> Bool {
+    guard self.translationDraftNextChunk != nil else { return false }
+    return MeetingTranslationPolicy.canResume(
+      sourceFingerprint: identity.sourceFingerprint, configurationKey: identity.configuration,
+      savedFingerprint: self.translationDraftFingerprint, savedConfigurationKey: self.translationDraftConfiguration,
+      processedChunks: self.translationDraftNextChunk,
+      totalChunks: MeetingTranslationPolicy.chunks(self.transcript).count,
+      savedTranslation: self.translationDraftText
+    )
+  }
 
   var totalDuration: TimeInterval {
     self.parts.reduce(0) { $0 + $1.duration }
@@ -388,23 +428,12 @@ final class MeetingRecordingCoordinator: ObservableObject {
       self.translationStatus = "The meeting has no transcript to translate."
       return
     }
-    let fingerprint = MeetingTranslationPolicy.sourceFingerprint(
-      self.records[index].transcript
-    )
-    let configuration = [
-      options.target.rawValue, options.customLanguage, options.register.rawValue,
-      options.cleanupEnabled ? "clean" : "raw",
-      options.punctuationEnabled ? "punct" : "plain"
-    ].joined(separator: "|")
-    let language = PreferredVoiceLanguages.currentCode(
-      target: options.target, custom: options.customLanguage
-    )
-    if self.records[index].translationDraftNextChunk == nil &&
-       MeetingTranslationPolicy.hasMatchingSavedOutput(
-         self.records[index].translatedTranscript,
-         savedLanguage: self.records[index].translatedLanguageCode,
-         targetLanguage: language
-       ) {
+    let identity = self.records[index].translationIdentity(for: options)
+    let fingerprint = identity.sourceFingerprint
+    let configuration = identity.configuration
+    let language = identity.language
+    if self.records[index].matchesSavedTranslation(identity) &&
+       !self.records[index].matchesTranslationDraft(identity) {
       self.translationStatus = ""
       return
     }
@@ -443,6 +472,12 @@ final class MeetingRecordingCoordinator: ObservableObject {
                 let position = self.records.firstIndex(where: { $0.id == id })
           else { return false }
           var updated = self.records[position]
+          guard updated.translationDraftFingerprint == fingerprint,
+                updated.translationDraftConfiguration == configuration,
+                updated.translationDraftNextChunk == next - 1 else {
+            self.translationStatus = "Saved translation progress changed. Previous translation retained."
+            return false
+          }
           updated.translationDraftText = MeetingTranslationPolicy.combined(
             updated.translationDraftText, next: translated
           )
@@ -459,8 +494,20 @@ final class MeetingRecordingCoordinator: ObservableObject {
       if completed, !Task.isCancelled,
          let position = self.records.firstIndex(where: { $0.id == id }) {
         var finished = self.records[position]
+        guard finished.translationIdentity(for: options).sourceFingerprint == fingerprint,
+              finished.translationDraftFingerprint == fingerprint,
+              finished.translationDraftConfiguration == configuration,
+              finished.translationDraftNextChunk == chunks.count,
+              !(finished.translationDraftText ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+          self.translationStatus = "Source or translation progress changed. Previous translation retained."
+          self.translatingRecordID = nil
+          self.translationTask = nil
+          return
+        }
         finished.translatedTranscript = finished.translationDraftText
         finished.translatedLanguageCode = language
+        finished.translatedFingerprint = fingerprint
+        finished.translatedConfiguration = configuration
         finished.translationDraftText = nil
         finished.translationDraftFingerprint = nil
         finished.translationDraftConfiguration = nil
@@ -473,7 +520,8 @@ final class MeetingRecordingCoordinator: ObservableObject {
         }
       } else if Task.isCancelled {
         self.translationStatus = "Translation paused. Saved sections can be resumed."
-      } else if !self.translationStatus.hasPrefix("Could not save") {
+      } else if !self.translationStatus.hasPrefix("Could not save") &&
+                !self.translationStatus.hasPrefix("Saved translation progress changed") {
         let count = self.records.first(where: { $0.id == id })?.translationDraftNextChunk ?? 0
         let details = coordinator.lastVoiceOutputIssue ??
           "The text model could not complete the request. Try again or select another Text Model."
