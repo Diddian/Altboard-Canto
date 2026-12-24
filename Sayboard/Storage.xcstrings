@@ -86,6 +86,12 @@
             "value": "Speicher & Nutzung"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "儲存空間及用量"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -113,6 +119,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gerätespeicher"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iPhone 儲存空間"
           }
         },
         "zh-Hant": {
@@ -144,6 +156,12 @@
             "value": "Speicher wird ermittelt"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正計算儲存用量"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -171,6 +189,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speicher aktualisieren"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新計算儲存用量"
           }
         },
         "zh-Hant": {
@@ -202,6 +226,12 @@
             "value": "%1$@ von %2$@ belegt"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用 %1$@，共 %2$@"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -229,6 +259,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ belegt"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已用 %@"
           }
         },
         "zh-Hant": {
@@ -260,6 +296,12 @@
             "value": "%@ verfügbar"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚餘 %@"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -287,6 +329,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Gerätespeicherkapazität ist nicht verfügbar."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時讀唔到裝置容量。"
           }
         },
         "zh-Hant": {
@@ -318,6 +366,12 @@
             "value": "Der Speicher konnte nicht ermittelt werden. Tippe zum Wiederholen auf Aktualisieren."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能計算儲存用量。請撳重新整理再試。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -345,6 +399,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dateien auf diesem iPhone werden ermittelt …"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正計算呢部 iPhone 嘅檔案用量⋯"
           }
         },
         "zh-Hant": {
@@ -376,6 +436,12 @@
             "value": "AltCanto Board-Dateien"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AltCanto Board 檔案"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -403,6 +469,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einige Dateien konnten nicht ermittelt werden. Diese Summe ist unvollständig."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分檔案計算唔到用量，總數唔完整。"
           }
         },
         "zh-Hant": {
@@ -434,6 +506,12 @@
             "value": "Einige Dateigrößen sind Schätzwerte, da der belegte Speicher nicht ermittelt werden konnte."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分檔案讀唔到實際佔用空間，所以用檔案大小估算。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -461,6 +539,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine messbaren Dateien gefunden."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搵唔到可以計算用量嘅檔案。"
           }
         },
         "zh-Hant": {
@@ -492,6 +576,12 @@
             "value": "Dateien auf diesem iPhone"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呢部 iPhone 嘅檔案"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -519,6 +609,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Modelle enthalten auch laufende Downloads und Dateien, die noch bereinigt werden. Klappe eine Zeile auf, um ihre Dateien anzuzeigen."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型項目包括下載緊或者等候清理嘅檔案。展開項目就可以睇到入面嘅檔案。"
           }
         },
         "zh-Hant": {
@@ -550,6 +646,12 @@
             "value": "Die größten Dateien werden angezeigt. Die Summe enthält alle ermittelten Dateien."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "呢度列出佔用空間最大嘅檔案；總用量包括所有已量度嘅檔案。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -577,6 +679,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dateien"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "檔案數"
           }
         },
         "zh-Hant": {
@@ -608,6 +716,12 @@
             "value": "Lokale Daten verwalten"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理本機資料"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -635,6 +749,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Spracherkennungsmodelle"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音辨識模型"
           }
         },
         "zh-Hant": {
@@ -666,6 +786,12 @@
             "value": "KI-Textmodelle"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 文字模型"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -693,6 +819,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kompilierter Modellcache"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已編譯模型快取"
           }
         },
         "zh-Hant": {
@@ -724,6 +856,12 @@
             "value": "Sprachnotizen"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "語音筆記"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -751,6 +889,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Besprechungen"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會議"
           }
         },
         "zh-Hant": {
@@ -782,6 +926,12 @@
             "value": "Gesprächsentwurf"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "對話草稿"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -809,6 +959,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Caches & temporäre Dateien"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "快取及暫存檔案"
           }
         },
         "zh-Hant": {
@@ -840,6 +996,12 @@
             "value": "Einstellungen & gelerntes Vokabular"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定及已學習詞彙"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -867,6 +1029,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diagnose"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "診斷資料"
           }
         },
         "zh-Hant": {
@@ -898,6 +1066,12 @@
             "value": "Andere App-Dateien"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他 App 檔案"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -925,6 +1099,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Speicher konnte nicht aktualisiert werden. Die vorherige Messung wird angezeigt."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能更新儲存用量，而家顯示上次計算結果。"
           }
         },
         "zh-Hant": {
@@ -956,6 +1136,12 @@
             "value": "App-Installation"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App 本體"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -983,6 +1169,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enthält die App-Installation und gemeinsame Tastaturdateien. Vom System verwalteter Speicher außerhalb der App ist nicht enthalten. Die Summe kann von den iOS-Einstellungen abweichen."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包括 App 本體同鍵盤共用檔案，唔包括 App 以外由系統管理嘅空間。總用量可能同 iOS 設定顯示嘅數值唔同。"
           }
         },
         "zh-Hant": {

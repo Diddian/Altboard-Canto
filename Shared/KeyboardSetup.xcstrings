@@ -43,6 +43,12 @@
             "value": "Make the keyboard yours"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "揀返你慣用嘅打法"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -69,6 +75,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose how you type. You can add voice next, or start typing offline straight away."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先揀打字方式。下一步可以設定口述，亦可以直接開始離線打字。"
           }
         },
         "zh-Hant": {
@@ -99,6 +111,12 @@
             "value": "Typing languages and methods"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字語言及輸入法"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -125,6 +143,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Typing languages"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字語言"
           }
         },
         "zh-Hant": {
@@ -155,6 +179,12 @@
             "value": "How do you type Chinese?"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你平時點打中文字？"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -181,6 +211,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Quick and Cangjie accept both third- and fifth-generation codes. You do not have to choose a generation."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速成同倉頡都接受三代、五代碼，唔使預先揀定用邊代。"
           }
         },
         "zh-Hant": {
@@ -211,6 +247,12 @@
             "value": "Type the code or radicals you would use for 你. For strokes, enter its first five strokes. We suggest a method only after an exact match."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "試下輸入你平時打「你」用嘅碼或者字根；筆畫輸入就打頭五筆。完全吻合先會建議輸入法。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -237,6 +279,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "For example: nei5, OF, ONF or 丿丨丿乛丨"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "例如：nei5、OF、ONF 或 丿丨丿乛丨"
           }
         },
         "zh-Hant": {
@@ -267,6 +315,12 @@
             "value": "Use this method"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用呢種打法"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -293,6 +347,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "No exact match yet. You can choose any method above; this short example cannot identify every spelling or generation."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時未完全吻合。你可以直接揀上面嘅打法；單靠呢個例字，唔能夠分辨所有拼法或者代別。"
           }
         },
         "zh-Hant": {
@@ -323,6 +383,12 @@
             "value": "Not sure? Try a word"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唔記得個名？試打一個字"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -349,6 +415,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add voice dictation"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要唔要加埋口述？"
           }
         },
         "zh-Hant": {
@@ -379,6 +451,12 @@
             "value": "Choose the languages you speak. Your typing languages stay separate. Voice needs a speech model; typing does not."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "揀你講嘅語言，唔會影響打字語言。口述需要下載語音模型；只打字就唔使。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -405,6 +483,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Start typing without a download"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "唔下載，直接開始打字"
           }
         },
         "zh-Hant": {
@@ -435,6 +519,12 @@
             "value": "I selected AltCanto Board with the Globe key and typed here"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我已經用地球掣揀咗 AltCanto Board，並喺呢度試打過字"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -463,6 +553,12 @@
             "value": "Typing setup confirmed by you. Voice can be added later."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你已確認打字設定。口述可以日後再加。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -489,6 +585,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Choose AltCanto Board with the Globe key, type a few characters, then confirm below. Full Access is optional for typing."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用地球掣揀 AltCanto Board，試打幾個字，再喺下面確認。打字唔需要「完整取用權」。"
           }
         },
         "zh-Hant": {
@@ -723,6 +825,12 @@
             "value": "Tap preview keys to test haptics."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "撳預覽鍵試吓震動。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -749,6 +857,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Word Suggestions"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "候選字詞"
           }
         },
         "zh-Hant": {
@@ -779,6 +893,12 @@
             "value": "Search words"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搜尋字詞"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -805,6 +925,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keyboard data is unavailable."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暫時讀唔到鍵盤資料。"
           }
         },
         "zh-Hant": {
@@ -835,6 +961,12 @@
             "value": "Couldn’t update word suggestions."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能更新候選字詞。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -861,6 +993,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset Learned Suggestions?"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要重設已學習嘅字詞？"
           }
         },
         "zh-Hant": {
@@ -891,6 +1029,12 @@
             "value": "Reset"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -917,6 +1061,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Clears learned and hidden words, typing preferences and touch calibration. Keeps speech corrections."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會清除已學習同已隱藏嘅字詞、輸入偏好同觸控校準，並保留語音修正。"
           }
         },
         "zh-Hant": {
@@ -947,6 +1097,12 @@
             "value": "Hide “%@”"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏「%@」"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -973,6 +1129,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消隱藏"
           }
         },
         "zh-Hant": {
@@ -1003,6 +1165,12 @@
             "value": "Show “%@”"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消隱藏「%@」"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1029,6 +1197,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hidden Words"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已隱藏嘅字詞"
           }
         },
         "zh-Hant": {
@@ -1059,6 +1233,12 @@
             "value": "No learned words found."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "搵唔到已學習嘅字詞。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1085,6 +1265,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Learned Suggestions"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已學習嘅字詞"
           }
         },
         "zh-Hant": {
@@ -1115,6 +1301,12 @@
             "value": "Forget removes a learned entry. Hide blocks the word across all typing languages."
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「忘記」會刪除一項學習紀錄。「隱藏」會喺所有輸入語言停用呢個候選字詞。"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1141,6 +1333,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hide"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏"
           }
         },
         "zh-Hant": {
@@ -1171,6 +1369,12 @@
             "value": "Forget"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "忘記"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1197,6 +1401,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shared"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用"
           }
         },
         "zh-Hant": {
@@ -1227,6 +1437,12 @@
             "value": "Export Corrections & Suggestions (JSON)"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出修正同候選字詞（JSON）"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1253,6 +1469,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reset Learned Suggestions"
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重設已學習嘅字詞"
           }
         },
         "zh-Hant": {
@@ -1283,6 +1505,12 @@
             "value": "Your Data"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你嘅資料"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1309,6 +1537,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exports include learned and hidden words and speech corrections."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "匯出內容包括已學習同已隱藏嘅字詞，以及語音修正。"
           }
         },
         "zh-Hant": {
@@ -1339,6 +1573,12 @@
             "value": "More spelling dictionaries"
           }
         },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他拼字詞典"
+          }
+        },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
@@ -1365,6 +1605,12 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show a hidden word before hiding another."
+          }
+        },
+        "yue": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "隱藏清單已滿，請先取消隱藏一個字詞。"
           }
         },
         "zh-Hant": {

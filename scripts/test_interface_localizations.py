@@ -92,6 +92,41 @@ class InterfaceLocalizationTests(unittest.TestCase):
                     self.assertEqual(signature(value), signature(localizations["en"]["stringUnit"]["value"]))
                     self.assertTrue(localizations["zh-Hant"]["stringUnit"]["value"])
 
+    def test_all_catalogs_cover_their_declared_locale_set(self):
+        for folder in ("Sayboard", "SayboardKeyboard", "Shared"):
+            for path in sorted((ROOT / folder).rglob("*.xcstrings")):
+                data = json.loads(path.read_text(encoding="utf-8"))
+                entries = data["strings"]
+                languages = {language for entry in entries.values()
+                             for language in entry.get("localizations", {})
+                             if language != data.get("sourceLanguage", "en")}
+                missing = [(key, language) for key, entry in entries.items()
+                           for language in sorted(languages)
+                           if language not in entry.get("localizations", {})]
+                with self.subTest(path=path.relative_to(ROOT)):
+                    self.assertEqual(missing, [], f"{path.relative_to(ROOT)} has missing translations")
+
+    def test_cantonese_setup_and_storage_preserve_placeholders_and_hk_wording(self):
+        def signature(value):
+            return sorted((int(m.group(1) or i), m.group(2)) for i, m in enumerate(
+                re.finditer(r"%(?:(\d+)\$)?(@|lld|ld|d|f|s)", value), 1))
+        for path in ("Shared/KeyboardSetup.xcstrings", "Sayboard/Storage.xcstrings"):
+            for key, entry in catalog(path)["strings"].items():
+                with self.subTest(path=path, key=key):
+                    localizations = entry["localizations"]
+                    unit = localizations.get("yue", {}).get("stringUnit", {})
+                    self.assertEqual(unit.get("state"), "translated")
+                    value = unit.get("value", "")
+                    self.assertRegex(value, r"[\u3400-\u9fff]", "Expected Traditional HK Cantonese copy")
+                    self.assertEqual(signature(value), signature(localizations["en"]["stringUnit"]["value"]))
+        setup = catalog("Shared/KeyboardSetup.xcstrings")["strings"]
+        storage = catalog("Sayboard/Storage.xcstrings")["strings"]
+        def yue(entries, key):
+            return entries[key]["localizations"].get("yue", {}).get("stringUnit", {}).get("value", "")
+        self.assertIn("唔", yue(setup, "Choose the languages you speak. Your typing languages stay separate. Voice needs a speech model; typing does not."))
+        self.assertIn("撳", yue(storage, "Storage could not be measured. Tap refresh to try again."))
+        self.assertIn("唔", yue(storage, "Some files could not be measured. This total is incomplete."))
+
     def test_locale_routing_and_legacy_migration(self):
         code = (ROOT / "Shared/Constants.swift").read_text(encoding="utf-8")
         root = (ROOT / "Sayboard/SayboardApp.swift").read_text(encoding="utf-8")
