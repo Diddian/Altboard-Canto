@@ -456,6 +456,7 @@ struct DataAndStorageSettingsView: View {
     )
     self.vocabularyCount = words.count + ConfirmedChoiceLearning.HiddenWords(defaults: defaults).words.count
       + SharedSettings().cantoneseCorrectionRules.count + LatinSpeechCorrectionLearning.read(defaults: defaults).count
+      + CantonesePersonalSpelling.read(defaults: defaults).aliases.count
     if refreshStorage { self.storageRefreshID = UUID() }
   }
 

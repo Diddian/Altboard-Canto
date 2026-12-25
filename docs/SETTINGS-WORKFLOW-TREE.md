@@ -12,6 +12,9 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
 - History
   - Saved voice notes: playback, copy, correction/learning and delete
   - Try your keyboard here (system-selected keyboard; not forced to AltCanto Board)
+- Conversation
+- Translation
+  - Source / target language, swap, draft, result and adjustable delay (300 ms default)
 - Meetings
   - Search meetings
   - Start a new meeting / Stop and save meeting

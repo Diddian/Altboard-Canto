@@ -77,6 +77,7 @@ enum LocalUserDataStore {
   static func resetLearning() {
     guard let defaults = AppGroup.sharedDefaults else { return }
     for key in self.learnedKeys { defaults.removeObject(forKey: key) }
+    CantonesePersonalSpelling.clearObserved(defaults: defaults)
     KeyboardExperimentMetrics.reset(defaults: defaults)
     defaults.synchronize()
   }
@@ -98,6 +99,14 @@ enum LocalUserDataStore {
         language: $0.language, heard: $0.heard, intended: $0.intended
       )
     }
+    let spellingRecords = CantonesePersonalSpelling.read(defaults: defaults)
+    let spellingExport = spellingRecords.aliases.map { record in
+      PersonalVocabularyExport.SpellingEntry(scope: record.scope, spelling: record.spelling,
+        text: record.text, canonical: record.canonical, confirmed: true)
+    } + spellingRecords.observed.map { record in
+      PersonalVocabularyExport.SpellingEntry(scope: record.scope, spelling: record.spelling,
+        text: record.text, canonical: record.canonical, confirmed: false)
+    }
     return try PersonalVocabularyExport.encode(
       cantonese: counts(for: CantoneseSchemePreference.candidateStorageKey),
       latin: ConfirmedChoiceLearning.latinCounts(defaults: defaults),
@@ -107,7 +116,7 @@ enum LocalUserDataStore {
       shapes: counts(for: ConfirmedChoiceLearning.shapeWordKey),
       shapeGenerations: counts(for: ConfirmedChoiceLearning.shapeGenerationKey),
       strokePrefixes: counts(for: ConfirmedChoiceLearning.strokePrefixKey),
-      manualCorrections: manual + learned
+      manualCorrections: manual + learned, personalSpellings: spellingExport
     )
   }
 
@@ -137,6 +146,7 @@ enum LocalUserDataStore {
           guard ConversationCoordinator.shared.discardDraft() else { throw CocoaError(.fileWriteUnknown) }
         case .vocabulary:
           self.resetLearning()
+          AppGroup.sharedDefaults?.removeObject(forKey: CantonesePersonalSpelling.storageKey)
           SharedSettings().cantoneseCorrectionRules = []
           AppGroup.sharedDefaults?.removeObject(forKey: LatinSpeechCorrectionLearning.storageKey)
           AppGroup.sharedDefaults?.synchronize()

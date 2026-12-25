@@ -53,6 +53,14 @@ struct AlphabeticKeyboardLayout: View {
   @State private var exactPhraseSpelling: String?
   @State private var recognizedLatinSpelling: String?
   @State private var expandedCandidates = [JyutpingCandidate]()
+  private struct HeldSpelling: Equatable {
+    let word: String
+    let readings: [String]
+    let proposed: String
+    let caret: ChineseShapeBoundaryPolicy.Caret
+  }
+  @State private var heldSpelling: HeldSpelling?
+  @State private var editingSpelling = false
   @State private var expandedLatinSuggestions = [LatinWordSuggestion]()
   @State private var showsCandidateGrid = false
   @State private var activeLatinWord: String?
@@ -252,6 +260,25 @@ struct AlphabeticKeyboardLayout: View {
           .zIndex(10)
       }
     }
+    .accessibilityHidden(self.editingSpelling)
+    .overlay(alignment: .top) {
+      if let held = self.heldSpelling {
+        if self.editingSpelling {
+          CantonesePersonalSpellingPad(word: held.word, canonical: held.readings[0],
+            spelling: held.proposed, onSave: { self.saveHeldSpelling($0, held: held) },
+            onCancel: self.dismissHeldSpelling)
+            .padding(.horizontal, 5.kbScaled)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Color(uiColor: KeyboardPalette.backdrop))
+            .contentShape(Rectangle())
+            .zIndex(20)
+        } else {
+          self.heldSpellingTooltip(held)
+            .padding(.horizontal, 8.kbScaled)
+            .zIndex(20)
+        }
+      }
+    }
     .onAppear {
       FeatureDiagnostics.record(.keyboardRender, .layoutMounted)
       self.isCursorTracking = false
@@ -263,12 +290,15 @@ struct AlphabeticKeyboardLayout: View {
       if !Task.isCancelled { self.typingEmojiIndexReady = true }
     }
     .onChange(of: self.page) { _, _ in
+      self.dismissHeldSpelling()
       self.syncExpectedLetterRows()
     }
     .onChange(of: self.showsEmojiPage) { _, _ in
+      self.dismissHeldSpelling()
       self.syncExpectedLetterRows()
     }
     .onChange(of: self.keyboardState.documentEpoch) { _, _ in
+      self.dismissHeldSpelling()
       self.typedHongKongShorthand = nil
       self.clearComposition()
       self.clearShapeComposition()
@@ -284,6 +314,7 @@ struct AlphabeticKeyboardLayout: View {
       self.swipeTrail.clear()
     }
     .onChange(of: self.keyboardState.keyboardAppearanceRevision) { _, _ in
+      self.dismissHeldSpelling()
       if self.showsEmojiPage {
         self.showsEmojiPage = false
         FeatureDiagnostics.record(.keyboardEmoji, .cancelled)
@@ -293,18 +324,22 @@ struct AlphabeticKeyboardLayout: View {
       self.swipeTrail.clear()
     }
     .onChange(of: self.keyboardState.hostInputTraits.keyboardType) { _, _ in
+      self.dismissHeldSpelling()
       self.applyHostKeyboardLayout()
     }
     .onChange(of: self.keyboardState.hostInputTraits.contentType) { _, _ in
+      self.dismissHeldSpelling()
       self.applyHostKeyboardLayout()
     }
     .onChange(of: self.keyboardState.hostInputTraits.showsAutoFillBar) { _, _ in
+      self.dismissHeldSpelling()
       self.dismissCandidates()
     }
     .onChange(of: self.keyboardState.hostInputTraits.autocapitalizationType) { _, _ in
       self.refreshAutomaticShift()
     }
     .onChange(of: self.chineseMode) { _, _ in
+      self.dismissHeldSpelling()
       self.syncExpectedLetterRows()
       self.clearComposition()
       self.clearShapeComposition()
@@ -335,6 +370,9 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.autoCapitalize) { _, _ in self.refreshAutomaticShift() }
     .onChange(of: self.keyboardState.textContextRevision) { _, _ in
+      if let held = self.heldSpelling, held.caret != self.proxy.shapeLiteralCaret() {
+        self.dismissHeldSpelling()
+      }
       if !self.swipeAlternatives.isEmpty && !self.hasOwnedSwipeContext(self.swipeCaret) {
         self.clearSwipeAlternatives()
       }
@@ -356,6 +394,7 @@ struct AlphabeticKeyboardLayout: View {
       self.updateCandidates()
     }
     .onDisappear {
+      self.dismissHeldSpelling()
       self.keyboardState.expectsAlphabeticTouchRows = false
       self.isCursorTracking = false
       self.clearShapeComposition()
@@ -814,6 +853,11 @@ struct AlphabeticKeyboardLayout: View {
             ) {
               self.chooseContinuation(word, owner: owner)
             }
+            .modifier(CantoneseSpellingHold(showReading: {
+              self.presentHeldSpelling(word, canonical: nil, typed: nil, owner: owner, edit: false)
+            }, editAlias: {
+              self.presentHeldSpelling(word, canonical: nil, typed: nil, owner: owner, edit: true)
+            }))
           }
         }
       }
@@ -1050,6 +1094,7 @@ struct AlphabeticKeyboardLayout: View {
             self.suggestionCell(candidate.text, width: width, showDivider: true) {
               self.chooseShape(candidate)
             }
+            .modifier(self.shapeSpellingHold(for: candidate, owner: self.proxy.shapeLiteralCaret()))
           }
 
           ForEach(Array(self.candidates.enumerated()), id: \.offset) { index, candidate in
@@ -1059,6 +1104,8 @@ struct AlphabeticKeyboardLayout: View {
             ) {
               self.choose(candidate)
             }
+            .modifier(self.spellingHold(for: candidate, spelling: self.candidateLookupSpelling,
+                                        owner: self.proxy.shapeLiteralCaret()))
             // Do not hide an exact tap-only emoji in mixed Cantonese typing.
             // Keep the first Chinese result ahead of it and other results intact.
             if index == 0, prioritizesChinese, let emoji, let typedContext {
@@ -1158,6 +1205,7 @@ struct AlphabeticKeyboardLayout: View {
               )
           }
           .buttonStyle(.plain)
+          .modifier(self.shapeSpellingHold(for: candidate, owner: self.proxy.shapeLiteralCaret()))
         }
       }
       .padding(6.kbScaled)
@@ -1195,6 +1243,8 @@ struct AlphabeticKeyboardLayout: View {
           }
           .buttonStyle(.plain)
           .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(candidate.text, hints: hints)))
+          .modifier(self.spellingHold(for: candidate, spelling: self.candidateLookupSpelling,
+                                      owner: self.proxy.shapeLiteralCaret()))
         }
       }
       .padding(6.kbScaled)
@@ -1211,6 +1261,105 @@ struct AlphabeticKeyboardLayout: View {
     }
     .padding(.horizontal, KeyboardLayoutGeometry.alphabetEdgeInset.kbScaled)
     .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+  }
+
+  private func shapeSpellingHold(for candidate: ChineseShapeCandidate,
+                                 owner: ChineseShapeBoundaryPolicy.Caret?) -> CantoneseSpellingHold {
+    CantoneseSpellingHold(showReading: {
+      guard self.shapeHostAnchor == self.proxy.documentContextBeforeInput(),
+            self.shapeCandidates.contains(candidate) || self.expandedShapeCandidates.contains(candidate) else { return }
+      self.presentHeldSpelling(candidate.text, canonical: nil, typed: nil, owner: owner, edit: false)
+    }, editAlias: {
+      guard self.shapeHostAnchor == self.proxy.documentContextBeforeInput(),
+            self.shapeCandidates.contains(candidate) || self.expandedShapeCandidates.contains(candidate) else { return }
+      self.presentHeldSpelling(candidate.text, canonical: nil, typed: nil, owner: owner, edit: true)
+    })
+  }
+
+  private func spellingHold(for candidate: JyutpingCandidate, spelling: String,
+                            owner: ChineseShapeBoundaryPolicy.Caret?) -> CantoneseSpellingHold {
+    CantoneseSpellingHold(showReading: {
+      guard self.candidateLookupSpelling == spelling, self.trackedTextMatches else { return }
+      self.presentHeldSpelling(candidate.text, canonical: candidate.romanization, typed: spelling,
+                               owner: owner, edit: false)
+    }, editAlias: {
+      guard self.candidateLookupSpelling == spelling, self.trackedTextMatches else { return }
+      self.presentHeldSpelling(candidate.text, canonical: candidate.romanization, typed: spelling,
+                               owner: owner, edit: true)
+    })
+  }
+
+  private func presentHeldSpelling(_ word: String, canonical: String?, typed: String?,
+                                   owner: ChineseShapeBoundaryPolicy.Caret?, edit: Bool) {
+    guard self.offersCantonese, self.showsLetterCandidates,
+          self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          let owner, owner == self.proxy.shapeLiteralCaret(), self.canSelectSuggestion(word) else { return }
+    if let held = self.heldSpelling, held.word == word, held.caret == owner {
+      if edit { self.editingSpelling = true }
+      return
+    }
+    let known = JyutpingDictionary.shared.canonicalReadings(for: word)
+    var readings = [String]()
+    for reading in [canonical].compactMap({ $0 }) + known where !readings.contains(reading) {
+      if CantonesePersonalSpelling.make(spelling: "a", text: word, canonical: reading) != nil {
+        readings.append(reading)
+      }
+    }
+    guard let first = readings.first else { return }
+    let previous = JyutpingDictionary.shared.personalSpellings().priorSpellings(text: word, canonical: first)
+    let proposed = typed.flatMap(CantonesePersonalSpelling.normalized) ?? previous.first ?? ""
+    self.heldSpelling = HeldSpelling(word: word, readings: Array(readings.prefix(4)), proposed: proposed, caret: owner)
+    self.editingSpelling = edit
+  }
+
+  private func dismissHeldSpelling() {
+    self.heldSpelling = nil
+    self.editingSpelling = false
+  }
+
+  private func saveHeldSpelling(_ spelling: String, held: HeldSpelling) -> Bool {
+    guard self.offersCantonese, self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          held == self.heldSpelling, held.caret == self.proxy.shapeLiteralCaret(),
+          let entry = CantonesePersonalSpelling.make(spelling: spelling, text: held.word, canonical: held.readings[0]),
+          CantonesePersonalSpelling.save(entry, defaults: AppGroup.sharedDefaults) else { return false }
+    self.dismissHeldSpelling()
+    self.updateCandidates()
+    return true
+  }
+
+  private func heldSpellingTooltip(_ held: HeldSpelling) -> some View {
+    let snapshot = JyutpingDictionary.shared.personalSpellings()
+    let saved = snapshot.aliases.filter { $0.text == held.word && $0.canonical == held.readings[0] }.map(\.spelling)
+    let observed = snapshot.observed.filter { $0.text == held.word && $0.canonical == held.readings[0]
+      && !saved.contains($0.spelling) }.map(\.spelling)
+    return HStack(spacing: 8.kbScaled) {
+      VStack(alignment: .leading, spacing: 2.kbScaled) {
+        Text(verbatim: held.word + " · " + held.readings.joined(separator: " / "))
+          .font(.system(size: 15.kbScaled, weight: .semibold))
+        if !saved.isEmpty {
+          HStack(spacing: 2) {
+            Text("Saved spelling:", tableName: "KeyboardSetup")
+            Text(verbatim: saved.prefix(3).joined(separator: ", "))
+          }.font(.caption2).foregroundStyle(.secondary)
+        }
+        if !observed.isEmpty {
+          HStack(spacing: 2) {
+            Text("Previously selected:", tableName: "KeyboardSetup")
+            Text(verbatim: observed.prefix(3).joined(separator: ", "))
+          }.font(.caption2).foregroundStyle(.secondary)
+        }
+      }
+      Spacer(minLength: 4.kbScaled)
+      Button { self.editingSpelling = true } label: { Text("Personal spelling", tableName: "KeyboardSetup") }
+        .font(.system(size: 13.kbScaled, weight: .semibold))
+      Button(action: self.dismissHeldSpelling) { Image(systemName: "xmark.circle.fill") }
+        .accessibilityLabel(Text("Close pronunciation", tableName: "KeyboardSetup"))
+    }
+    .padding(7.kbScaled)
+    .foregroundStyle(.primary)
+    .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 8.kbScaled))
+    .shadow(radius: 3, y: 1)
+    .accessibilityIdentifier("cantonese-pronunciation-tooltip")
   }
 
   private func suggestionCell(
@@ -1447,6 +1596,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func handleCharacter(_ character: String) {
+    self.dismissHeldSpelling()
     self.typedHongKongShorthand = nil
     if self.isCursorTracking { self.isCursorTracking = false }
     if character.count == 1, ".,!?;:。！？、，；：".contains(character) {
@@ -1824,7 +1974,8 @@ struct AlphabeticKeyboardLayout: View {
     self.updateCandidates()
   }
 
-  private func choose(_ candidate: JyutpingCandidate) {
+  private func choose(_ candidate: JyutpingCandidate, explicitSelection: Bool = true) {
+    self.dismissHeldSpelling()
     guard self.canSelectSuggestion(candidate.text) else { return }
     guard self.candidateLookupSpelling == self.composition.buffer else {
       FeatureDiagnostics.record(.chineseInput, .rejected)
@@ -1843,7 +1994,7 @@ struct AlphabeticKeyboardLayout: View {
     self.proxy.insertText(candidate.text)
     self.prepareCantoneseContinuations(after: candidate.text)
     KeyboardInputTrace.record(.candidateChosen)
-    JyutpingDictionary.shared.remember(candidate, typed: typedSpelling)
+    JyutpingDictionary.shared.remember(candidate, typed: typedSpelling, explicitSelection: explicitSelection && self.keyboardState.hostInputTraits.allowsManualTextSuggestions)
     self.refreshAutomaticShift()
     self.updateCandidates()
   }
@@ -2016,7 +2167,7 @@ struct AlphabeticKeyboardLayout: View {
            )
          ) {
         self.candidateLookupSpelling = spelling
-        self.choose(first)
+        self.choose(first, explicitSelection: false)
         return
       }
     }

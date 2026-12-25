@@ -24,6 +24,8 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
   private var reuseUntil = ContinuousClock.now
   private var sawMemoryPressure = false
+  private var typedTranslationActive = false
+  private var idleTypedWeights = false
 
   func setupObservers() {
     self.memoryWarning = NotificationCenter.default.publisher(
@@ -140,6 +142,28 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
   }
 
+  func setTypedTranslationActive(_ active: Bool) {
+    self.typedTranslationActive = active
+    if !active && self.idleTypedWeights { self.releaseIdleVoiceModel() }
+  }
+
+  /// Typed text uses the same on-device model ownership and guarded translation
+  /// as speech, without dictation history, audio retention or transcription cleanup.
+  func translateTypedText(_ source: String, sourceLanguage: String,
+                          options: VoiceOutputConfiguration) async -> String? {
+    guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+          options.target != .original, !Task.isCancelled else { return nil }
+    self.lastVoiceOutputIssue = nil
+    guard let backgroundTask = await self.beginVoiceProcessing(typedTranslation: true) else { return nil }
+    defer { self.endVoiceProcessing(backgroundTask, typedTranslation: true) }
+    return await self.processVoiceChunks(
+      source, options: options,
+      conversation: ConversationTranslationContext(sourceLanguage: sourceLanguage),
+      sourceIsCantonese: LanguagePriority.code(sourceLanguage) == "yue",
+      sourceLanguage: sourceLanguage
+    )
+  }
+
   private func processVoiceChunks(
     _ input: String, options: VoiceOutputConfiguration,
     conversation: ConversationTranslationContext? = nil, sourceIsCantonese: Bool? = nil,
@@ -209,7 +233,7 @@ final class LLMProcessingCoordinator: ObservableObject {
     return true
   }
 
-  private func beginVoiceProcessing() async -> UIBackgroundTaskIdentifier? {
+  private func beginVoiceProcessing(typedTranslation: Bool = false) async -> UIBackgroundTaskIdentifier? {
     guard !self.isProcessing, self.speechService?.canBeginTextWork != false else {
       self.lastVoiceOutputIssue = "The text model is busy. Try again when the current task finishes."
       FeatureDiagnostics.record(.voiceOutput, .blocked, failureReason: .busy)
@@ -230,7 +254,8 @@ final class LLMProcessingCoordinator: ObservableObject {
     self.isProcessing = true
     settings.isLLMProcessing = true
     let backgroundTask = self.beginInferenceBackgroundTask()
-    let prepared = await self.prepareForInference(variant: variant, modelPath: modelPath)
+    let prepared = await self.prepareForInference(variant: variant, modelPath: modelPath,
+      typedTranslation: typedTranslation)
     guard prepared, !Task.isCancelled else {
       if !Task.isCancelled {
         self.lastVoiceOutputIssue = "The text model could not load. Check available memory."
@@ -255,22 +280,36 @@ final class LLMProcessingCoordinator: ObservableObject {
     )
   }
 
+  private func canRetainTypedWeights(_ variant: LLMModelVariant) -> Bool {
+    // Never hold typed weights alongside a parked/active speech session.
+    guard self.typedTranslationActive, !self.sawMemoryPressure,
+          self.speechService?.session.isSessionActive != true,
+          self.speechService?.canBeginTextWork != false else { return false }
+    return LLMDevicePolicy.canRetainVoiceWeights(
+      physicalBytes: ProcessInfo.processInfo.physicalMemory,
+      availableBytes: UInt64(os_proc_available_memory()), textModelMB: variant.ramRequirementMB
+    )
+  }
+
   func releaseIdleVoiceModel() {
     self.idleExpiry = nil
+    self.idleTypedWeights = false
     guard self.inferenceService.loadState == .weightsOnly else { return }
     self.inferenceService.unloadModel()
     FeatureDiagnostics.record(.textModel, .idleCancelled)
   }
 
-  private func finishVoiceModel(successfulDictation: Bool) {
-    guard successfulDictation, !Task.isCancelled,
+  private func finishVoiceModel(successfulDictation: Bool, typedTranslation: Bool = false) {
+    guard (successfulDictation || typedTranslation), !Task.isCancelled,
           let downloads = self.downloadService,
           downloads.selectedVariant == SharedSettings().selectedLLMVariant,
-          self.canRetainVoiceWeights(downloads.selectedVariant),
+          (typedTranslation ? self.canRetainTypedWeights(downloads.selectedVariant)
+            : self.canRetainVoiceWeights(downloads.selectedVariant)),
           self.inferenceService.discardVoiceContext() else {
       self.inferenceService.unloadModel()
       return
     }
+    self.idleTypedWeights = typedTranslation
     FeatureDiagnostics.record(.textModel, .idleStarted)
     let expiry = ContinuousClock.now.advanced(by: LLMDevicePolicy.voiceWeightsLifetime)
     self.reuseUntil = expiry
@@ -283,9 +322,9 @@ final class LLMProcessingCoordinator: ObservableObject {
   }
 
   private func endVoiceProcessing(
-    _ backgroundTask: UIBackgroundTaskIdentifier, successfulDictation: Bool = false
+    _ backgroundTask: UIBackgroundTaskIdentifier, successfulDictation: Bool = false, typedTranslation: Bool = false
   ) {
-    self.finishVoiceModel(successfulDictation: successfulDictation)
+    self.finishVoiceModel(successfulDictation: successfulDictation, typedTranslation: typedTranslation)
     SharedSettings().isLLMProcessing = false
     self.isProcessing = false
     self.endInferenceBackgroundTask(backgroundTask)
@@ -620,20 +659,22 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
   }
 
-  private func prepareForInference(variant: LLMModelVariant, modelPath: String) async -> Bool {
+  private func prepareForInference(variant: LLMModelVariant, modelPath: String, typedTranslation: Bool = false) async -> Bool {
     self.sawMemoryPressure = false
     let reusingWeights = self.idleExpiry != nil && ContinuousClock.now < self.reuseUntil
-      && self.canRetainVoiceWeights(variant)
+      && self.idleTypedWeights == typedTranslation
+      && (typedTranslation ? self.canRetainTypedWeights(variant) : self.canRetainVoiceWeights(variant))
       && self.inferenceService.canReuseVoiceWeights(variant: variant, path: modelPath)
     if reusingWeights {
       self.idleExpiry = nil
+      self.idleTypedWeights = false
     } else {
       self.releaseIdleVoiceModel()
     }
     var keptRecognizer = false
     if let speechService = self.speechService {
       guard speechService.canBeginTextWork else { return false }
-      keptRecognizer = reusingWeights || (speechService.isStopping && speechService.isSessionActive
+      keptRecognizer = (reusingWeights && !typedTranslation) || (speechService.isStopping && speechService.isSessionActive
         && speechService.activeLoadState == .loaded
         && LLMDevicePolicy.canKeepRecognizer(
           physicalBytes: ProcessInfo.processInfo.physicalMemory,

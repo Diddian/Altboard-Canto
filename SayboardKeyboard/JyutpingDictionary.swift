@@ -37,6 +37,25 @@ final class JyutpingDictionary {
   private var database: OpaquePointer?
   private let statementCache = DictionaryStatementCache()
   private var pronunciationLookupAvailable = false
+  private var personalSpellingData: Data?
+  private var personalSpellingSnapshot = CantonesePersonalSpelling.Snapshot.empty
+
+  func personalSpellings() -> CantonesePersonalSpelling.Snapshot {
+    let data = self.defaults?.data(forKey: CantonesePersonalSpelling.storageKey)
+    if self.personalSpellingData != data {
+      self.personalSpellingData = data
+      self.personalSpellingSnapshot = CantonesePersonalSpelling.decode(data)
+    }
+    return self.personalSpellingSnapshot
+  }
+
+  /// Exact indexed reverse lookup, invoked on a deliberate hold, not every key.
+  func canonicalReadings(for text: String) -> [String] {
+    guard (1...10).contains(text.count) else { return [] }
+    var seen = Set<String>()
+    return self.query("SELECT word,romanization FROM entries WHERE word=? ORDER BY priority LIMIT ?",
+      argument: text, limit: 12).map(\.romanization).filter { seen.insert($0).inserted }
+  }
   private struct ShortPrefixKey: Hashable {
     let columnID: Int
     let prefix: String
@@ -263,6 +282,18 @@ final class JyutpingDictionary {
       let promote = CantoneseSchemePreference.prefersColloquialNg(preferences)
       ordered.insert(negative, at: min(promote ? 0 : 1, ordered.count))
     }
+    // Explicit aliases are always tappable only; a matching standard result is
+    // retained as the same word rather than introducing a duplicate.
+    let personal = self.personalSpellings().matches(rawInput)
+    var personalWords = Set<String>()
+    let choices = personal.compactMap { entry -> JyutpingCandidate? in
+      guard personalWords.insert(entry.text).inserted else { return nil }
+      var candidate = JyutpingCandidate(text: entry.text, romanization: entry.canonical)
+      candidate.requiresSelection = true
+      return candidate
+    }
+    ordered.removeAll { personalWords.contains($0.text) }
+    ordered.insert(contentsOf: choices, at: 0)
     ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults).filter(&ordered)
     // Keep two pronunciation matches reachable in the compact strip while preserving its first ten positions.
     for (offset, candidate) in ordered.filter(\.isPronunciationMatch).prefix(2).enumerated() {
@@ -719,7 +750,12 @@ final class JyutpingDictionary {
     return min(24, seedWeight * 4)
   }
 
-  func remember(_ candidate: JyutpingCandidate, typed: String? = nil) {
+  func remember(_ candidate: JyutpingCandidate, typed: String? = nil, explicitSelection: Bool = true) {
+    if explicitSelection, let typed, let entry = CantonesePersonalSpelling.make(
+      spelling: typed, text: candidate.text, canonical: candidate.romanization
+    ) {
+      CantonesePersonalSpelling.observe(entry, defaults: self.defaults)
+    }
     if candidate.isPronunciationMatch {
       FeatureDiagnostics.record(.cantonesePronunciation, .selected)
     } else if let typed {

@@ -227,6 +227,30 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
         self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 313 ')", WORKFLOW)
 
+    def test_typed_translation_spelling_preview_requires_exact_native_gate(self):
+        ref = "refs/heads/preview/altcanto-336-typed-translation-spelling"
+        self.env["GITHUB_REF"] = ref
+        self.env["ALT_CANTO_BUILD_NUMBER"] = "336"
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-336-aaaaaaa.ipa")
+        self.run_step("Publish direct development IPA download")
+        args = json.loads((self.root / "gh.jsonl").read_text())
+        self.assertEqual(args[:4], ["release", "create", "altcanto-board-test-336-12345-1",
+                                   outputs["ipa_path"]])
+        self.assertEqual(args[args.index("--target") + 1], SHA)
+        self.assertIn("Typed Translation and Personal Spelling Preview #336", args[args.index("--title") + 1])
+        self.assertIn("--prerelease", args)
+        self.assertIn("--latest=false", args)
+        self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}' &&", WORKFLOW)
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 336 ')", WORKFLOW)
+        gate = step("Verify typed translation and personal spelling native contracts")
+        self.assertIn(f"if: github.ref == '{ref}'", gate)
+        for marker in ["typed-translation-smoke", "personal-spelling-smoke", "typed-localization-smoke"]:
+            self.assertIn('"' + "$RUNNER_TEMP/" + marker + '"', gate)
+        self.assertNotIn("continue-on-error", gate)
+        self.assertLess(WORKFLOW.index("Verify typed translation and personal spelling native contracts"),
+                        WORKFLOW.index("Upload IPA to this Actions run"))
+
     def test_missing_artifact_url_is_not_advertised(self):
         self.env["ARTIFACT_URL"] = ""
         self.run_step("Link the Actions download", succeeds=False)

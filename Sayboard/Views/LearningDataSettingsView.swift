@@ -14,6 +14,9 @@ struct LearningDataSettingsView: View {
   @State private var query = ""
   @State private var learned: [Learning.Word] = []
   @State private var hidden: [String] = []
+  @State private var aliases: [CantonesePersonalSpelling.Entry] = []
+  @State private var editingAlias: CantonesePersonalSpelling.Entry?
+  @State private var aliasDraft = ""
   @State private var showError = false
   @State private var atLimit = false
 
@@ -27,6 +30,7 @@ struct LearningDataSettingsView: View {
         Text("Keyboard data is unavailable.", tableName: "KeyboardSetup")
       } else {
         self.results
+        self.personalSpellings
         if self.search.isEmpty {
           Section {
             Toggle(isOn: self.$hongKongShorthandEnabled) {
@@ -94,6 +98,60 @@ struct LearningDataSettingsView: View {
         } else {
           self.failed()
         }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var personalSpellings: some View {
+    let matches = self.aliases.filter { alias in
+      self.search.isEmpty || alias.text.localizedCaseInsensitiveContains(self.search)
+        || alias.spelling.localizedCaseInsensitiveContains(self.search)
+    }
+    if !matches.isEmpty {
+      Section {
+        ForEach(matches) { alias in
+          if self.editingAlias == alias {
+            VStack(alignment: .leading) {
+              Text(verbatim: alias.text + " · " + alias.canonical)
+              TextField(text: self.$aliasDraft) { Text("Personal spelling", tableName: "KeyboardSetup") }
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+              HStack {
+                Button { self.editingAlias = nil } label: { Text("Cancel spelling edit", tableName: "KeyboardSetup") }
+                Spacer()
+                Button {
+                  guard let updated = CantonesePersonalSpelling.make(spelling: self.aliasDraft,
+                    text: alias.text, canonical: alias.canonical),
+                    CantonesePersonalSpelling.save(updated, replacing: alias, defaults: AppGroup.sharedDefaults) else {
+                    self.showError = true; return
+                  }
+                  self.editingAlias = nil; self.reload()
+                } label: { Text("Save spelling", tableName: "KeyboardSetup") }
+                .disabled(CantonesePersonalSpelling.normalized(self.aliasDraft) == nil)
+              }.buttonStyle(.borderless)
+            }
+          } else {
+            HStack {
+              VStack(alignment: .leading) {
+                Text(verbatim: alias.spelling + " → " + alias.text)
+                Text(verbatim: alias.canonical).font(.caption).foregroundStyle(.secondary)
+              }
+              Spacer()
+              Button { self.aliasDraft = alias.spelling; self.editingAlias = alias } label: {
+                Image(systemName: "pencil")
+              }.accessibilityLabel(Text("Edit personal spelling", tableName: "KeyboardSetup"))
+              Button(role: .destructive) {
+                if CantonesePersonalSpelling.remove(alias, defaults: AppGroup.sharedDefaults) { self.reload() }
+                else { self.showError = true }
+              } label: { Image(systemName: "trash") }
+                .accessibilityLabel(Text("Delete personal spelling", tableName: "KeyboardSetup"))
+            }.buttonStyle(.borderless)
+          }
+        }
+      } header: {
+        Text("Personal Cantonese spellings", tableName: "KeyboardSetup")
+      } footer: {
+        Text("Tap a saved spelling suggestion to insert it. No automatic replacement.", tableName: "KeyboardSetup")
       }
     }
   }
@@ -217,6 +275,7 @@ struct LearningDataSettingsView: View {
     }
     self.learned = Learning.words(defaults: defaults, cantoneseKey: CantoneseSchemePreference.candidateStorageKey)
     self.hidden = Learning.HiddenWords(defaults: defaults).words.sorted()
+    self.aliases = CantonesePersonalSpelling.read(defaults: defaults).aliases
   }
 
   private func setHidden(_ hidden: Bool, word: String) {

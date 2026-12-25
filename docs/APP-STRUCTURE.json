@@ -72,7 +72,9 @@
     "Shared/KeyboardLifecycleTrace.swift": "tracked",
     "Sayboard/Views/WordCorrectionsView.swift": "tracked",
     "Sayboard/Views/SnippetsView.swift": "tracked",
-    "Shared/VoicePunctuationPolicy.swift": "tracked"
+    "Shared/VoicePunctuationPolicy.swift": "tracked",
+    "Sayboard/Views/LiveTextTranslationView.swift": "tracked",
+    "Sayboard/Views/LiveTextTranslationModel.swift": "tracked"
   },
   "navigation": [
     {
@@ -92,6 +94,26 @@
         }
       ],
       "id": "history"
+    },
+    {
+      "label": "Conversation",
+      "owner": "Sayboard/Views/MainTabView.swift",
+      "id": "conversation",
+      "source_anchor": "TabID.conversation.rawValue"
+    },
+    {
+      "label": "Translation",
+      "owner": "Sayboard/Views/MainTabView.swift",
+      "id": "translation",
+      "source_anchor": "TabID.translation.rawValue",
+      "children": [
+        {
+          "label": "Source / target language, swap, draft, result and adjustable delay (300 ms default)",
+          "owner": "Sayboard/Views/LiveTextTranslationView.swift",
+          "id": "translation.live-text",
+          "source_anchor": "typedTranslationDelayMilliseconds"
+        }
+      ]
     },
     {
       "label": "Meetings",
@@ -895,6 +917,21 @@
         "scripts/test_keyboard_safety_contract.py"
       ],
       "trace": "category → export/deletion → persisted history/meeting/vocabulary; never imply downloaded models are included"
+    },
+    {
+      "id": "typed-translation",
+      "owners": [
+        "Sayboard/Views/LiveTextTranslationView.swift",
+        "Sayboard/Views/LiveTextTranslationModel.swift",
+        "Sayboard/Services/LLMProcessingCoordinator.swift",
+        "Shared/VoiceOutputOptions.swift",
+        "Shared/PreferredVoiceLanguages.swift"
+      ],
+      "checks": [
+        "scripts/test_live_text_translation.py",
+        "scripts/verify-live-text-translation.swift"
+      ],
+      "trace": "in-memory draft and language pair → 300 ms debounce / latest generation → same guarded on-device text-model owner → matching output or explicit error → explicit local clipboard only"
     }
   ],
   "consistency_notes": [

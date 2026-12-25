@@ -7,6 +7,14 @@ enum PersonalVocabularyExport {
     let intended: String
   }
 
+  struct SpellingEntry: Encodable {
+    let scope: String
+    let spelling: String
+    let text: String
+    let canonical: String
+    let confirmed: Bool
+  }
+
   private struct Payload: Encodable {
     let schemaVersion: Int
     let cantoneseSelections: [String: Int]
@@ -18,13 +26,15 @@ enum PersonalVocabularyExport {
     let shapeGenerationPreferences: [String: Int]
     let strokePrefixSelections: [String: Int]
     let manualSpeechCorrections: [CorrectionEntry]
+    let personalCantoneseSpellings: [SpellingEntry]
   }
 
   static func encode(cantonese: [String: Int], latin: [String: Int], hiddenWords: [String] = [],
                      romanization: [String: Int], confirmedChinese: [String: Int] = [:],
                      shapes: [String: Int] = [:], shapeGenerations: [String: Int] = [:],
                      strokePrefixes: [String: Int] = [:],
-                     manualCorrections: [CorrectionEntry] = []) throws -> Data {
+                     manualCorrections: [CorrectionEntry] = [],
+                     personalSpellings: [SpellingEntry] = []) throws -> Data {
     func bounded(_ counts: [String: Int]) -> [String: Int] {
       Dictionary(uniqueKeysWithValues: counts.compactMap { key, value in
         guard (1...128).contains(key.count), (1...10_000).contains(value) else { return nil }
@@ -45,7 +55,8 @@ enum PersonalVocabularyExport {
                           shapeSelections: bounded(shapes),
                           shapeGenerationPreferences: bounded(shapeGenerations),
                           strokePrefixSelections: bounded(strokePrefixes),
-                          manualSpeechCorrections: corrected)
+                          manualSpeechCorrections: corrected,
+                          personalCantoneseSpellings: Array(personalSpellings.prefix(384)))
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     return try encoder.encode(payload)

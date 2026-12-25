@@ -41,6 +41,7 @@ struct MainTabView: View {
   private enum TabID: String, CaseIterable {
     case history
     case conversation
+    case translation
     case meetings
     case settings
   }
@@ -99,9 +100,11 @@ struct MainTabView: View {
   @AppStorage(SharedKey.freeWordsUsed, store: UserDefaults(suiteName: AppGroup.identifier))
   private var freeWordsUsed = 0
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.locale) private var locale
   @SceneStorage("selectedTab") private var selectedTab = TabID.history.rawValue
   @State private var historyPath = NavigationPath()
   @State private var conversationPath = NavigationPath()
+  @State private var translationPath = NavigationPath()
   @State private var meetingsPath = NavigationPath()
   @State private var settingsPath = NavigationPath()
   @State private var activeBanner: SetupBanner?
@@ -158,6 +161,12 @@ struct MainTabView: View {
       }
       .badge("Beta")
 
+      Tab(LiveTextTranslationStrings.text("Translation", locale: self.locale), systemImage: "translate", value: TabID.translation.rawValue) {
+        NavigationStack(path: self.$translationPath) {
+          LiveTextTranslationView()
+        }
+      }
+
       Tab("Meetings", systemImage: "person.3", value: TabID.meetings.rawValue) {
         NavigationStack(path: self.$meetingsPath) {
           MeetingRecordsView()
@@ -196,6 +205,14 @@ struct MainTabView: View {
       }
       .badge("Beta")
       .tag(TabID.conversation.rawValue)
+
+      NavigationStack(path: self.$translationPath) {
+        LiveTextTranslationView()
+      }
+      .tabItem {
+        Label(LiveTextTranslationStrings.text("Translation", locale: self.locale), systemImage: "translate")
+      }
+      .tag(TabID.translation.rawValue)
 
       NavigationStack(path: self.$meetingsPath) {
         MeetingRecordsView()
