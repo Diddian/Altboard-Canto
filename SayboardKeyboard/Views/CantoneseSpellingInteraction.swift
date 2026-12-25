@@ -1,27 +1,164 @@
 import SwiftUI
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
-/// Hold does not select the suggestion. A short hold exposes its dictionary
-/// reading; holding longer opens the same explicit alias editor. VoiceOver has
-/// named actions so neither timing gesture is compulsory.
+/// Stable candidate identity prevents a pending timer from targeting a reused row.
 struct CantoneseSpellingHold: ViewModifier {
-  let showReading: () -> Void
-  let editAlias: () -> Void
+  struct Identity: Equatable {
+    let word: String
+    let code: String
+    let caret: ChineseShapeBoundaryPolicy.Caret?
+  }
+  let identity: Identity
+  let select: () -> Void
+  let showReading: (CGRect) -> Void
+  let editAlias: (CGRect) -> Void
+  let hideReading: () -> Void
+  @State private var anchor = CGRect.zero
 
   func body(content: Content) -> some View {
     content
-      .highPriorityGesture(
-        LongPressGesture(minimumDuration: 0.25, maximumDistance: 12)
-          .sequenced(before: LongPressGesture(minimumDuration: 0.50, maximumDistance: 12))
-          .onChanged { phase in
-            switch phase {
-            case .first(true), .second(true, nil): self.showReading()
-            case .second(true, true): self.editAlias()
-            default: break
-            }
+      .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("cantonese-keyboard-content")) } action: { self.anchor = $0 }
+      .overlay {
+        CantoneseSpellingTouchSurface(identity: self.identity, receive: { event in
+          switch event {
+          case .select: self.select()
+          case .reading: self.showReading(self.anchor)
+          case .edit: self.editAlias(self.anchor)
+          case .hideReading: self.hideReading()
           }
-      )
-      .accessibilityAction(named: Text("Pronunciation", tableName: "KeyboardSetup")) { self.showReading() }
-      .accessibilityAction(named: Text("Personal spelling", tableName: "KeyboardSetup")) { self.editAlias() }
+        })
+        .accessibilityHidden(true)
+      }
+      .accessibilityAction(named: Text("Pronunciation", tableName: "KeyboardSetup")) { self.showReading(self.anchor) }
+      .accessibilityAction(named: Text("Personal spelling", tableName: "KeyboardSetup")) { self.editAlias(self.anchor) }
+  }
+}
+
+/// A transparent touch surface owns physical touches only. The original Button
+/// remains the accessible activation path. Ancestor scroll pans can win before
+/// recognition; motion, cancellation and cell reuse invalidate both deadlines.
+private struct CantoneseSpellingTouchSurface: UIViewRepresentable {
+  let identity: CantoneseSpellingHold.Identity
+  let receive: (CantoneseSpellingTouch.Event) -> Void
+
+  func makeUIView(context: Context) -> UIView {
+    let view = UIView()
+    view.backgroundColor = .clear
+    view.isAccessibilityElement = false
+    let recognizer = CantoneseSpellingRecognizer(target: nil, action: nil)
+    recognizer.identity = identity
+    recognizer.receive = receive
+    view.addGestureRecognizer(recognizer)
+    return view
+  }
+
+  func updateUIView(_ uiView: UIView, context: Context) {
+    guard let recognizer = uiView.gestureRecognizers?.first as? CantoneseSpellingRecognizer else { return }
+    if recognizer.identity != identity { recognizer.invalidate() }
+    recognizer.identity = identity
+    recognizer.receive = receive
+  }
+
+  static func dismantleUIView(_ uiView: UIView, coordinator: ()) {
+    (uiView.gestureRecognizers?.first as? CantoneseSpellingRecognizer)?.invalidate()
+  }
+}
+
+private final class CantoneseSpellingRecognizer: UIGestureRecognizer {
+  var identity: CantoneseSpellingHold.Identity?
+  var receive: ((CantoneseSpellingTouch.Event) -> Void)?
+  private var model: CantoneseSpellingTouch?
+  private var origin = CGPoint.zero
+  private var started: TimeInterval = 0
+  private var first: DispatchWorkItem?
+  private var second: DispatchWorkItem?
+
+  private func send(_ events: [CantoneseSpellingTouch.Event]) { events.forEach { receive?($0) } }
+  private func elapsed() -> TimeInterval { max(0, ProcessInfo.processInfo.systemUptime - started) }
+  private func stopTimers() { first?.cancel(); second?.cancel(); first = nil; second = nil }
+  private func advance() {
+    guard var model, model.active else { return }
+    let events = model.advance(elapsed: elapsed())
+    self.model = model
+    if !events.isEmpty, state == .possible { state = .began }
+    send(events)
+  }
+  private func distance(_ point: CGPoint) -> Double { Double(hypot(point.x - origin.x, point.y - origin.y)) }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard model == nil, touches.count == 1, let touch = touches.first, let view else { invalidate(); return }
+    origin = touch.location(in: view)
+    started = touch.timestamp
+    model = CantoneseSpellingTouch()
+    let first = DispatchWorkItem { [weak self] in self?.advance() }
+    let second = DispatchWorkItem { [weak self] in self?.advance() }
+    self.first = first; self.second = second
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, CantoneseSpellingTouch.readingTime - elapsed()), execute: first)
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, CantoneseSpellingTouch.editTime - elapsed()), execute: second)
+  }
+
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard var model, let touch = touches.first, let view else { invalidate(); return }
+    let events = model.move(distance: distance(touch.location(in: view)))
+    self.model = model
+    if !model.active { stopTimers(); state = state == .possible ? .failed : .cancelled; send(events) }
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard var model, let touch = touches.first, let view else { invalidate(); return }
+    stopTimers()
+    let events = model.finish(elapsed: max(0, touch.timestamp - started), distance: distance(touch.location(in: view)))
+    self.model = model
+    state = .ended
+    send(events)
+  }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { invalidate() }
+  func invalidate() {
+    stopTimers()
+    if var model { let events = model.cancel(); self.model = model; send(events) }
+    if state == .possible { state = .failed }
+    else if state == .began || state == .changed { state = .cancelled }
+  }
+  override func reset() {
+    stopTimers()
+    if var model { send(model.cancel()) }
+    model = nil
+    super.reset()
+  }
+}
+
+/// Measures the real compact reading and places it inside the keyboard.
+struct CantoneseSpellingTooltipLayout: Layout {
+  let anchor: CGRect
+  let horizontalInset: CGFloat
+  let verticalInset: CGFloat
+  let maximumWidth: CGFloat
+  let gap: CGFloat
+
+  // Resolve keyboard-scale metrics in the main-actor view, before the
+  // nonisolated Layout protocol witness performs pure geometry.
+  @MainActor init(anchor: CGRect) {
+    self.anchor = anchor
+    self.horizontalInset = 4.kbScaled
+    self.verticalInset = 2.kbScaled
+    self.maximumWidth = 180.kbScaled
+    self.gap = 4.kbScaled
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    proposal.replacingUnspecifiedDimensions()
+  }
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard let child = subviews.first else { return }
+    let safe = bounds.insetBy(dx: horizontalInset, dy: verticalInset)
+    guard safe.width > 0, safe.height > 0 else { return }
+    let intrinsic = child.sizeThatFits(.unspecified)
+    let available = ProposedViewSize(width: min(intrinsic.width, maximumWidth, safe.width), height: nil)
+    let measured = child.sizeThatFits(available)
+    let center = CantoneseSpellingTooltipPlacement.center(anchor: anchor, size: measured, bounds: safe, gap: gap)
+    child.place(at: center, anchor: .center, proposal: ProposedViewSize(width: measured.width, height: measured.height))
   }
 }
 

@@ -28,7 +28,8 @@ class HostChromeTests(unittest.TestCase):
         dock = history.split(".safeAreaInset(edge: .bottom", 1)[1].split(".navigationTitle", 1)[0]
         self.assertIn("HostChrome.dockInset", dock)
         self.assertNotIn(".background", dock)
-        self.assertIn(".hostFloatingSurface(in: RoundedRectangle(cornerRadius: 24))", history)
+        self.assertIn("HostCompactInputDock {", history)
+        self.assertIn(".hostFloatingSurface(in: RoundedRectangle(cornerRadius: 24))", read("HostChrome"))
         meeting_dock = meetings.split(".safeAreaInset(edge: .bottom", 1)[1].split("}", 2)[1]
         self.assertNotIn(".ultraThinMaterial", meeting_dock)
         self.assertIn("HostRecordingControlLabel(", meetings)

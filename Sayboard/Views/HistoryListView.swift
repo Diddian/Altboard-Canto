@@ -208,7 +208,7 @@ private struct HistoryKeyboardPracticeField: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      HStack(spacing: 8) {
+      HostCompactInputDock {
         TextField("Try your keyboard here", text: self.$keyboardTestingText, axis: .vertical)
           .font(.body)
           .lineLimit(1...(self.dynamicTypeSize.isAccessibilitySize ? 2 : 4))
@@ -239,10 +239,6 @@ private struct HistoryKeyboardPracticeField: View {
         .accessibilityLabel(self.isTranscribingPractice ? Text("Transcribing microphone test")
           : self.practiceToken == nil ? Text("Test AltCanto microphone") : Text("Stop microphone test"))
       }
-      .padding(.leading, HostChrome.pageInset)
-      .padding(.trailing, 4)
-      .padding(.vertical, 4)
-      .hostFloatingSurface(in: RoundedRectangle(cornerRadius: 24))
 
       if let failure = self.failure {
         Text(failure)

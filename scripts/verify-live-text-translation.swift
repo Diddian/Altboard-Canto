@@ -57,6 +57,9 @@ import Foundation
     submit(request("old")); check(await until { fixture.blocked != nil }, "cancel in-flight fixture")
     submit(request("")); fixture.blocked?.resume(returning: .result("STALE")); fixture.blocked = nil
     await pause(30); check(model.state == .empty, "clearing invalidates inflight output")
+    submit(request("automatic input", source: "auto", target: "de"))
+    check(await until { model.state == .result("Output: automatic input") }, "Auto never triggers same-language skip")
+    check(model.currentRequest?.sourceCode == "auto", "Auto source remains immutable in accepted receipt")
     print("\(passed) live text controller checks passed")
   }
 }

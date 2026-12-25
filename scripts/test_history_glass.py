@@ -9,7 +9,11 @@ class HistoryGlassTests(unittest.TestCase):
     def test_one_native_glass_dock_and_accessibility_fallback(self):
         text = SOURCE.read_text()
         self.assertIn("Button(action: self.microphoneTapped)", text)
-        self.assertEqual(text.count(".hostFloatingSurface("), 1)
+        self.assertEqual(text.count("HostCompactInputDock {"), 1)
+        self.assertNotIn(".hostFloatingSurface(", text)
+        shared = (SOURCE.parent / "HostChrome.swift").read_text().split("struct HostCompactInputDock", 1)[1].split("private struct HostFloatingSurface", 1)[0]
+        self.assertEqual(shared.count(".hostFloatingSurface("), 1)
+        self.assertIn("RoundedRectangle(cornerRadius: 24)", shared)
         self.assertNotIn(".hostCircularControl", text)
         self.assertIn("inline: true, size: HostChrome.touchTarget", text)
         chrome = (SOURCE.parent / "HostChrome.swift").read_text()

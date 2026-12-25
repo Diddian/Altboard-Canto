@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// Explicit, local Yue phonetic aliases. Observed selections are evidence for
 /// an editor, not dictionary entries; only a confirmed alias can rank.
@@ -137,5 +138,58 @@ enum CantonesePersonalSpelling {
     guard body(&current), let encoded = try? JSONEncoder().encode(current), encoded.count <= 128_000 else { return false }
     defaults.set(encoded, forKey: storageKey)
     return read(defaults: defaults) == current
+  }
+}
+
+/// One continuous touch owns all three outcomes; timing milestones are absolute
+/// from touch-down, not independent/competing long-press recognizers.
+struct CantoneseSpellingTouch {
+  enum Event: Equatable { case select, reading, edit, hideReading }
+  static let readingTime: TimeInterval = 0.5
+  static let editTime: TimeInterval = 1.0
+  static let maximumDistance = 12.0
+  private(set) var phase = 0
+  private(set) var active = true
+
+  mutating func advance(elapsed: TimeInterval) -> [Event] {
+    guard active, elapsed.isFinite, elapsed >= 0 else { return [] }
+    var result = [Event]()
+    if elapsed >= Self.readingTime, phase == 0 { phase = 1; result.append(.reading) }
+    if elapsed >= Self.editTime, phase == 1 { phase = 2; result.append(.edit) }
+    return result
+  }
+
+  mutating func finish(elapsed: TimeInterval, distance: Double) -> [Event] {
+    guard active else { return [] }
+    guard distance.isFinite, distance <= Self.maximumDistance, elapsed.isFinite, elapsed >= 0 else { return cancel() }
+    var result = advance(elapsed: elapsed)
+    active = false
+    if phase == 0 { result.append(.select) }
+    if phase == 1 { result.append(.hideReading) }
+    return result
+  }
+
+  mutating func move(distance: Double) -> [Event] {
+    guard !distance.isFinite || distance > Self.maximumDistance else { return [] }
+    return cancel()
+  }
+
+  mutating func cancel() -> [Event] {
+    guard active else { return [] }
+    active = false
+    return phase == 1 ? [.hideReading] : []
+  }
+}
+
+/// Placement receives the measured tooltip, not a guessed full-width frame.
+enum CantoneseSpellingTooltipPlacement {
+  static func center(anchor: CGRect, size: CGSize, bounds: CGRect, gap: CGFloat) -> CGPoint {
+    let halfW = min(size.width / 2, bounds.width / 2)
+    let halfH = min(size.height / 2, bounds.height / 2)
+    let above = anchor.minY - halfH - gap
+    let below = anchor.maxY + halfH + gap
+    let y = above - halfH >= bounds.minY ? above : below
+    return CGPoint(x: min(max(anchor.midX, bounds.minX + halfW), bounds.maxX - halfW),
+                   y: min(max(y, bounds.minY + halfH), bounds.maxY - halfH))
   }
 }

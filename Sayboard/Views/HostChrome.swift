@@ -21,6 +21,20 @@ extension View {
   }
 }
 
+/// Shared keyboard-adjacent composer chrome for History and typed Translation.
+/// The caller owns text, focus and any optional microphone/action controls.
+struct HostCompactInputDock<Content: View>: View {
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    HStack(spacing: 8, content: self.content)
+      .padding(.leading, HostChrome.pageInset)
+      .padding(.trailing, 4)
+      .padding(.vertical, 4)
+      .hostFloatingSurface(in: RoundedRectangle(cornerRadius: 24))
+  }
+}
+
 private struct HostFloatingSurface<S: Shape>: ViewModifier {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
   @Environment(\.accessibilityReduceMotion) private var reduceMotion

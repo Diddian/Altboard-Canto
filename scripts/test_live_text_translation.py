@@ -35,3 +35,22 @@ class LiveTextTranslationTests(unittest.TestCase):
         self.assertIn('.onDisappear', view)
         self.assertIn('self.model.cancel()', view)
         self.assertIn('self.scenePhase == .active', view)
+
+    def test_auto_and_dominant_output_with_shared_history_composer(self):
+        view = self.source('Sayboard/Views/LiveTextTranslationView.swift')
+        history = self.source('Sayboard/Views/HistoryListView.swift')
+        chrome = self.source('Sayboard/Views/HostChrome.swift')
+        self.assertIn('sourceCode = LiveTextSourceLanguage.automatic', view)
+        self.assertIn('allowsAuto: true', view)
+        self.assertIn('allowsAuto: false', view)
+        self.assertIn('LiveTextSourceLanguage.resolve(request.source, selection: request.sourceCode)', view)
+        self.assertIn('HostCompactInputDock {', view)
+        self.assertIn('HostCompactInputDock {', history)
+        self.assertIn('.safeAreaInset(edge: .bottom, spacing: 0)', view)
+        body = view.split('var body: some View', 1)[1].split('private var languageBar', 1)[0]
+        self.assertLess(body.index('self.resultRegion'), body.index('self.languageBar'))
+        self.assertLess(body.index('self.languageBar'), body.index('self.sourceEditor'))
+        self.assertNotIn('TextEditor(', view)
+        self.assertIn('.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)', view)
+        self.assertIn('struct HostCompactInputDock', chrome)
+        self.assertIn('Button(action: self.microphoneTapped)', history)

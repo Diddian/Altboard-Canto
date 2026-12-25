@@ -74,7 +74,9 @@
     "Sayboard/Views/SnippetsView.swift": "tracked",
     "Shared/VoicePunctuationPolicy.swift": "tracked",
     "Sayboard/Views/LiveTextTranslationView.swift": "tracked",
-    "Sayboard/Views/LiveTextTranslationModel.swift": "tracked"
+    "Sayboard/Views/LiveTextTranslationModel.swift": "tracked",
+    "Sayboard/Views/LiveTextSourceLanguage.swift": "tracked",
+    "Sayboard/Views/HostChrome.swift": "tracked"
   },
   "navigation": [
     {
@@ -108,7 +110,7 @@
       "source_anchor": "TabID.translation.rawValue",
       "children": [
         {
-          "label": "Source / target language, swap, draft, result and adjustable delay (300 ms default)",
+          "label": "Dominant scrollable translation output; bottom Auto/explicit source, target, delay and shared glass composer",
           "owner": "Sayboard/Views/LiveTextTranslationView.swift",
           "id": "translation.live-text",
           "source_anchor": "typedTranslationDelayMilliseconds"
@@ -925,13 +927,16 @@
         "Sayboard/Views/LiveTextTranslationModel.swift",
         "Sayboard/Services/LLMProcessingCoordinator.swift",
         "Shared/VoiceOutputOptions.swift",
-        "Shared/PreferredVoiceLanguages.swift"
+        "Shared/PreferredVoiceLanguages.swift",
+        "Sayboard/Views/LiveTextSourceLanguage.swift",
+        "Sayboard/Views/HostChrome.swift"
       ],
       "checks": [
         "scripts/test_live_text_translation.py",
-        "scripts/verify-live-text-translation.swift"
+        "scripts/verify-live-text-translation.swift",
+        "scripts/verify-live-text-source-language.swift"
       ],
-      "trace": "in-memory draft and language pair → 300 ms debounce / latest generation → same guarded on-device text-model owner → matching output or explicit error → explicit local clipboard only"
+      "trace": "in-memory draft in shared glass composer and Auto/explicit language pair → 300 ms debounce / latest generation → local confidence/colloquial source policy → same guarded on-device text-model owner → matching output or explicit error → explicit local clipboard only"
     }
   ],
   "consistency_notes": [

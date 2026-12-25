@@ -14,7 +14,7 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
   - Try your keyboard here (system-selected keyboard; not forced to AltCanto Board)
 - Conversation
 - Translation
-  - Source / target language, swap, draft, result and adjustable delay (300 ms default)
+  - Dominant scrollable translation output; bottom Auto/explicit source, target, delay and shared glass composer
 - Meetings
   - Search meetings
   - Start a new meeting / Stop and save meeting

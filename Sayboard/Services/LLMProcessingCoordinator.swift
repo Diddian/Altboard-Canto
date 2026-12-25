@@ -149,7 +149,7 @@ final class LLMProcessingCoordinator: ObservableObject {
 
   /// Typed text uses the same on-device model ownership and guarded translation
   /// as speech, without dictation history, audio retention or transcription cleanup.
-  func translateTypedText(_ source: String, sourceLanguage: String,
+  func translateTypedText(_ source: String, sourceLanguage: String?,
                           options: VoiceOutputConfiguration) async -> String? {
     guard !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
           options.target != .original, !Task.isCancelled else { return nil }
@@ -158,8 +158,8 @@ final class LLMProcessingCoordinator: ObservableObject {
     defer { self.endVoiceProcessing(backgroundTask, typedTranslation: true) }
     return await self.processVoiceChunks(
       source, options: options,
-      conversation: ConversationTranslationContext(sourceLanguage: sourceLanguage),
-      sourceIsCantonese: LanguagePriority.code(sourceLanguage) == "yue",
+      conversation: ConversationTranslationContext(sourceLanguage: sourceLanguage, isTypedText: true),
+      sourceIsCantonese: sourceLanguage.map { LanguagePriority.code($0) == "yue" } ?? false,
       sourceLanguage: sourceLanguage
     )
   }
