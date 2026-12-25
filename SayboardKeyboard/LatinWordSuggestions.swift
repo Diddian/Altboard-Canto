@@ -505,9 +505,11 @@ final class LatinWordSuggestions {
             pieces[1].allSatisfy({ $0.isLetter || $0 == "'" || $0 == "’" }) else { continue }
       offer(pieces[1], code: pieces[0])
     }
-    for word in learned.sorted(by: {
-      $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value
-    }).prefix(120).map(\.key) where bonuses[word] == nil {
+    // Learning already uses the local confirmed-word store. Do not truncate
+    // globally before inspecting the glide: low-count personal words would
+    // otherwise never reach the same geometry/ranking engine as stock words.
+    for word in D.learnedWords(for: path, arrangement: arrangement, fullWidth: width,
+                               counts: learned, allows: hidden.allows) where bonuses[word] == nil {
       offer(word, code: languages[0])
     }
     return (words, bonuses)

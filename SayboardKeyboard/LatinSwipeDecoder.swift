@@ -83,13 +83,59 @@ enum LatinSwipeDecoder {
     }
   }
 
-  static func normalizedSpelling(_ word: String) -> String {
-    word.lowercased()
-      .replacingOccurrences(of: "ä", with: "a")
-      .replacingOccurrences(of: "ö", with: "o")
-      .replacingOccurrences(of: "ü", with: "u")
+  private static func foldedSpelling(_ word: String) -> String {
+    let lower = word.lowercased()
+    // The usual ASCII corpus does not need Unicode normalization. For words
+    // typed with accented Latin letters, use the same available physical keys
+    // while preserving the original surface text in the ranked result.
+    if lower.utf8.allSatisfy({ $0 < 128 }) { return lower }
+    return lower.folding(options: [.diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
       .replacingOccurrences(of: "ß", with: "ss")
-      .filter { $0.isASCII && $0.isLetter }
+      .replacingOccurrences(of: "æ", with: "ae")
+      .replacingOccurrences(of: "œ", with: "oe")
+      .replacingOccurrences(of: "ø", with: "o")
+      .replacingOccurrences(of: "ł", with: "l")
+      .replacingOccurrences(of: "đ", with: "d")
+      .replacingOccurrences(of: "ð", with: "d")
+      .replacingOccurrences(of: "þ", with: "th")
+      .replacingOccurrences(of: "ı", with: "i")
+  }
+
+  static func normalizedSpelling(_ word: String) -> String {
+    self.foldedSpelling(word).filter { $0.isASCII && $0.isLetter }
+  }
+
+  /// Personal words are intentionally bounded by the existing learning store
+  /// (normally <=900 entries). Filter against the physical gesture *before*
+  /// ranking; a newly learned word must not compete for a global top-word cap.
+  /// Unsupported scripts, numbers, phrases and hidden words never become a
+  /// partial Latin gesture merely because some characters could be discarded.
+  static func learnedWords(for path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
+                           fullWidth: Double, counts: [String: Int],
+                           allows: (String) -> Bool = { _ in true }) -> [String] {
+    guard let first = path.first, let last = path.last else { return [] }
+    let centers = self.centers(arrangement: arrangement, fullWidth: fullWidth)
+    let measuredLength = self.gestureLength(path)
+    guard measuredLength >= 45 || self.isPreciseShortGlide(path, centers: centers) else { return [] }
+    var seen = Set<String>()
+    return counts.compactMap { surface, count -> (String, Int, Double)? in
+      guard count > 0, (2...32).contains(surface.count), allows(surface) else { return nil }
+      let folded = self.foldedSpelling(surface)
+      guard folded.allSatisfy({ ($0.isASCII && $0.isLetter) || $0 == "'" || $0 == "’" }),
+            folded.first?.isLetter == true, folded.last?.isLetter == true else { return nil }
+      let normalized = folded.filter { $0.isASCII && $0.isLetter }
+      guard (2...32).contains(normalized.count), measuredLength >= 45 || normalized.count == 2,
+            let a = normalized.first, let z = normalized.last,
+            let start = centers[String(a)], let end = centers[String(z)] else { return nil }
+      let startDistance = first.distance(to: start), endDistance = last.distance(to: end)
+      guard startDistance <= 88, endDistance <= 88 else { return nil }
+      return (surface, count, startDistance + endDistance)
+    }.sorted {
+      if $0.2 != $1.2 { return $0.2 < $1.2 }
+      if $0.1 != $1.1 { return $0.1 > $1.1 }
+      let left = self.surfaceKey($0.0), right = self.surfaceKey($1.0)
+      return left == right ? $0.0 < $1.0 : left < right
+    }.compactMap { seen.insert(self.surfaceKey($0.0)).inserted ? $0.0 : nil }
   }
 
   static func surfaceKey(_ word: String) -> String {
