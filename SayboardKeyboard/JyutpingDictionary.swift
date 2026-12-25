@@ -39,12 +39,16 @@ final class JyutpingDictionary {
   private var pronunciationLookupAvailable = false
   private var personalSpellingData: Data?
   private var personalSpellingSnapshot = CantonesePersonalSpelling.Snapshot.empty
+  private var personalPhraseIndex = CantonesePersonalSpelling.PhraseIndex([])
+  private var personalPhraseCache: (spelling: String, candidates: [JyutpingCandidate])?
 
   func personalSpellings() -> CantonesePersonalSpelling.Snapshot {
     let data = self.defaults?.data(forKey: CantonesePersonalSpelling.storageKey)
     if self.personalSpellingData != data {
       self.personalSpellingData = data
       self.personalSpellingSnapshot = CantonesePersonalSpelling.decode(data)
+      self.personalPhraseIndex = CantonesePersonalSpelling.PhraseIndex(self.personalSpellingSnapshot.aliases)
+      self.personalPhraseCache = nil
     }
     return self.personalSpellingSnapshot
   }
@@ -286,12 +290,13 @@ final class JyutpingDictionary {
     // retained as the same word rather than introducing a duplicate.
     let personal = self.personalSpellings().matches(rawInput)
     var personalWords = Set<String>()
-    let choices = personal.compactMap { entry -> JyutpingCandidate? in
+    var choices = personal.compactMap { entry -> JyutpingCandidate? in
       guard personalWords.insert(entry.text).inserted else { return nil }
       var candidate = JyutpingCandidate(text: entry.text, romanization: entry.canonical)
       candidate.requiresSelection = true
       return candidate
     }
+    choices += self.personalPhraseCandidates(for: rawInput).filter { personalWords.insert($0.text).inserted }
     ordered.removeAll { personalWords.contains($0.text) }
     ordered.insert(contentsOf: choices, at: 0)
     ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults).filter(&ordered)
@@ -304,6 +309,36 @@ final class JyutpingDictionary {
       }
     }
     return Array(ordered.prefix(boundedLimit))
+  }
+
+  /// Use existing indexed spelling columns for plausible alias rewrites, then
+  /// verify the original input against the actual word and canonical syllables.
+  /// All results are explicitly selectable, never an automatic space commit.
+  private func personalPhraseCandidates(for rawInput: String) -> [JyutpingCandidate] {
+    _ = self.personalSpellings()
+    guard let input = CantonesePersonalSpelling.normalized(rawInput), self.database != nil else { return [] }
+    if let cache = self.personalPhraseCache, cache.spelling == input { return cache.candidates }
+    let rewrites = self.personalPhraseIndex.rewrites(input)
+    let columns = CantoneseSchemePreference.lookupOrder(self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:])
+    var result = [JyutpingCandidate]()
+    var seen = Set<String>()
+    for key in rewrites {
+      let sqls = columns.map { "SELECT word,romanization FROM entries WHERE \($0)=? AND length(word)>=2 ORDER BY priority LIMIT ?" }
+        + ["SELECT word,romanization FROM mixed_aliases WHERE alias=? AND length(word)>=2 ORDER BY priority LIMIT ?"]
+      for sql in sqls {
+        for var candidate in self.query(sql, argument: key, limit: 24) {
+          guard !seen.contains(candidate.text), self.personalPhraseIndex.validates(input, text: candidate.text, canonical: candidate.romanization) else { continue }
+          seen.insert(candidate.text)
+          candidate.requiresSelection = true
+          result.append(candidate)
+          if result.count >= 12 { break }
+        }
+        if result.count >= 12 { break }
+      }
+      if result.count >= 12 { break }
+    }
+    self.personalPhraseCache = (input, result)
+    return result
   }
 
   private func pronunciationMatches(for input: String, limit: Int) -> [JyutpingCandidate] {
@@ -345,6 +380,7 @@ final class JyutpingDictionary {
   }
 
   func hasExactEntry(for rawInput: String) -> Bool {
+    if !self.personalSpellings().matches(rawInput).isEmpty || !self.personalPhraseCandidates(for: rawInput).isEmpty { return true }
     let input = rawInput.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
     guard !input.isEmpty, input.count <= 96 else { return false }
     let sqls: [String] = input.contains(where: \.isNumber)

@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>AltboardBuildSHA</key>
-	<string>fe69b378a114b7d86d3d240e576671ebccf9ca1d</string>
+	<string>5e633573dccbe6bf013b597cb42c318b3add6df5</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
@@ -32,7 +32,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>338</string>
+	<string>339</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

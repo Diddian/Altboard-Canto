@@ -18,6 +18,13 @@ import CoreGraphics
     let bubble=CGRect(x:center.x-size.width/2,y:center.y-size.height/2,width:size.width,height:size.height)
     precondition(b.contains(bubble),"bubble bounded"); precondition(!bubble.intersects(a),"bubble adjacent"); count += 2
   }}
+  for x in [30.0,150.0,270.0] {
+    let b=CGRect(x:0,y:0,width:300,height:250), size=CGSize(width:55,height:30), a=CGRect(x:x-15,y:4,width:30,height:38)
+    let center=CantoneseSpellingTooltipPlacement.center(anchor:a,size:size,bounds:b,gap:4)
+    let bubble=CGRect(x:center.x-size.width/2,y:center.y-size.height/2,width:size.width,height:size.height)
+    precondition(b.contains(bubble) && (bubble.maxX <= a.minX-4 || bubble.minX >= a.maxX+4), "top-row reading must be beside the key, never beneath the thumb")
+    count += 1
+  }
   print("Native host Swift timing lifecycle \(count)/\(count)")
  }
 }

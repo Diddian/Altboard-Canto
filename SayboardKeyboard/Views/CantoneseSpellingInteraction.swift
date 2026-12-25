@@ -156,7 +156,16 @@ struct CantoneseSpellingTooltipLayout: Layout {
     guard safe.width > 0, safe.height > 0 else { return }
     let intrinsic = child.sizeThatFits(.unspecified)
     let available = ProposedViewSize(width: min(intrinsic.width, maximumWidth, safe.width), height: nil)
-    let measured = child.sizeThatFits(available)
+    var measured = child.sizeThatFits(available)
+    if anchor.minY - gap - measured.height < safe.minY {
+      // A thumb covers the area below the key. Restrict on the roomier
+      // side and remeasure rather than putting the reading under the finger.
+      let left = anchor.minX - gap - safe.minX
+      let right = safe.maxX - anchor.maxX - gap
+      let sideWidth = max(left, right)
+      guard sideWidth > 0 else { return }
+      measured = child.sizeThatFits(.init(width: min(measured.width, sideWidth), height: nil))
+    }
     let center = CantoneseSpellingTooltipPlacement.center(anchor: anchor, size: measured, bounds: safe, gap: gap)
     child.place(at: center, anchor: .center, proposal: ProposedViewSize(width: measured.width, height: measured.height))
   }

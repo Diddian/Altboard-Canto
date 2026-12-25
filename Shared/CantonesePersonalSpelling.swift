@@ -25,7 +25,9 @@ enum CantonesePersonalSpelling {
 
     func matches(_ raw: String, scope: String = CantonesePersonalSpelling.scope) -> [Entry] {
       guard let spelling = CantonesePersonalSpelling.normalized(raw) else { return [] }
-      return aliases.filter { $0.scope == scope && $0.spelling == spelling }
+      let scoped = aliases.filter { $0.scope == scope }
+      let exact = scoped.filter { $0.spelling == spelling }
+      return exact + scoped.filter { $0.spelling != spelling && CantonesePersonalSpelling.compatible(spelling, with: $0) }
     }
 
     func priorSpellings(text: String, canonical: String) -> [String] {
@@ -53,6 +55,133 @@ enum CantonesePersonalSpelling {
       else { return nil }
     }
     return compact
+  }
+
+  /// An omitted tone is not a conflicting tone. Explicitly typed tone digits
+  /// must agree with the stored code. A toneless saved alias does not invent
+  /// a new explicitly toned spelling.
+  static func compatible(_ spelling: String, with entry: Entry) -> Bool {
+    if spelling == entry.spelling { return true }
+    let typed = Array(spelling), saved = Array(entry.spelling)
+    var a = 0, b = 0
+    while a < typed.count || b < saved.count {
+      if b < saved.count, saved[b].isNumber {
+        if a < typed.count, typed[a].isNumber {
+          guard typed[a] == saved[b] else { return false }
+          a += 1
+        }
+        b += 1; continue
+      }
+      if a < typed.count, typed[a].isNumber { return false }
+      guard a < typed.count, b < saved.count, typed[a] == saved[b] else { return false }
+      a += 1; b += 1
+    }
+    return true
+  }
+
+  /// Cached when the confirmed store changes. Only matching code fragments
+  /// can trigger indexed phrase probes. Never scan dictionary words or generate
+  /// an arbitrary joined phrase from unrelated homophones.
+  struct PhraseIndex {
+    private let byCode: [String: [Entry]]
+    private let maximumLength: Int
+    private static let rewriteLimit = 12
+    init(_ aliases: [Entry]) {
+      let valid = aliases.filter { $0.scope == CantonesePersonalSpelling.scope }
+      byCode = Dictionary(grouping: valid, by: { $0.spelling.filter(\.isLetter) })
+      maximumLength = byCode.keys.map(\.count).max() ?? 0
+    }
+
+    func rewrites(_ raw: String) -> [String] {
+      guard maximumLength > 0, let input = CantonesePersonalSpelling.normalized(raw), input.count > 2 else { return [] }
+      let chars = Array(input)
+      struct Route: Hashable { let code: String; let aliases: Int }
+      var paths = Array(repeating: [Route](), count: chars.count + 1)
+      paths[0] = [.init(code: "", aliases: 0)]
+      func insert(_ route: Route, at end: Int) {
+        if paths[end].contains(route) { return }
+        paths[end].append(route)
+        if paths[end].count > Self.rewriteLimit {
+          paths[end].sort { $0.aliases == $1.aliases ? $0.code < $1.code : $0.aliases > $1.aliases }
+          paths[end] = Array(paths[end].prefix(Self.rewriteLimit))
+        }
+      }
+      for start in 0..<chars.count where !paths[start].isEmpty {
+        for route in paths[start] {
+          insert(.init(code: route.code + (chars[start].isLetter ? String(chars[start]) : ""), aliases: route.aliases), at: start + 1)
+        }
+        guard chars[start].isLetter else { continue }
+        var letters = ""
+        for end in (start + 1)...chars.count {
+          if chars[end - 1].isLetter { letters.append(chars[end - 1]) }
+          if letters.count > maximumLength { break }
+          guard let aliases = byCode[letters] else { continue }
+          // Do not match before an explicitly typed tone digit; otherwise a
+          // wrong-tone spelling could be rewritten as though the tone was omitted.
+          if end < chars.count && chars[end].isNumber { continue }
+          let segment = String(chars[start..<end])
+          for alias in aliases.prefix(8) where CantonesePersonalSpelling.compatible(segment, with: alias) {
+            let readings = alias.canonical.split(separator: " ").map(String.init)
+            let codes = [readings.map { $0.filter(\.isLetter) }.joined(),
+                         readings.map(CantoneseSyllableEditing.yaleAlias).joined(),
+                         readings.map(CantoneseSyllableEditing.sidneyLauAlias).joined()]
+            for route in paths[start] where route.aliases < 10 {
+              for code in Set(codes).sorted() {
+                insert(.init(code: route.code + code, aliases: route.aliases + 1), at: end)
+              }
+            }
+          }
+        }
+      }
+      var seen = Set<String>()
+      return paths.last!.filter { $0.aliases > 0 }.sorted {
+        $0.aliases == $1.aliases ? $0.code < $1.code : $0.aliases > $1.aliases
+      }.compactMap { seen.insert($0.code).inserted ? $0.code : nil }.prefix(Self.rewriteLimit).map { $0 }
+    }
+
+    /// Validate every source syllable against the exact Chinese word and its
+    /// canonical reading. A matching alias must actually be used somewhere.
+    func validates(_ raw: String, text: String, canonical: String) -> Bool {
+      guard let input = CantonesePersonalSpelling.normalized(raw), (2...10).contains(text.count) else { return false }
+      let chars = Array(text), syllables = canonical.split(separator: " ").map(String.init), code = Array(input)
+      guard chars.count == syllables.count else { return false }
+      struct State: Hashable { let offset: Int; let usedAlias: Bool }
+      var states = Array(repeating: Set<State>(), count: chars.count + 1)
+      states[0].insert(.init(offset: 0, usedAlias: false))
+      func segment(_ offset: Int, _ spelling: String) -> Bool {
+        let count = spelling.count
+        return offset + count <= code.count && String(code[offset..<offset+count]) == spelling
+          && (offset+count == code.count || !code[offset+count].isNumber)
+      }
+      for i in chars.indices where !states[i].isEmpty {
+        let reading = syllables[i], plain = reading.filter(\.isLetter)
+        let forms = [plain,CantoneseSyllableEditing.yaleAlias(reading),CantoneseSyllableEditing.sidneyLauAlias(reading)]
+        var spellings = Set(forms + forms.map { $0 + String(reading.suffix(1)) })
+        if reading == "m4" { spellings.insert("ng"); spellings.insert("ng4") }
+        for state in states[i] {
+          for spelling in spellings where segment(state.offset, spelling) {
+            states[i+1].insert(.init(offset: state.offset+spelling.count, usedAlias: state.usedAlias))
+          }
+          guard state.offset < code.count else { continue }
+          var letters = ""
+          for finish in (state.offset+1)...code.count {
+            if code[finish-1].isLetter { letters.append(code[finish-1]) }
+            if letters.count > maximumLength { break }
+            if finish < code.count && code[finish].isNumber { continue }
+            guard let aliases = byCode[letters] else { continue }
+            let part = String(code[state.offset..<finish])
+            for alias in aliases {
+              let end = i + alias.text.count
+              guard end <= chars.count, String(chars[i..<end]) == alias.text,
+                    syllables[i..<end].joined(separator: " ") == alias.canonical,
+                    CantonesePersonalSpelling.compatible(part, with: alias) else { continue }
+              states[end].insert(.init(offset: finish, usedAlias: true))
+            }
+          }
+        }
+      }
+      return states[chars.count].contains(.init(offset: code.count, usedAlias: true))
+    }
   }
 
   static func make(spelling: String, text: String, canonical: String,
@@ -187,9 +316,13 @@ enum CantoneseSpellingTooltipPlacement {
     let halfW = min(size.width / 2, bounds.width / 2)
     let halfH = min(size.height / 2, bounds.height / 2)
     let above = anchor.minY - halfH - gap
-    let below = anchor.maxY + halfH + gap
-    let y = above - halfH >= bounds.minY ? above : below
-    return CGPoint(x: min(max(anchor.midX, bounds.minX + halfW), bounds.maxX - halfW),
-                   y: min(max(y, bounds.minY + halfH), bounds.maxY - halfH))
+    if above - halfH >= bounds.minY {
+      return CGPoint(x: min(max(anchor.midX, bounds.minX + halfW), bounds.maxX - halfW), y: above)
+    }
+    let left = anchor.minX - gap - bounds.minX
+    let right = bounds.maxX - anchor.maxX - gap
+    let sideX = right >= left ? anchor.maxX + gap + halfW : anchor.minX - gap - halfW
+    return CGPoint(x: min(max(sideX, bounds.minX + halfW), bounds.maxX - halfW),
+                   y: min(max(anchor.midY, bounds.minY + halfH), bounds.maxY - halfH))
   }
 }
