@@ -238,3 +238,166 @@ struct CantonesePersonalSpellingPad: View {
     .accessibilityIdentifier("personal-spelling-editor")
   }
 }
+
+/// Build a missing word inside the extension. The same offline Cantonese
+/// dictionary supplies each selected component and its reading; Save is the
+/// only persistent action and never writes to the host field.
+struct CantoneseVocabularyPad: View {
+  @State private var draft: CantonesePersonalSpelling.VocabularyDraft
+  @State private var code = ""
+  @State private var matches: [JyutpingCandidate] = []
+  @State private var editingCode = false
+  @State private var failed = false
+  let onSave: (CantonesePersonalSpelling.Entry) -> Bool
+  let onCancel: () -> Void
+  private let rows = ["123456", "qwertyuiop", "asdfghjkl", "zxcvbnm"]
+
+  init(spelling: String, onSave: @escaping (CantonesePersonalSpelling.Entry) -> Bool,
+       onCancel: @escaping () -> Void) {
+    self._draft = State(initialValue: .init(spelling: spelling))
+    self.onSave = onSave
+    self.onCancel = onCancel
+  }
+
+  var body: some View {
+    VStack(spacing: 3.kbScaled) {
+      HStack(spacing: 4.kbScaled) {
+        Button(action: onCancel) { Text("Cancel spelling edit", tableName: "KeyboardSetup") }
+        Spacer(minLength: 0)
+        Text("Add personal vocabulary", tableName: "KeyboardSetup")
+          .lineLimit(1).minimumScaleFactor(0.7)
+          .font(.system(size: 14.kbScaled, weight: .semibold))
+        Spacer(minLength: 0)
+        Button {
+          guard let entry = self.draft.entry else { return }
+          self.failed = !self.onSave(entry)
+        } label: { Text("Save spelling", tableName: "KeyboardSetup") }
+          .disabled(self.draft.entry == nil)
+          .accessibilityIdentifier("save-personal-vocabulary")
+      }
+      .font(.system(size: 13.kbScaled, weight: .medium))
+      HStack(spacing: 6.kbScaled) {
+        Button {
+          self.editingCode.toggle()
+        } label: {
+          HStack(spacing: 3) {
+            Text(verbatim: self.draft.spelling)
+              .font(.system(size: 16.kbScaled, design: .monospaced))
+              .lineLimit(1).minimumScaleFactor(0.6)
+            Image(systemName: "pencil").font(.caption2)
+          }
+          .padding(4.kbScaled)
+          .background(self.editingCode ? Color(uiColor: KeyboardPalette.suggestionSeparator) : .clear,
+                      in: RoundedRectangle(cornerRadius: 5.kbScaled))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text("Personal spelling", tableName: "KeyboardSetup"))
+        .accessibilityValue(self.draft.spelling)
+        .accessibilityIdentifier("vocabulary-edit-spelling")
+        Image(systemName: "arrow.right").font(.caption)
+        Text(verbatim: self.draft.text.isEmpty ? "…" : self.draft.text)
+          .font(.system(size: 18.kbScaled, weight: .medium))
+          .lineLimit(1).minimumScaleFactor(0.65)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .accessibilityIdentifier("vocabulary-draft-word")
+        Button {
+          self.draft.removeLast()
+          self.failed = false
+        } label: { Image(systemName: "delete.left") }
+          .disabled(self.draft.components.isEmpty)
+          .accessibilityLabel(Text("Remove last component", tableName: "KeyboardSetup"))
+      }
+      .padding(.horizontal, 6.kbScaled)
+      .frame(height: 32.kbScaled)
+      .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 6.kbScaled))
+
+      HStack(spacing: 3.kbScaled) {
+        if self.editingCode {
+          Text("Personal spelling", tableName: "KeyboardSetup").font(.caption2)
+          Spacer(minLength: 0)
+          Button { self.editingCode = false } label: { Image(systemName: "checkmark") }
+            .accessibilityLabel(Text("Finish spelling edit", tableName: "KeyboardSetup"))
+        } else {
+          Text(verbatim: self.code.isEmpty ? "…" : self.code)
+            .font(.system(size: 14.kbScaled, design: .monospaced))
+            .lineLimit(1).frame(maxWidth: 75.kbScaled, alignment: .leading)
+          if self.code.isEmpty {
+            Text("Type each syllable and select the word", tableName: "KeyboardSetup")
+              .font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
+            Spacer(minLength: 0)
+          } else {
+            ScrollView(.horizontal) {
+              HStack(spacing: 6.kbScaled) {
+                ForEach(self.matches) { candidate in
+                  Button {
+                    if self.draft.append(text: candidate.text, canonical: candidate.romanization) {
+                      self.code = ""; self.matches.removeAll(); self.failed = false
+                    }
+                  } label: {
+                    Text(verbatim: candidate.text)
+                      .font(.system(size: 19.kbScaled))
+                      .fixedSize(horizontal: true, vertical: false)
+                      .padding(.horizontal, 6.kbScaled)
+                      .frame(height: 32.kbScaled)
+                      .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
+                  }
+                  .buttonStyle(.plain)
+                  .accessibilityLabel(Text(verbatim: candidate.text + " · " + candidate.romanization))
+                }
+              }
+            }
+            .scrollIndicators(.hidden)
+          }
+        }
+        Button {
+          if self.editingCode {
+            if !self.draft.spelling.isEmpty { self.draft.spelling.removeLast() }
+          } else if !self.code.isEmpty {
+            self.code.removeLast(); self.refreshMatches()
+          }
+          self.failed = false
+        } label: { Image(systemName: "delete.left") }
+          .accessibilityLabel(Text("Delete spelling character", tableName: "KeyboardSetup"))
+      }
+      .frame(height: 32.kbScaled)
+      .accessibilityIdentifier("vocabulary-component-candidates")
+      if self.failed {
+        Text("Couldn’t save personal spelling.", tableName: "KeyboardSetup")
+          .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+      }
+      ForEach(self.rows, id: \.self) { row in
+        HStack(spacing: 3.kbScaled) {
+          ForEach(Array(row), id: \.self) { letter in
+            Button {
+              if self.editingCode {
+                if self.draft.spelling.count < 48 { self.draft.spelling.append(letter) }
+              } else if self.code.count < 24 {
+                self.code.append(letter); self.refreshMatches()
+              }
+              self.failed = false
+            } label: {
+              Text(verbatim: String(letter)).font(.system(size: 16.kbScaled))
+                .frame(maxWidth: .infinity, minHeight: 30.kbScaled)
+                .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
+            }
+            .buttonStyle(.plain)
+          }
+        }
+      }
+    }
+    .padding(6.kbScaled)
+    .foregroundStyle(.primary)
+    .background(Color(uiColor: KeyboardPalette.backdrop), in: RoundedRectangle(cornerRadius: 9.kbScaled))
+    .accessibilityIdentifier("personal-vocabulary-editor")
+  }
+
+  private func refreshMatches() {
+    guard !self.code.isEmpty else { self.matches = []; return }
+    // A deliberate component editor can show the full bounded candidate list,
+    // not only the 12 most common suggestions in the normal typing strip.
+    self.matches = JyutpingDictionary.shared.candidates(for: self.code, limit: 200).filter {
+      self.draft.text.count + $0.text.count <= 10
+        && CantonesePersonalSpelling.make(spelling: "a", text: $0.text, canonical: $0.romanization) != nil
+    }
+  }
+}

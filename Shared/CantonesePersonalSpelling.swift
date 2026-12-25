@@ -199,6 +199,29 @@ enum CantonesePersonalSpelling {
     return Entry(scope: requestedScope, spelling: spelling, text: text, canonical: canonical)
   }
 
+  /// An explicit vocabulary draft assembled from independently selected
+  /// dictionary words. No host context, insertion or store side effects.
+  struct VocabularyDraft: Equatable {
+    var spelling: String
+    private(set) var components: [Entry] = []
+
+    var text: String { components.map(\.text).joined() }
+    var canonical: String { components.map(\.canonical).joined(separator: " ") }
+    var entry: Entry? { CantonesePersonalSpelling.make(spelling: spelling, text: text, canonical: canonical) }
+
+    @discardableResult
+    mutating func append(text: String, canonical: String) -> Bool {
+      guard self.text.count + text.count <= 10,
+            let component = CantonesePersonalSpelling.make(spelling: "a", text: text, canonical: canonical) else { return false }
+      components.append(component)
+      return true
+    }
+
+    mutating func removeLast() {
+      if !components.isEmpty { components.removeLast() }
+    }
+  }
+
   static func decode(_ data: Data?) -> Snapshot {
     guard let data, data.count <= 128_000,
           let payload = try? JSONDecoder().decode(Snapshot.self, from: data),

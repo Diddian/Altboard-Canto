@@ -62,6 +62,11 @@ struct AlphabeticKeyboardLayout: View {
   }
   @State private var heldSpelling: HeldSpelling?
   @State private var editingSpelling = false
+  private struct VocabularyRequest: Equatable {
+    let spelling: String
+    let caret: ChineseShapeBoundaryPolicy.Caret
+  }
+  @State private var vocabularyRequest: VocabularyRequest?
   @State private var expandedLatinSuggestions = [LatinWordSuggestion]()
   @State private var showsCandidateGrid = false
   @State private var activeLatinWord: String?
@@ -261,9 +266,18 @@ struct AlphabeticKeyboardLayout: View {
           .zIndex(10)
       }
     }
-    .accessibilityHidden(self.editingSpelling)
+    .accessibilityHidden(self.editingSpelling || self.vocabularyRequest != nil)
     .overlay(alignment: .top) {
-      if let held = self.heldSpelling {
+      if let request = self.vocabularyRequest {
+        CantoneseVocabularyPad(spelling: request.spelling, onSave: {
+          self.saveVocabulary($0, request: request)
+        }, onCancel: { self.vocabularyRequest = nil })
+          .padding(.horizontal, 5.kbScaled)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+          .background(Color(uiColor: KeyboardPalette.backdrop))
+          .contentShape(Rectangle())
+          .zIndex(20)
+      } else if let held = self.heldSpelling {
         if self.editingSpelling {
           CantonesePersonalSpellingPad(word: held.word, canonical: held.readings[0],
             spelling: held.proposed, onSave: { self.saveHeldSpelling($0, held: held) },
@@ -295,14 +309,17 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.page) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.syncExpectedLetterRows()
     }
     .onChange(of: self.showsEmojiPage) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.syncExpectedLetterRows()
     }
     .onChange(of: self.keyboardState.documentEpoch) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.typedHongKongShorthand = nil
       self.clearComposition()
       self.clearShapeComposition()
@@ -319,6 +336,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.keyboardState.keyboardAppearanceRevision) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       if self.showsEmojiPage {
         self.showsEmojiPage = false
         FeatureDiagnostics.record(.keyboardEmoji, .cancelled)
@@ -329,14 +347,17 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.keyboardState.hostInputTraits.keyboardType) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.applyHostKeyboardLayout()
     }
     .onChange(of: self.keyboardState.hostInputTraits.contentType) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.applyHostKeyboardLayout()
     }
     .onChange(of: self.keyboardState.hostInputTraits.showsAutoFillBar) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.dismissCandidates()
     }
     .onChange(of: self.keyboardState.hostInputTraits.autocapitalizationType) { _, _ in
@@ -344,6 +365,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.chineseMode) { _, _ in
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.syncExpectedLetterRows()
       self.clearComposition()
       self.clearShapeComposition()
@@ -353,6 +375,7 @@ struct AlphabeticKeyboardLayout: View {
       self.updateCandidates()
     }
     .onChange(of: SharedSettings().preferredTypingLanguages) { previous, current in
+      self.vocabularyRequest = nil
       self.latinRefreshTask?.cancel()
       self.cantoneseRefreshTask?.cancel()
       // Changing Latin suggestions doesn't change the meaning of an ongoing Yue code.
@@ -374,6 +397,9 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onChange(of: self.autoCapitalize) { _, _ in self.refreshAutomaticShift() }
     .onChange(of: self.keyboardState.textContextRevision) { _, _ in
+      if let request = self.vocabularyRequest, request.caret != self.proxy.shapeLiteralCaret() {
+        self.vocabularyRequest = nil
+      }
       if let held = self.heldSpelling, held.caret != self.proxy.shapeLiteralCaret() {
         self.dismissHeldSpelling()
       }
@@ -399,6 +425,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     .onDisappear {
       self.dismissHeldSpelling()
+      self.vocabularyRequest = nil
       self.keyboardState.expectsAlphabeticTouchRows = false
       self.isCursorTracking = false
       self.clearShapeComposition()
@@ -1144,6 +1171,7 @@ struct AlphabeticKeyboardLayout: View {
               }
             }
           }
+          if self.canAddVocabulary { self.addVocabularyButton(grid: false) }
         }
       }
       .scrollIndicators(.hidden)
@@ -1179,6 +1207,7 @@ struct AlphabeticKeyboardLayout: View {
           }
           .buttonStyle(.plain)
         }
+        if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
       }
       .padding(6.kbScaled)
     }
@@ -1255,6 +1284,7 @@ struct AlphabeticKeyboardLayout: View {
           .modifier(self.spellingHold(for: candidate, spelling: self.candidateLookupSpelling,
                                       owner: self.proxy.shapeLiteralCaret()))
         }
+        if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
       }
       .padding(6.kbScaled)
     }
@@ -1270,6 +1300,45 @@ struct AlphabeticKeyboardLayout: View {
     }
     .padding(.horizontal, KeyboardLayoutGeometry.alphabetEdgeInset.kbScaled)
     .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+  }
+
+  private var canAddVocabulary: Bool {
+    self.offersCantonese && !self.usesShapeMode && self.showsLetterCandidates
+      && self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+      && !self.isCursorTracking && self.trackedTextMatches
+      && CantonesePersonalSpelling.normalized(self.composition.buffer) != nil
+      && self.proxy.shapeLiteralCaret() != nil && AppGroup.sharedDefaults != nil
+  }
+
+  private func addVocabularyButton(grid: Bool) -> some View {
+    Button {
+      guard self.canAddVocabulary, let caret = self.proxy.shapeLiteralCaret(),
+            let spelling = CantonesePersonalSpelling.normalized(self.composition.buffer) else { return }
+      KeyboardHaptics.key()
+      self.dismissHeldSpelling()
+      self.vocabularyRequest = VocabularyRequest(spelling: spelling, caret: caret)
+    } label: {
+      Image(systemName: "plus")
+        .font(.system(size: 17.kbScaled, weight: .medium))
+        .foregroundStyle(Color(uiColor: KeyboardPalette.suggestionGlyph))
+        .frame(minWidth: 44.kbScaled, maxWidth: grid ? .infinity : nil,
+               minHeight: grid ? 39.kbScaled : KeyboardChromeMetrics.keyHeight)
+        .background(grid ? Color(uiColor: KeyboardPalette.keyFill) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 6.kbScaled))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(Text("Add personal vocabulary", tableName: "KeyboardSetup"))
+    .accessibilityIdentifier(grid ? "add-personal-vocabulary-grid" : "add-personal-vocabulary-strip")
+  }
+
+  private func saveVocabulary(_ entry: CantonesePersonalSpelling.Entry, request: VocabularyRequest) -> Bool {
+    guard self.canAddVocabulary, request == self.vocabularyRequest,
+          request.caret == self.proxy.shapeLiteralCaret(),
+          CantonesePersonalSpelling.save(entry, defaults: AppGroup.sharedDefaults) else { return false }
+    self.vocabularyRequest = nil
+    self.updateCandidates()
+    return true
   }
 
   private func shapeSpellingHold(for candidate: ChineseShapeCandidate,
