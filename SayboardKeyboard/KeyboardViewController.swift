@@ -1288,8 +1288,9 @@ extension KeyboardViewController {
 
   private func currentExplicitLatinAnchor(_ typed: String, in document: any UITextDocumentProxy) -> LatinWordSuggestionPolicy.ExplicitAnchor? {
     let contentType = document.textContentType
-    guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil,
-          self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
+    // A render snapshot is read-only and does not depend on the microphone
+    // lifecycle. Actual commit still revalidates the live keyboard window.
+    guard self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
           document.isSecureTextEntry != true, contentType != .password, contentType != .newPassword,
           contentType != .oneTimeCode,
           let before = document.documentContextBeforeInput else { return nil }
@@ -1415,7 +1416,8 @@ extension KeyboardViewController {
       replaceExplicitLatinWord: { [weak self] typed, replacement, expected in
         guard let self else { return false }
         self.refreshHostInputTraits()
-        guard self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions else {
+        guard self.viewIfLoaded?.window != nil,
+              self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions else {
           FeatureDiagnostics.record(.wordSuggestions, .blocked)
           return false
         }

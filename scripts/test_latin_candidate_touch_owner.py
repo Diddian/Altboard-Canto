@@ -15,8 +15,8 @@ class LatinCandidateTouchOwner(unittest.TestCase):
         for marker in ("self.shapeLatinBuffer, width: width, showDivider: true, nativeTap: true",
                        "?? presentedLiteral, width: width, showDivider: true, nativeTap: true",
                        "phrase.replacement, width: width, showDivider: true, nativeTap: true",
-                       "visibleCase, width: width, showDivider: true, nativeTap: true",
-                       "suggestion.text, width: width, showDivider: true, nativeTap: true"):
+                       "visibleCase, width: width, showDivider: true, nativeTap: explicitAnchor != nil",
+                       "suggestion.text, width: width, showDivider: true, nativeTap: self.usesShapeMode || explicitAnchor != nil"):
             self.assertIn(marker,LAYOUT)
     def test_continuation_and_swipe_share_owner(self):
         for start,end in (("private var nextLatinCandidateStrip", "private func chooseLatinContinuation"),

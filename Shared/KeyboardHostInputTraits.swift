@@ -88,7 +88,8 @@ struct KeyboardHostInputTraits: Equatable {
       sendsMessage: self.returnKeyType == .send,
       ordinaryComposerKeyboard: self.keyboardType == .default || self.keyboardType == .asciiCapable,
       ordinaryComposerContent: self.contentType == nil || self.contentType == UITextContentType.username.rawValue,
-      hint: self.fieldHint
+      hint: self.fieldHint,
+      defaultReturn: self.returnKeyType == .default
     )
   }
 

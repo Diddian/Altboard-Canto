@@ -14,14 +14,20 @@ enum KeyboardInteractionPolicy {
     }
   }
 
-  /// A weak username hint on an ordinary Send composer is not a login form.
-  /// Only deliberately tapped Latin text gets this narrow exception.
+  /// Treat unhinted ordinary text composers as text even if a host requests
+  /// an ASCII keyboard and reports the default Return action. A weak username
+  /// hint is still exceptional only on an explicit Send composer. Neither
+  /// branch permits automatic replacement or changes the learning policy.
   static func allowsExplicitLatinSuggestion(manualAllowed: Bool, sendsMessage: Bool,
-      ordinaryComposerKeyboard: Bool, ordinaryComposerContent: Bool, hint: FieldHint) -> Bool {
+      ordinaryComposerKeyboard: Bool, ordinaryComposerContent: Bool, hint: FieldHint,
+      defaultReturn: Bool = false) -> Bool {
     switch hint {
     case .protected, .oneTimeCode: return false
-    case .none, .username:
-      return manualAllowed || (sendsMessage && ordinaryComposerKeyboard && ordinaryComposerContent)
+    case .username:
+      return sendsMessage && ordinaryComposerKeyboard && ordinaryComposerContent
+    case .none:
+      return manualAllowed || ((sendsMessage || defaultReturn)
+        && ordinaryComposerKeyboard && ordinaryComposerContent)
     }
   }
 

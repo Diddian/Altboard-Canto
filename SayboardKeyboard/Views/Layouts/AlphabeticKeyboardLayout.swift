@@ -1058,7 +1058,7 @@ struct AlphabeticKeyboardLayout: View {
         || (hideLatinLiteral && prioritizesChinese && self.latinSuggestions.isEmpty)
         ? "" : self.currentLiteral
       let explicitAnchor = self.proxy.explicitLatinAnchor(presentedLiteral)
-      let corrected = self.usesShapeMode || prioritizesChinese || explicitAnchor == nil ? nil
+      let corrected = self.usesShapeMode || prioritizesChinese || !self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions ? nil
         : EnglishCaseSuggestion.replacement(for: presentedLiteral)
       let phrase = prioritizesChinese ? nil : self.currentLatinPhrase
       let canOfferExactEmoji = self.typingEmojiIndexReady && !self.usesShapeMode
@@ -1126,10 +1126,12 @@ struct AlphabeticKeyboardLayout: View {
             self.typingEmojiCell(emoji, context: typedContext, width: width)
           }
 
-          if let visibleCase, let explicitAnchor {
-            self.suggestionCell(visibleCase, width: width, showDivider: true, nativeTap: true, explicitLatinAnchor: explicitAnchor) {
+          if let visibleCase {
+            self.suggestionCell(visibleCase, width: width, showDivider: true, nativeTap: explicitAnchor != nil, explicitLatinAnchor: explicitAnchor) {
+              guard let explicitAnchor else { self.updateCandidates(); return }
               self.chooseLatinSuggestion(visibleCase, replacing: presentedLiteral, anchor: explicitAnchor)
             }
+            .disabled(explicitAnchor == nil)
           }
 
           ForEach(Array(self.shapeCandidates.enumerated()), id: \.offset) { _, candidate in
@@ -1156,14 +1158,14 @@ struct AlphabeticKeyboardLayout: View {
           }
 
           if (!prioritizesChinese || self.showsSpellingCorrections) && self.chineseMode != .stroke
-            && (self.usesShapeMode || explicitAnchor != nil) {
+            && (self.usesShapeMode || self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions) {
             let distinct = self.latinSuggestions.filter {
               LatinPhraseSuggestionPolicy.isDistinctCompletion(
                 $0.text, from: [visiblePhrase?.replacement, visibleCase].compactMap { $0 }
               )
             }
             ForEach(Array(distinct.enumerated()), id: \.offset) { _, suggestion in
-              self.suggestionCell(suggestion.text, width: width, showDivider: true, nativeTap: true, explicitLatinAnchor: explicitAnchor) {
+              self.suggestionCell(suggestion.text, width: width, showDivider: true, nativeTap: self.usesShapeMode || explicitAnchor != nil, explicitLatinAnchor: explicitAnchor) {
                 if self.usesShapeMode {
                   if self.canSelectSuggestion(suggestion.text),
                      self.commitShapeLatin(suggestion.text, addSpace: false) {
@@ -1176,6 +1178,7 @@ struct AlphabeticKeyboardLayout: View {
                   )
                 }
               }
+              .disabled(!self.usesShapeMode && explicitAnchor == nil)
             }
           }
           if self.canAddVocabulary { self.addVocabularyButton(grid: false) }
@@ -1194,7 +1197,7 @@ struct AlphabeticKeyboardLayout: View {
         columns: Array(repeating: GridItem(.flexible(), spacing: 3.kbScaled), count: 3),
         spacing: 3.kbScaled
       ) {
-        ForEach(explicitAnchor == nil ? [] : self.expandedLatinSuggestions) { candidate in
+        ForEach(self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions ? self.expandedLatinSuggestions : []) { candidate in
           let select = {
             guard let explicitAnchor else { return }
             KeyboardHaptics.key()
@@ -1215,7 +1218,8 @@ struct AlphabeticKeyboardLayout: View {
               )
           }
           .buttonStyle(.plain)
-          .modifier(CandidateTap(enabled: true, identity: self.candidateTapIdentity(candidate.text, explicitLatinAnchor: explicitAnchor), select: select))
+          .modifier(CandidateTap(enabled: explicitAnchor != nil, identity: self.candidateTapIdentity(candidate.text, enabled: explicitAnchor != nil, explicitLatinAnchor: explicitAnchor), select: select))
+          .disabled(explicitAnchor == nil)
         }
         if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
       }
