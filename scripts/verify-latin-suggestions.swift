@@ -39,6 +39,32 @@ struct VerifyLatinSuggestions {
     precondition(!canEdit("git", "git", "9", nil))
     precondition(!canEdit("git", "guitar", nil, nil))
     precondition(!canEdit("git", nil, nil, nil))
+    let doc = UUID(), epoch = UUID()
+    func anchor(_ before: String, _ after: String? = "", typed: String = "Eng",
+                document: UUID? = nil, currentEpoch: UUID? = nil) -> LatinWordSuggestionPolicy.ExplicitAnchor {
+      .init(typed: typed, document: document ?? doc, epoch: currentEpoch ?? epoch, before: before, after: after)
+    }
+    let full = anchor("A longer phrase Eng")
+    precondition(full.matches(anchor("A longer phrase Eng"))) // full WhatsApp-style snapshot
+    precondition(full.matches(anchor("phrase Eng"))) // shorter ChatGPT-style window
+    precondition(anchor("phrase Eng").matches(full)) // window expands
+    precondition(!full.matches(anchor("Eng"))) // unverified preceding boundary
+    precondition(!full.matches(anchor("different Eng"))) // stale same token after cursor move
+    precondition(!full.matches(anchor("A longer phrase Eng", "land"))) // larger identifier
+    precondition(!full.matches(anchor("A longer phrase Eng", " next"))) // changed right side
+    precondition(!full.matches(anchor("A longer phrase Eng", nil))) // known -> unavailable boundary
+    precondition(!full.matches(anchor("A longer phrase Eng", document: UUID())))
+    precondition(!full.matches(anchor("A longer phrase Eng", currentEpoch: UUID())))
+    precondition(!full.matches(anchor("A longer phrase Eng", typed: "English")))
+    let partial = anchor("A longer phrase Eng", " next words")
+    precondition(partial.matches(anchor("phrase Eng", " next")))
+    precondition(!partial.matches(anchor("phrase Eng", " other")))
+    let german = anchor("Ich mag schöne", typed: "schöne")
+    precondition(german.matches(anchor("mag schöne", typed: "schöne")))
+    let unknown = LatinWordSuggestionPolicy.ExplicitAnchor(typed: "Eng", document: nil, epoch: epoch, before: "a phrase Eng", after: nil)
+    precondition(unknown.matches(unknown))
+    precondition(!unknown.matches(.init(typed: "Eng", document: nil, epoch: epoch, before: "phrase Eng", after: nil)))
+
     precondition(LatinWordSuggestionPolicy.matchCapitalization("hello", typed: "HEL") == "HELLO")
     let fallback = LatinWordSuggestionPolicy.fallbackCandidates(
       for: "recognitjon", dictionary: ["recognition", "recording", "typing"]

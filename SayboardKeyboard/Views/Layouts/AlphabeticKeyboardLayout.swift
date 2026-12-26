@@ -102,6 +102,10 @@ struct AlphabeticKeyboardLayout: View {
     self.spellCheckingEnabled && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
   }
 
+  private var explicitLatinSpellCheckingEnabled: Bool {
+    self.spellCheckingEnabled && self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions
+  }
+
   private var offersCantonese: Bool {
     InputMethodCatalog.isAvailable(
       for: SharedSettings().preferredTypingLanguages,
@@ -468,7 +472,7 @@ struct AlphabeticKeyboardLayout: View {
 
   private var hasActiveLetterComposition: Bool {
     self.page == .letters && ((self.offersCantonese && !self.composition.isEmpty)
-      || (self.usesShapeMode && !self.shapeBuffer.isEmpty) || self.activeLatinWord != nil)
+      || (self.usesShapeMode && !self.shapeBuffer.isEmpty) || (self.activeLatinWord != nil && self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions))
   }
 
   private var showsTypingCandidateStrip: Bool {
@@ -609,13 +613,13 @@ struct AlphabeticKeyboardLayout: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Dismiss candidate suggestions")
-      } else if self.showsLetterCandidates && !self.swipeAlternatives.isEmpty {
+      } else if self.showsLetterCandidates && self.keyboardState.hostInputTraits.allowsManualTextSuggestions && !self.swipeAlternatives.isEmpty {
         self.idleCantoneseModeKey
         self.swipeCandidateStrip
       } else if self.showsLetterCandidates && !self.nextCantoneseWords.isEmpty {
         self.idleCantoneseModeKey
         self.nextCantoneseCandidateStrip
-      } else if self.showsLetterCandidates && !self.nextLatinWords.isEmpty {
+      } else if self.showsLetterCandidates && self.keyboardState.hostInputTraits.allowsManualTextSuggestions && !self.nextLatinWords.isEmpty {
         self.idleCantoneseModeKey
         self.nextLatinCandidateStrip
       } else if let emoji = self.committedTypingEmoji, self.activeLatinWord == nil,
@@ -747,7 +751,7 @@ struct AlphabeticKeyboardLayout: View {
     } else if self.isLatinGrid, let typed = self.activeLatinWord {
       let all = LatinWordSuggestions.shared.choices(
         for: typed, preferred: SharedSettings().preferredTypingLanguages, limit: 48,
-        spellCheckEnabled: self.showsSpellingCorrections
+        spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
       )
       self.expandedLatinSuggestions = all
       self.latinSuggestions = Array(all.prefix(9))
@@ -772,7 +776,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private var learnableLatinWord: String? {
-    guard self.isLatinGrid, let word = self.activeLatinWord,
+    guard self.keyboardState.hostInputTraits.allowsManualTextSuggestions, self.isLatinGrid, let word = self.activeLatinWord,
           (3...32).contains(word.count),
           LatinWordSuggestions.shared.canSuggest(word),
           !LatinWordSuggestions.shared.recognizesWholeWord(
@@ -1053,7 +1057,8 @@ struct AlphabeticKeyboardLayout: View {
       let presentedLiteral = self.usesShapeMode
         || (hideLatinLiteral && prioritizesChinese && self.latinSuggestions.isEmpty)
         ? "" : self.currentLiteral
-      let corrected = self.usesShapeMode || prioritizesChinese ? nil
+      let explicitAnchor = self.proxy.explicitLatinAnchor(presentedLiteral)
+      let corrected = self.usesShapeMode || prioritizesChinese || explicitAnchor == nil ? nil
         : EnglishCaseSuggestion.replacement(for: presentedLiteral)
       let phrase = prioritizesChinese ? nil : self.currentLatinPhrase
       let canOfferExactEmoji = self.typingEmojiIndexReady && !self.usesShapeMode
@@ -1095,7 +1100,8 @@ struct AlphabeticKeyboardLayout: View {
           } else if !hideLatinLiteral {
             self.suggestionCell(learnable.map { "“" + $0 + "”" }
               ?? presentedLiteral, width: width, showDivider: true, nativeTap: true) {
-              if let learnable {
+              if let learnable, self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+                 self.proxy.explicitLatinAnchor(learnable) != nil {
                 _ = LatinWordSuggestions.shared.rememberCustom(
                   learnable, preferred: SharedSettings().preferredTypingLanguages
                 )
@@ -1120,9 +1126,9 @@ struct AlphabeticKeyboardLayout: View {
             self.typingEmojiCell(emoji, context: typedContext, width: width)
           }
 
-          if let visibleCase {
-            self.suggestionCell(visibleCase, width: width, showDivider: true, nativeTap: true) {
-              self.chooseLatinSuggestion(visibleCase, replacing: presentedLiteral, epoch: phraseEpoch)
+          if let visibleCase, let explicitAnchor {
+            self.suggestionCell(visibleCase, width: width, showDivider: true, nativeTap: true, explicitLatinAnchor: explicitAnchor) {
+              self.chooseLatinSuggestion(visibleCase, replacing: presentedLiteral, anchor: explicitAnchor)
             }
           }
 
@@ -1149,22 +1155,23 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          if (!prioritizesChinese || self.showsSpellingCorrections) && self.chineseMode != .stroke {
+          if (!prioritizesChinese || self.showsSpellingCorrections) && self.chineseMode != .stroke
+            && (self.usesShapeMode || explicitAnchor != nil) {
             let distinct = self.latinSuggestions.filter {
               LatinPhraseSuggestionPolicy.isDistinctCompletion(
                 $0.text, from: [visiblePhrase?.replacement, visibleCase].compactMap { $0 }
               )
             }
             ForEach(Array(distinct.enumerated()), id: \.offset) { _, suggestion in
-              self.suggestionCell(suggestion.text, width: width, showDivider: true, nativeTap: true) {
+              self.suggestionCell(suggestion.text, width: width, showDivider: true, nativeTap: true, explicitLatinAnchor: explicitAnchor) {
                 if self.usesShapeMode {
                   if self.canSelectSuggestion(suggestion.text),
                      self.commitShapeLatin(suggestion.text, addSpace: false) {
                     LatinWordSuggestions.shared.remember(suggestion)
                   }
-                } else {
+                } else if let explicitAnchor {
                   _ = self.chooseLatinSuggestion(
-                    suggestion.text, replacing: presentedLiteral, epoch: phraseEpoch,
+                    suggestion.text, replacing: presentedLiteral, anchor: explicitAnchor,
                     learnedSuggestion: suggestion
                   )
                 }
@@ -1181,17 +1188,18 @@ struct AlphabeticKeyboardLayout: View {
 
   private var expandedLatinCandidateGrid: some View {
     let presentedLiteral = self.currentLiteral
-    let epoch = self.keyboardState.documentEpoch
+    let explicitAnchor = self.proxy.explicitLatinAnchor(presentedLiteral)
     return ScrollView(.vertical) {
       LazyVGrid(
         columns: Array(repeating: GridItem(.flexible(), spacing: 3.kbScaled), count: 3),
         spacing: 3.kbScaled
       ) {
-        ForEach(self.expandedLatinSuggestions) { candidate in
+        ForEach(explicitAnchor == nil ? [] : self.expandedLatinSuggestions) { candidate in
           let select = {
+            guard let explicitAnchor else { return }
             KeyboardHaptics.key()
             _ = self.chooseLatinSuggestion(
-              candidate.text, replacing: presentedLiteral, epoch: epoch, learnedSuggestion: candidate
+              candidate.text, replacing: presentedLiteral, anchor: explicitAnchor, learnedSuggestion: candidate
             )
           }
           Button(action: select) {
@@ -1207,7 +1215,7 @@ struct AlphabeticKeyboardLayout: View {
               )
           }
           .buttonStyle(.plain)
-          .modifier(CandidateTap(enabled: true, identity: self.candidateTapIdentity(candidate.text), select: select))
+          .modifier(CandidateTap(enabled: true, identity: self.candidateTapIdentity(candidate.text, explicitLatinAnchor: explicitAnchor), select: select))
         }
         if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
       }
@@ -1460,6 +1468,7 @@ struct AlphabeticKeyboardLayout: View {
     showDivider: Bool,
     pronunciationHints: [Int: String] = [:],
     nativeTap: Bool = false,
+    explicitLatinAnchor: LatinWordSuggestionPolicy.ExplicitAnchor? = nil,
     onSelect: @escaping () -> Void
   ) -> some View {
     let select = {
@@ -1479,7 +1488,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(value, hints: pronunciationHints)))
-    .modifier(CandidateTap(enabled: nativeTap, identity: self.candidateTapIdentity(value, enabled: nativeTap), select: select))
+    .modifier(CandidateTap(enabled: nativeTap, identity: self.candidateTapIdentity(value, enabled: nativeTap, explicitLatinAnchor: explicitLatinAnchor), select: select))
     .overlay(alignment: .trailing) {
       if showDivider {
         Rectangle()
@@ -1494,9 +1503,11 @@ struct AlphabeticKeyboardLayout: View {
     }
   }
 
-  private func candidateTapIdentity(_ value: String, enabled: Bool = true) -> CantoneseSpellingHold.Identity {
-    .init(word: value, code: enabled ? self.keyboardState.documentEpoch.uuidString + "|" + self.currentLiteral : "",
-          caret: enabled ? self.proxy.shapeLiteralCaret() : nil)
+  private func candidateTapIdentity(_ value: String, enabled: Bool = true,
+                                    explicitLatinAnchor: LatinWordSuggestionPolicy.ExplicitAnchor? = nil) -> CantoneseSpellingHold.Identity {
+    .init(word: value, code: enabled ? self.keyboardState.documentEpoch.uuidString + "|" + (explicitLatinAnchor?.typed ?? self.currentLiteral) : "",
+          caret: enabled && explicitLatinAnchor == nil ? self.proxy.shapeLiteralCaret() : nil,
+          explicitLatinAnchor: explicitLatinAnchor)
   }
 
   @ViewBuilder
@@ -1878,7 +1889,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     let preferred = SharedSettings().preferredTypingLanguages
     let immediate = LatinWordSuggestions.shared.fastChoices(
-      for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
+      for: typed, preferred: preferred, spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
     )
     if self.latinSuggestions != immediate { self.latinSuggestions = immediate }
 
@@ -1906,7 +1917,7 @@ struct AlphabeticKeyboardLayout: View {
       let values = LatinWordSuggestions.shared.choices(
         for: typed, preferred: preferred,
         context: context, limit: 48,
-        spellCheckEnabled: self.showsSpellingCorrections
+        spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
       )
       guard !Task.isCancelled, self.activeLatinWord == typed else { return }
       let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
@@ -2030,13 +2041,13 @@ struct AlphabeticKeyboardLayout: View {
 
   @discardableResult
   private func chooseLatinSuggestion(
-    _ text: String, replacing typed: String, epoch: UUID,
+    _ text: String, replacing typed: String, anchor: LatinWordSuggestionPolicy.ExplicitAnchor,
     learnedSuggestion: LatinWordSuggestion? = nil
   ) -> Bool {
-    guard self.keyboardState.documentEpoch == epoch, !self.isCursorTracking,
-          self.canSelectSuggestion(text), self.currentLiteral == typed,
-          let context = self.proxy.documentContextBeforeInput(),
-          self.proxy.replaceExplicitLatinWord(typed, text, context, epoch) else {
+    let mayLearn = self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+    guard self.keyboardState.documentEpoch == anchor.epoch, !self.isCursorTracking,
+          self.canSelectSuggestion(text), anchor.typed == typed,
+          self.proxy.replaceExplicitLatinWord(typed, text, anchor) else {
       // The visible candidate may outlive its host selection or cursor position.
       // Refresh instead of applying any edit or training on a rejected tap.
       self.updateCandidates()
@@ -2047,7 +2058,7 @@ struct AlphabeticKeyboardLayout: View {
     self.activeLatinWord = nil
     self.latinSuggestions.removeAll()
     KeyboardTouchLearning.shared.invalidate()
-    if let learnedSuggestion {
+    if let learnedSuggestion, mayLearn, self.keyboardState.hostInputTraits.allowsManualTextSuggestions {
       LatinWordSuggestions.shared.remember(learnedSuggestion)
     }
     KeyboardInputTrace.record(.latinSuggestionChosen)

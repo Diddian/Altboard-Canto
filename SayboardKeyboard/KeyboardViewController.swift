@@ -1286,6 +1286,21 @@ extension KeyboardViewController {
                  before: before, after: after)
   }
 
+  private func currentExplicitLatinAnchor(_ typed: String, in document: any UITextDocumentProxy) -> LatinWordSuggestionPolicy.ExplicitAnchor? {
+    let contentType = document.textContentType
+    guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil,
+          self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
+          document.isSecureTextEntry != true, contentType != .password, contentType != .newPassword,
+          contentType != .oneTimeCode,
+          let before = document.documentContextBeforeInput else { return nil }
+    let after = document.documentContextAfterInput
+    guard LatinWordSuggestionPolicy.canReplaceExplicitWord(
+      typed, before: before, after: after, selection: document.selectedText
+    ) else { return nil }
+    return .init(typed: typed, document: KeyboardDocumentIdentifier.read(from: document),
+                 epoch: self.keyboardState.documentEpoch, before: before, after: after)
+  }
+
   private func makeKeyboardProxy() -> KeyboardProxy {
     KeyboardProxy(
       insertText: { [weak self] text in
@@ -1393,16 +1408,25 @@ extension KeyboardViewController {
         self.applyTrailingTextReplacement(typed, with: replacement, in: document)
         return true
       },
-      replaceExplicitLatinWord: { [weak self] typed, replacement, expectedContext, expectedEpoch in
-        guard let self, self.keyboardState.documentEpoch == expectedEpoch,
-              self.keyboardState.hostInputTraits.allowsManualTextSuggestions else { return false }
+      explicitLatinAnchor: { [weak self] typed in
+        guard let self else { return nil }
+        return self.currentExplicitLatinAnchor(typed, in: self.textDocumentProxy)
+      },
+      replaceExplicitLatinWord: { [weak self] typed, replacement, expected in
+        guard let self else { return false }
+        self.refreshHostInputTraits()
+        guard self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions else {
+          FeatureDiagnostics.record(.wordSuggestions, .blocked)
+          return false
+        }
         let document = self.textDocumentProxy
-        let before = document.documentContextBeforeInput
-        guard before == expectedContext,
-              LatinWordSuggestionPolicy.canReplaceExplicitWord(
-                typed, before: before, after: document.documentContextAfterInput,
-                selection: document.selectedText
-              ) else { return false }
+        guard expected.typed == typed,
+              self.keyboardState.documentEpoch == expected.epoch,
+              let current = self.currentExplicitLatinAnchor(typed, in: document), expected.matches(current)
+        else {
+          FeatureDiagnostics.record(.wordSuggestions, .rejected)
+          return false
+        }
         self.applyTrailingTextReplacement(typed, with: replacement, in: document)
         return true
       },

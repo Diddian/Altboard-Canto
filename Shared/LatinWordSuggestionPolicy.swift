@@ -89,6 +89,35 @@ enum LatinWordSuggestionPolicy {
     return !joinsWord(next)
   }
 
+  /// Snapshot the actual visible token and cursor, not the entire document.
+  /// Never edit with missing leading context, active selection, or a stale
+  /// document/epoch. For known documents only, a changing context-window size
+  /// is safe when both snapshots agree on the whole token + preceding boundary.
+  struct ExplicitAnchor: Equatable {
+    let typed: String
+    let document: UUID?
+    let epoch: UUID
+    let before: String
+    let after: String?
+
+    func matches(_ current: Self) -> Bool {
+      guard typed == current.typed, document == current.document, epoch == current.epoch,
+            LatinWordSuggestionPolicy.canReplaceExplicitWord(typed, before: before, after: after, selection: nil),
+            LatinWordSuggestionPolicy.canReplaceExplicitWord(typed, before: current.before, after: current.after, selection: nil)
+      else { return false }
+      if before == current.before && after == current.after { return true }
+      guard document != nil else { return false }
+      if before != current.before {
+        let shorter = before.count <= current.before.count ? before : current.before
+        let longer = before.count <= current.before.count ? current.before : before
+        guard shorter.count > typed.count, longer.hasSuffix(shorter) else { return false }
+      }
+      if after == current.after { return true }
+      guard let after, let right = current.after, !after.isEmpty, !right.isEmpty else { return false }
+      return after.hasPrefix(right) || right.hasPrefix(after)
+    }
+  }
+
   static func matchCapitalization(_ suggestion: String, typed: String) -> String {
     guard let first = typed.first, first.isUppercase else { return suggestion }
     if typed.count > 1 && typed == typed.uppercased() {

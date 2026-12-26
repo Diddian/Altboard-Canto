@@ -8,6 +8,15 @@ struct CantoneseSpellingHold: ViewModifier {
     let word: String
     let code: String
     let caret: ChineseShapeBoundaryPolicy.Caret?
+    var explicitLatinAnchor: LatinWordSuggestionPolicy.ExplicitAnchor? = nil
+
+    func matchesTouch(_ next: Self) -> Bool {
+      guard word == next.word, code == next.code else { return false }
+      if let anchor = explicitLatinAnchor, let nextAnchor = next.explicitLatinAnchor {
+        return anchor.matches(nextAnchor)
+      }
+      return self == next
+    }
   }
   let identity: Identity
   let select: () -> Void
@@ -79,7 +88,7 @@ private struct CantoneseSpellingTouchSurface: UIViewRepresentable {
 
   func updateUIView(_ uiView: UIView, context: Context) {
     guard let recognizer = uiView.gestureRecognizers?.first as? CantoneseSpellingRecognizer else { return }
-    if recognizer.identity != identity || recognizer.mode != mode { recognizer.invalidate() }
+    if !recognizer.accepts(identity, mode: mode) { recognizer.invalidate() }
     recognizer.identity = identity
     recognizer.mode = mode
     recognizer.receive = receive
@@ -95,12 +104,22 @@ private final class CantoneseSpellingRecognizer: UIGestureRecognizer {
   var mode: CantoneseSpellingTouch.Mode = .spelling
   var receive: ((CantoneseSpellingTouch.Event) -> Void)?
   private var model: CantoneseSpellingTouch?
+  private var touchIdentity: CantoneseSpellingHold.Identity?
+  private var tapReceiveAtStart: ((CantoneseSpellingTouch.Event) -> Void)?
+
+  func accepts(_ next: CantoneseSpellingHold.Identity, mode nextMode: CantoneseSpellingTouch.Mode) -> Bool {
+    guard mode == nextMode else { return false }
+    return (touchIdentity ?? identity)?.matchesTouch(next) == true
+  }
   private var origin = CGPoint.zero
   private var started: TimeInterval = 0
   private var first: DispatchWorkItem?
   private var second: DispatchWorkItem?
 
-  private func send(_ events: [CantoneseSpellingTouch.Event]) { events.forEach { receive?($0) } }
+  private func send(_ events: [CantoneseSpellingTouch.Event]) {
+    let handler = tapReceiveAtStart ?? receive
+    events.forEach { handler?($0) }
+  }
   private func elapsed() -> TimeInterval { max(0, ProcessInfo.processInfo.systemUptime - started) }
   private func stopTimers() { first?.cancel(); second?.cancel(); first = nil; second = nil }
   private func advance() {
@@ -117,7 +136,8 @@ private final class CantoneseSpellingRecognizer: UIGestureRecognizer {
     origin = touch.location(in: view)
     started = touch.timestamp
     model = CantoneseSpellingTouch(mode: mode)
-    guard mode == .spelling else { return }
+    touchIdentity = identity
+    if mode == .tapOnly { tapReceiveAtStart = receive; return }
     let first = DispatchWorkItem { [weak self] in self?.advance() }
     let second = DispatchWorkItem { [weak self] in self?.advance() }
     self.first = first; self.second = second
@@ -152,6 +172,8 @@ private final class CantoneseSpellingRecognizer: UIGestureRecognizer {
     stopTimers()
     if var model { send(model.cancel()) }
     model = nil
+    touchIdentity = nil
+    tapReceiveAtStart = nil
     super.reset()
   }
 }

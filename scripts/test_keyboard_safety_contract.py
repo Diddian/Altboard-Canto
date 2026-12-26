@@ -299,20 +299,23 @@ class KeyboardSafetyContracts(unittest.TestCase):
         explicit = layout.split("private func chooseLatinSuggestion(", 1)[1].split(
             "private func chooseTypingEmoji", 1
         )[0]
-        self.assertIn("self.keyboardState.documentEpoch == epoch", explicit)
-        self.assertIn("self.currentLiteral == typed", explicit)
-        self.assertIn("self.proxy.replaceExplicitLatinWord(typed, text, context, epoch)", explicit)
+        self.assertIn("self.keyboardState.documentEpoch == anchor.epoch", explicit)
+        self.assertIn("anchor.typed == typed", explicit)
+        self.assertIn("self.proxy.replaceExplicitLatinWord(typed, text, anchor)", explicit)
         self.assertNotIn("deleteBackward", explicit)
         self.assertLess(explicit.index("replaceExplicitLatinWord"), explicit.index(".remember("))
-        self.assertIn("replacing: presentedLiteral, epoch: phraseEpoch", layout)
-        self.assertIn("replacing: presentedLiteral, epoch: epoch", layout)
+        self.assertIn("replacing: presentedLiteral, anchor: explicitAnchor", layout)
+        self.assertIn("replacing: presentedLiteral, anchor: explicitAnchor", layout)
         host = controller.split("replaceExplicitLatinWord:", 1)[1].split("hongKongShorthand:", 1)[0]
-        self.assertIn("self.keyboardState.documentEpoch == expectedEpoch", host)
-        self.assertIn("self.keyboardState.hostInputTraits.allowsManualTextSuggestions", host)
-        self.assertIn("guard before == expectedContext", host)
-        self.assertIn("after: document.documentContextAfterInput", host)
-        self.assertIn("selection: document.selectedText", host)
-        self.assertLess(host.index("canReplaceExplicitWord"), host.index("applyTrailingTextReplacement"))
+        self.assertIn("self.keyboardState.documentEpoch == expected.epoch", host)
+        self.assertIn("self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions", host)
+        self.assertIn("self.refreshHostInputTraits()", host)
+        self.assertLess(host.index("expected.matches(current)"), host.index("applyTrailingTextReplacement"))
+        snapshot = controller.split("private func currentExplicitLatinAnchor(", 1)[1].split("private func makeKeyboardProxy", 1)[0]
+        self.assertIn("selection: document.selectedText", snapshot)
+        self.assertIn("document.documentContextAfterInput", snapshot)
+        self.assertIn("document.isSecureTextEntry != true", snapshot)
+        self.assertIn("LatinWordSuggestionPolicy.canReplaceExplicitWord", snapshot)
         self.assertIn("selection?.isEmpty != false", policy)
         self.assertIn("after.dropFirst().first.map(joinsWord)", policy)
 

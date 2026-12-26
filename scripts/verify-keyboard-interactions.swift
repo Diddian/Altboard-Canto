@@ -25,6 +25,17 @@ struct VerifyKeyboardInteractions {
       sendsMessage: false, loginAction: true, address: true, numeric: true))
     precondition(P.FieldHint.protected.showsAutoFillBar(
       sendsMessage: true, loginAction: false, address: false, numeric: false))
-    print("Keyboard hold, chat toolbar and credential routing checks passed")
+    let explicit = P.allowsExplicitLatinSuggestion
+    precondition(explicit(true, false, false, false, .none)) // ordinary existing host
+    precondition(explicit(true, true, true, true, .none)) // WhatsApp-style send field
+    precondition(explicit(false, true, true, true, .none)) // ordinary ASCII Send
+    precondition(explicit(false, true, true, true, .username)) // weak hint on Send composer
+    precondition(!explicit(false, false, true, true, .username)) // login or unknown action
+    precondition(!explicit(false, true, false, true, .username)) // email/numeric/etc.
+    precondition(!explicit(false, true, true, false, .none)) // nonordinary content
+    precondition(!explicit(false, true, true, true, .oneTimeCode))
+    precondition(!explicit(false, true, true, true, .protected))
+    precondition(!explicit(true, true, true, true, .protected))
+    print("Keyboard hold, chat toolbar, explicit Latin and credential routing checks passed")
   }
 }

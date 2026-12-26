@@ -31,14 +31,16 @@ class LatinCandidateTouchOwner(unittest.TestCase):
             self.assertIn(".modifier(CandidateTap(",source)
     def test_tap_only_no_competing_pronunciation_timers(self):
         self.assertIn("mode: .tapOnly",TOUCH)
-        self.assertIn("guard mode == .spelling else { return }",TOUCH)
+        self.assertIn("if mode == .tapOnly { tapReceiveAtStart = receive; return }",TOUCH)
         self.assertIn("guard mode == .spelling, active",MODEL)
         self.assertIn("if event == .select { self.select() }",TOUCH)
     def test_reuse_and_scroll_cancel(self):
-        self.assertIn("recognizer.identity != identity || recognizer.mode != mode",TOUCH)
+        self.assertIn("!recognizer.accepts(identity, mode: mode)",TOUCH)
+        self.assertIn("(touchIdentity ?? identity)?.matchesTouch(next)", TOUCH)
+        self.assertIn("tapReceiveAtStart ?? receive", TOUCH)
         self.assertIn("model.move(distance:",TOUCH)
         self.assertIn("model.cancel()",TOUCH)
-        self.assertIn("caret: enabled ? self.proxy.shapeLiteralCaret() : nil",LAYOUT)
+        self.assertIn("caret: enabled && explicitLatinAnchor == nil ? self.proxy.shapeLiteralCaret() : nil",LAYOUT)
         self.assertIn("self.keyboardState.documentEpoch.uuidString",LAYOUT)
     def test_cantonese_unchanged_and_not_double_wrapped(self):
         self.assertEqual(LAYOUT.count(".modifier(self.spellingHold(for:"),2)
@@ -52,10 +54,13 @@ class LatinCandidateTouchOwner(unittest.TestCase):
             self.assertNotIn("nativeTap: true",self.section(start,end))
     def test_host_replacement_gate_retained(self):
         owner=HOST.split("replaceExplicitLatinWord: {",1)[1].split("hongKongShorthand:",1)[0]
-        self.assertLess(owner.index("canReplaceExplicitWord"),owner.index("applyTrailingTextReplacement"))
-        self.assertIn("expectedEpoch",owner)
-        self.assertIn("before == expectedContext",owner)
-        self.assertIn("selection: document.selectedText",owner)
-        self.assertIn("allowsManualTextSuggestions",owner)
+        self.assertLess(owner.index("expected.matches(current)"),owner.index("applyTrailingTextReplacement"))
+        self.assertIn("self.keyboardState.documentEpoch == expected.epoch",owner)
+        self.assertIn("self.refreshHostInputTraits()",owner)
+        self.assertIn("allowsExplicitLatinTextSuggestions",owner)
+        snapshot=HOST.split("private func currentExplicitLatinAnchor(",1)[1].split("private func makeKeyboardProxy",1)[0]
+        self.assertIn("selection: document.selectedText",snapshot)
+        self.assertIn("LatinWordSuggestionPolicy.canReplaceExplicitWord",snapshot)
+        self.assertIn("document.isSecureTextEntry != true",snapshot)
 
 if __name__=="__main__": unittest.main()

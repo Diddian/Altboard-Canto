@@ -14,6 +14,17 @@ enum KeyboardInteractionPolicy {
     }
   }
 
+  /// A weak username hint on an ordinary Send composer is not a login form.
+  /// Only deliberately tapped Latin text gets this narrow exception.
+  static func allowsExplicitLatinSuggestion(manualAllowed: Bool, sendsMessage: Bool,
+      ordinaryComposerKeyboard: Bool, ordinaryComposerContent: Bool, hint: FieldHint) -> Bool {
+    switch hint {
+    case .protected, .oneTimeCode: return false
+    case .none, .username:
+      return manualAllowed || (sendsMessage && ordinaryComposerKeyboard && ordinaryComposerContent)
+    }
+  }
+
   static let defaultHoldMilliseconds = 250
   static let holdRange = 150...800
   static let holdStep = 25

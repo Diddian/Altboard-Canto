@@ -82,6 +82,16 @@ struct KeyboardHostInputTraits: Equatable {
       || self.keyboardType == .namePhonePad || self.keyboardType == .asciiCapableNumberPad)
   }
 
+  var allowsExplicitLatinTextSuggestions: Bool {
+    KeyboardInteractionPolicy.allowsExplicitLatinSuggestion(
+      manualAllowed: self.allowsManualTextSuggestions,
+      sendsMessage: self.returnKeyType == .send,
+      ordinaryComposerKeyboard: self.keyboardType == .default || self.keyboardType == .asciiCapable,
+      ordinaryComposerContent: self.contentType == nil || self.contentType == UITextContentType.username.rawValue,
+      hint: self.fieldHint
+    )
+  }
+
   var disallowsAutoCorrection: Bool {
     self.autocorrectionType == .no || !self.allowsManualTextSuggestions
   }
