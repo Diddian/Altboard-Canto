@@ -71,6 +71,7 @@ enum LocalUserDataStore {
     ConfirmedChoiceLearning.shapeGenerationKey,
     ConfirmedChoiceLearning.strokePrefixKey,
     ConfirmedChoiceLearning.latinKey,
+    ConfirmedChoiceLearning.customLatinKey,
     ConfirmedChoiceLearning.hiddenKey
   ]
 

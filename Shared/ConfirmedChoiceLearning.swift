@@ -6,10 +6,45 @@ enum ConfirmedChoiceLearning {
   static let shapeGenerationKey = "canto.ime.shapeGenerationCounts.v1"
   static let strokePrefixKey = "canto.ime.strokePrefixSelections.v1"
   static let latinKey = "canto.latin.selectedSuggestions"
+  static let customLatinKey = "canto.latin.explicitCustomWords.v1"
+  static let customLatinLimit = 256
   static let hiddenKey = "canto.keyboard.hiddenSuggestions.v1"
 
-  static func latinCounts(defaults: UserDefaults?) -> [String: Int] {
+  // The counted evidence still ages and trims. Explicit saves must survive
+  // that maintenance without making every one-off learned choice permanent.
+  static func learnedLatinCounts(defaults: UserDefaults?) -> [String: Int] {
     defaults?.dictionary(forKey: latinKey) as? [String: Int] ?? [:]
+  }
+
+  private static func validCustomLatinID(_ id: String) -> Bool {
+    let parts = id.split(separator: "|", maxSplits: 1)
+    guard parts.count == 2, (2...3).contains(parts[0].count),
+          parts[0].allSatisfy({ $0.isASCII && $0.isLowercase && $0.isLetter }) else { return false }
+    let word = String(parts[1])
+    return (3...32).contains(word.count) && word == spelling(word)
+      && word.first?.isLetter == true && word.last?.isLetter == true
+      && word.allSatisfy { $0.isLetter || $0 == "'" || $0 == "’" }
+  }
+
+  static func customLatinWords(defaults: UserDefaults?) -> Set<String> {
+    Set((defaults?.stringArray(forKey: customLatinKey) ?? [])
+      .filter(validCustomLatinID).prefix(customLatinLimit))
+  }
+
+  @discardableResult
+  static func saveCustomLatinWord(_ id: String, defaults: UserDefaults?) -> Bool {
+    guard let defaults, validCustomLatinID(id) else { return false }
+    var saved = customLatinWords(defaults: defaults)
+    guard saved.contains(id) || saved.count < customLatinLimit else { return false }
+    saved.insert(id)
+    defaults.set(saved.sorted(), forKey: customLatinKey)
+    return customLatinWords(defaults: defaults) == saved
+  }
+
+  static func latinCounts(defaults: UserDefaults?) -> [String: Int] {
+    var counts = learnedLatinCounts(defaults: defaults)
+    for id in customLatinWords(defaults: defaults) { counts[id] = max(1, counts[id] ?? 0) }
+    return counts
   }
 
   static func spelling(_ word: String) -> String {
@@ -69,6 +104,8 @@ enum ConfirmedChoiceLearning {
     }
     if word.language != nil {
       remove(from: latinKey) { $0 == word.id }
+      var custom = customLatinWords(defaults: defaults)
+      if custom.remove(word.id) != nil { defaults.set(custom.sorted(), forKey: customLatinKey) }
       return latinCounts(defaults: defaults)[word.id] == nil
     }
     remove(from: chineseKey) { $0 == word.text }

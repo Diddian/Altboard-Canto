@@ -412,7 +412,7 @@ final class LatinWordSuggestions {
           suggestion.language == "und" || LanguagePriority.typingCodes([suggestion.language]).first == suggestion.language,
           self.canSuggest(suggestion.text) else { return false }
     self.correctionSnapshot = nil
-    let counts = Learning.latinCounts(defaults: defaults)
+    let counts = Learning.learnedLatinCounts(defaults: defaults)
     defaults.set(Learning.increment(suggestion.id, in: counts, trimAt: 900, retain: 500),
                  forKey: Learning.latinKey)
     return true
@@ -454,7 +454,10 @@ final class LatinWordSuggestions {
     let codes = Policy.preferredCodes(preferred)
     guard !codes.isEmpty else { return false }
     let language = self.selectionLanguage(for: cleaned, codes: codes)
-    return self.remember(LatinWordSuggestion(text: cleaned, language: language))
+    let suggestion = LatinWordSuggestion(text: cleaned, language: language)
+    guard self.canSuggest(cleaned), Learning.saveCustomLatinWord(suggestion.id, defaults: defaults) else { return false }
+    _ = self.remember(suggestion)
+    return true
   }
 
   func swipeVocabulary(path: [LatinSwipePoint], arrangement: LetterKeyArrangement,
