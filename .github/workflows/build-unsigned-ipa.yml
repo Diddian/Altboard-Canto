@@ -90,7 +90,8 @@ jobs:
            github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling') && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
     env:
-      ALT_CANTO_BUILD_NUMBER: ${{ (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'build: altcanto 347 ')) && '347' || github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' && '341' || github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' && '336' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
+      ALT_CANTO_BUILD_NUMBER: >-
+        ${{ (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'build: altcanto 347 ')) && '347' || github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' && '341' || github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' && '336' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
