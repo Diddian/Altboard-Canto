@@ -158,6 +158,22 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 341 ')", WORKFLOW)
         self.assertIn(f"github.ref == '{ref}' && '341'", WORKFLOW)
 
+    def test_dictionary_host_smoke_links_personal_spelling_dependencies(self):
+        # Every standalone compiler invocation linking the real dictionary must
+        # link the personal spelling model and its syllable policy as well.
+        commands = re.sub(r"\\\n\s*", " ", WORKFLOW).splitlines()
+        callers = [line for line in commands if "swiftc " in line and
+                   "SayboardKeyboard/JyutpingDictionary.swift" in line]
+        self.assertTrue(callers, "The real dictionary smoke must not be removed")
+        self.assertTrue(any("scripts/verify-emoji-picker-search.swift" in line
+                            for line in callers))
+        for line in callers:
+            with self.subTest(command=line):
+                words = line.split()
+                for dependency in ("Shared/CantonesePersonalSpelling.swift",
+                                   "Shared/CantoneseSyllableEditing.swift"):
+                    self.assertEqual(words.count(dependency), 1, dependency)
+
     def test_diagnostic_main_build_has_exact_347_identity(self):
         self.env["ALT_CANTO_BUILD_NUMBER"] = "347"
         outputs = self.package()

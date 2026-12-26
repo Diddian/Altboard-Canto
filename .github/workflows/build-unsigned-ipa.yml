@@ -432,6 +432,7 @@ jobs:
             Shared/KeyboardKind.swift Shared/ChineseInputMode.swift Shared/CantoneseRomanizationVariants.swift \
             Shared/CantoneseSyllableEditing.swift Shared/CantoneseSchemePreference.swift \
             Shared/ConfirmedChoiceLearning.swift Shared/CantoneseNgramDecoder.swift \
+            Shared/CantonesePersonalSpelling.swift \
             SayboardKeyboard/DictionaryStatementCache.swift SayboardKeyboard/JyutpingDictionary.swift \
             scripts/verify-emoji-picker-search.swift
           "$RUNNER_TEMP/emoji-picker-check/verify"
