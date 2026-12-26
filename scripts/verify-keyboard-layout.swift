@@ -70,6 +70,27 @@ struct VerifyKeyboardLayout {
     precondition(narrow.side < crowded.side && abs(narrow.mic - 44) < 0.0001)
     precondition(KeyboardLayoutGeometry.auxiliaryKeyWidth(kind: .standard, showsOutputOrAI: false) == 45)
     precondition(KeyboardLayoutGeometry.auxiliaryKeyWidth(kind: .alphabetic, showsOutputOrAI: true) == 48)
+    // Actual layout budget consumed by both live editor views. Test normal,
+    // iPad scale, short proposal (rotation), and degenerate measurement.
+    for (height, scale) in [(277.0, 1.0), (312.0, 293.0/260.0), (220.0, 1.0),
+                            (150.0, 1.0), (0.0, 1.0), (-1.0, 1.0),
+                            (Double.nan, 1.0), (277.0, Double.nan)] {
+      for hasComponents in [false, true] {
+        let g = KeyboardLayoutGeometry.cantoneseEditorPad(
+          availableHeight: CGFloat(height), hasComponents: hasComponents, scale: CGFloat(scale))
+        let values = [g.inset, g.gap, g.headerHeight, g.draftHeight, g.componentsHeight, g.keyHeight]
+        precondition(values.allSatisfy { $0.isFinite && $0 >= 0 })
+        let occupied = 2*g.inset + CGFloat(hasComponents ? 6 : 5)*g.gap
+          + g.headerHeight + g.draftHeight + g.componentsHeight + 4*g.keyHeight
+        let expected = height.isFinite ? max(0, height) : 0
+        precondition(abs(occupied - CGFloat(expected)) < 0.00001)
+        precondition((g.componentsHeight == 0) == (!hasComponents || expected == 0))
+        if height == 277 && scale == 1 {
+          precondition(g.keyHeight >= 38 && g.keyHeight <= 48)
+          precondition(g.inset == 6)
+        }
+      }
+    }
     print("Fixed keyboard geometry and compact microphone isolation verified")
   }
 }

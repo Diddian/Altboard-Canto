@@ -171,6 +171,52 @@ struct CantoneseSpellingTooltipLayout: Layout {
   }
 }
 
+/// The overlay receives the same measured content height as the normal
+/// keyboard. Neither editor may request a different host height.
+private struct CantoneseEditorPadFrame<Content: View>: View {
+  let hasComponents: Bool
+  let content: (KeyboardLayoutGeometry.CantoneseEditorPad) -> Content
+
+  init(hasComponents: Bool, @ViewBuilder content: @escaping (KeyboardLayoutGeometry.CantoneseEditorPad) -> Content) {
+    self.hasComponents = hasComponents
+    self.content = content
+  }
+
+  var body: some View {
+    GeometryReader { bounds in
+      let geometry = KeyboardLayoutGeometry.cantoneseEditorPad(
+        availableHeight: bounds.size.height, hasComponents: hasComponents, scale: KeyboardMetrics.scale)
+      content(geometry)
+        .padding(.vertical, geometry.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
+    }
+  }
+}
+
+/// Save failure occupies the existing title row, never a new keyboard row.
+private struct CantoneseEditorTitle<Content: View>: View {
+  let failed: Bool
+  let content: () -> Content
+
+  init(failed: Bool, @ViewBuilder content: @escaping () -> Content) {
+    self.failed = failed
+    self.content = content
+  }
+
+  var body: some View {
+    Group {
+      if failed {
+        Text("Couldn’t save personal spelling.", tableName: "KeyboardSetup")
+          .font(.caption2).foregroundStyle(.secondary)
+      } else {
+        content()
+      }
+    }
+    .lineLimit(1).minimumScaleFactor(0.65)
+  }
+}
+
 /// The keyboard extension must not route editor input into its host app. This
 /// compact pad owns its draft locally; only Save writes a validated alias.
 struct CantonesePersonalSpellingPad: View {
@@ -190,49 +236,52 @@ struct CantonesePersonalSpellingPad: View {
   }
 
   var body: some View {
-    VStack(spacing: 4.kbScaled) {
-      HStack {
-        Button(action: self.onCancel) { Text("Cancel spelling edit", tableName: "KeyboardSetup") }
-        Spacer()
-        Text(verbatim: self.word + " · " + self.canonical).font(.system(size: 16.kbScaled, weight: .semibold))
-        Spacer()
-        Button { self.failed = !self.onSave(self.spelling) } label: { Text("Save spelling", tableName: "KeyboardSetup") }
-          .disabled(CantonesePersonalSpelling.normalized(self.spelling) == nil)
-      }
-      .font(.system(size: 15.kbScaled, weight: .semibold))
-      HStack(spacing: 8.kbScaled) {
-        Text(verbatim: self.spelling.isEmpty ? "…" : self.spelling)
-          .font(.system(size: 18.kbScaled, design: .monospaced))
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityLabel(Text("Personal spelling", tableName: "KeyboardSetup"))
-          .accessibilityValue(self.spelling)
-        Button {
-          if !self.spelling.isEmpty { self.spelling.removeLast() }; self.failed = false
-        } label: { Image(systemName: "delete.left") }
-          .accessibilityLabel(Text("Delete spelling character", tableName: "KeyboardSetup"))
-      }
-      .padding(.horizontal, 10.kbScaled)
-      .frame(height: 32.kbScaled)
-      .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 6.kbScaled))
-      if self.failed {
-        Text("Couldn’t save personal spelling.", tableName: "KeyboardSetup").font(.caption2).foregroundStyle(.secondary)
-      }
-      ForEach(self.rows, id: \.self) { row in
-        HStack(spacing: 3.kbScaled) {
-          ForEach(Array(row), id: \.self) { letter in
-            Button {
-              if self.spelling.count < 48 { self.spelling.append(letter) }; self.failed = false
-            } label: {
-              Text(verbatim: String(letter)).font(.system(size: 17.kbScaled))
-                .frame(maxWidth: .infinity, minHeight: 33.kbScaled)
-                .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
+    CantoneseEditorPadFrame(hasComponents: false) { geometry in
+      VStack(spacing: geometry.gap) {
+        HStack {
+          Button(action: self.onCancel) { Text("Cancel spelling edit", tableName: "KeyboardSetup") }
+          Spacer()
+          CantoneseEditorTitle(failed: self.failed) {
+            Text(verbatim: self.word + " · " + self.canonical).font(.system(size: 16.kbScaled, weight: .semibold))
+          }
+          Spacer()
+          Button { self.failed = !self.onSave(self.spelling) } label: { Text("Save spelling", tableName: "KeyboardSetup") }
+            .disabled(CantonesePersonalSpelling.normalized(self.spelling) == nil)
+        }
+        .font(.system(size: 13.kbScaled, weight: .semibold))
+        .lineLimit(1).minimumScaleFactor(0.65)
+        .frame(height: geometry.headerHeight)
+        HStack(spacing: 8.kbScaled) {
+          Text(verbatim: self.spelling.isEmpty ? "…" : self.spelling)
+            .font(.system(size: 18.kbScaled, design: .monospaced))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(Text("Personal spelling", tableName: "KeyboardSetup"))
+            .accessibilityValue(self.spelling)
+          Button {
+            if !self.spelling.isEmpty { self.spelling.removeLast() }; self.failed = false
+          } label: { Image(systemName: "delete.left") }
+            .accessibilityLabel(Text("Delete spelling character", tableName: "KeyboardSetup"))
+        }
+        .padding(.horizontal, 10.kbScaled)
+        .frame(height: geometry.draftHeight)
+        .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 6.kbScaled))
+        ForEach(self.rows, id: \.self) { row in
+          HStack(spacing: 3.kbScaled) {
+            ForEach(Array(row), id: \.self) { letter in
+              Button {
+                if self.spelling.count < 48 { self.spelling.append(letter) }; self.failed = false
+              } label: {
+                Text(verbatim: String(letter)).font(.system(size: 17.kbScaled))
+                  .frame(maxWidth: .infinity)
+                  .frame(height: geometry.keyHeight)
+                  .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
+              }
+              .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
           }
         }
       }
     }
-    .padding(8.kbScaled)
     .foregroundStyle(.primary)
     .background(Color(uiColor: KeyboardPalette.backdrop), in: RoundedRectangle(cornerRadius: 9.kbScaled))
     .accessibilityIdentifier("personal-spelling-editor")
@@ -260,132 +309,133 @@ struct CantoneseVocabularyPad: View {
   }
 
   var body: some View {
-    VStack(spacing: 3.kbScaled) {
-      HStack(spacing: 4.kbScaled) {
-        Button(action: onCancel) { Text("Cancel spelling edit", tableName: "KeyboardSetup") }
-        Spacer(minLength: 0)
-        Text("Add personal vocabulary", tableName: "KeyboardSetup")
-          .lineLimit(1).minimumScaleFactor(0.7)
-          .font(.system(size: 14.kbScaled, weight: .semibold))
-        Spacer(minLength: 0)
-        Button {
-          guard let entry = self.draft.entry else { return }
-          self.failed = !self.onSave(entry)
-        } label: { Text("Save spelling", tableName: "KeyboardSetup") }
-          .disabled(self.draft.entry == nil)
-          .accessibilityIdentifier("save-personal-vocabulary")
-      }
-      .font(.system(size: 13.kbScaled, weight: .medium))
-      HStack(spacing: 6.kbScaled) {
-        Button {
-          self.editingCode.toggle()
-        } label: {
-          HStack(spacing: 3) {
-            Text(verbatim: self.draft.spelling)
-              .font(.system(size: 16.kbScaled, design: .monospaced))
-              .lineLimit(1).minimumScaleFactor(0.6)
-            Image(systemName: "pencil").font(.caption2)
-          }
-          .padding(4.kbScaled)
-          .background(self.editingCode ? Color(uiColor: KeyboardPalette.suggestionSeparator) : .clear,
-                      in: RoundedRectangle(cornerRadius: 5.kbScaled))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Personal spelling", tableName: "KeyboardSetup"))
-        .accessibilityValue(self.draft.spelling)
-        .accessibilityIdentifier("vocabulary-edit-spelling")
-        Image(systemName: "arrow.right").font(.caption)
-        Text(verbatim: self.draft.text.isEmpty ? "…" : self.draft.text)
-          .font(.system(size: 18.kbScaled, weight: .medium))
-          .lineLimit(1).minimumScaleFactor(0.65)
-          .frame(maxWidth: .infinity, alignment: .leading)
-          .accessibilityIdentifier("vocabulary-draft-word")
-        Button {
-          self.draft.removeLast()
-          self.failed = false
-        } label: { Image(systemName: "delete.left") }
-          .disabled(self.draft.components.isEmpty)
-          .accessibilityLabel(Text("Remove last component", tableName: "KeyboardSetup"))
-      }
-      .padding(.horizontal, 6.kbScaled)
-      .frame(height: 32.kbScaled)
-      .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 6.kbScaled))
-
-      HStack(spacing: 3.kbScaled) {
-        if self.editingCode {
-          Text("Personal spelling", tableName: "KeyboardSetup").font(.caption2)
+    CantoneseEditorPadFrame(hasComponents: true) { geometry in
+      VStack(spacing: geometry.gap) {
+        HStack(spacing: 4.kbScaled) {
+          Button(action: onCancel) { Text("Cancel spelling edit", tableName: "KeyboardSetup") }
           Spacer(minLength: 0)
-          Button { self.editingCode = false } label: { Image(systemName: "checkmark") }
-            .accessibilityLabel(Text("Finish spelling edit", tableName: "KeyboardSetup"))
-        } else {
-          Text(verbatim: self.code.isEmpty ? "…" : self.code)
-            .font(.system(size: 14.kbScaled, design: .monospaced))
-            .lineLimit(1).frame(maxWidth: 75.kbScaled, alignment: .leading)
-          if self.code.isEmpty {
-            Text("Type each syllable and select the word", tableName: "KeyboardSetup")
-              .font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
+          CantoneseEditorTitle(failed: self.failed) {
+            Text("Add personal vocabulary", tableName: "KeyboardSetup")
+              .font(.system(size: 14.kbScaled, weight: .semibold))
+          }
+          Spacer(minLength: 0)
+          Button {
+            guard let entry = self.draft.entry else { return }
+            self.failed = !self.onSave(entry)
+          } label: { Text("Save spelling", tableName: "KeyboardSetup") }
+            .disabled(self.draft.entry == nil)
+            .accessibilityIdentifier("save-personal-vocabulary")
+        }
+        .font(.system(size: 13.kbScaled, weight: .medium))
+        .lineLimit(1).minimumScaleFactor(0.65)
+        .frame(height: geometry.headerHeight)
+        HStack(spacing: 6.kbScaled) {
+          Button {
+            self.editingCode.toggle()
+          } label: {
+            HStack(spacing: 3) {
+              Text(verbatim: self.draft.spelling)
+                .font(.system(size: 16.kbScaled, design: .monospaced))
+                .lineLimit(1).minimumScaleFactor(0.6)
+              Image(systemName: "pencil").font(.caption2)
+            }
+            .padding(4.kbScaled)
+            .background(self.editingCode ? Color(uiColor: KeyboardPalette.suggestionSeparator) : .clear,
+                        in: RoundedRectangle(cornerRadius: 5.kbScaled))
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(Text("Personal spelling", tableName: "KeyboardSetup"))
+          .accessibilityValue(self.draft.spelling)
+          .accessibilityIdentifier("vocabulary-edit-spelling")
+          Image(systemName: "arrow.right").font(.caption)
+          Text(verbatim: self.draft.text.isEmpty ? "…" : self.draft.text)
+            .font(.system(size: 18.kbScaled, weight: .medium))
+            .lineLimit(1).minimumScaleFactor(0.65)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("vocabulary-draft-word")
+          Button {
+            self.draft.removeLast()
+            self.failed = false
+          } label: { Image(systemName: "delete.left") }
+            .disabled(self.draft.components.isEmpty)
+            .accessibilityLabel(Text("Remove last component", tableName: "KeyboardSetup"))
+        }
+        .padding(.horizontal, 6.kbScaled)
+        .frame(height: geometry.draftHeight)
+        .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 6.kbScaled))
+
+        HStack(spacing: 3.kbScaled) {
+          if self.editingCode {
+            Text("Personal spelling", tableName: "KeyboardSetup").font(.caption2)
             Spacer(minLength: 0)
+            Button { self.editingCode = false } label: { Image(systemName: "checkmark") }
+              .accessibilityLabel(Text("Finish spelling edit", tableName: "KeyboardSetup"))
           } else {
-            ScrollView(.horizontal) {
-              HStack(spacing: 6.kbScaled) {
-                ForEach(self.matches) { candidate in
-                  Button {
-                    if self.draft.append(text: candidate.text, canonical: candidate.romanization) {
-                      self.code = ""; self.matches.removeAll(); self.failed = false
+            Text(verbatim: self.code.isEmpty ? "…" : self.code)
+              .font(.system(size: 14.kbScaled, design: .monospaced))
+              .lineLimit(1).frame(maxWidth: 75.kbScaled, alignment: .leading)
+            if self.code.isEmpty {
+              Text("Type each syllable and select the word", tableName: "KeyboardSetup")
+                .font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
+              Spacer(minLength: 0)
+            } else {
+              ScrollView(.horizontal) {
+                HStack(spacing: 6.kbScaled) {
+                  ForEach(self.matches) { candidate in
+                    Button {
+                      if self.draft.append(text: candidate.text, canonical: candidate.romanization) {
+                        self.code = ""; self.matches.removeAll(); self.failed = false
+                      }
+                    } label: {
+                      Text(verbatim: candidate.text)
+                        .font(.system(size: 19.kbScaled))
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 6.kbScaled)
+                        .frame(height: min(32.kbScaled, geometry.componentsHeight))
+                        .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
                     }
-                  } label: {
-                    Text(verbatim: candidate.text)
-                      .font(.system(size: 19.kbScaled))
-                      .fixedSize(horizontal: true, vertical: false)
-                      .padding(.horizontal, 6.kbScaled)
-                      .frame(height: 32.kbScaled)
-                      .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: candidate.text + " · " + candidate.romanization))
                   }
-                  .buttonStyle(.plain)
-                  .accessibilityLabel(Text(verbatim: candidate.text + " · " + candidate.romanization))
                 }
               }
+              .scrollIndicators(.hidden)
             }
-            .scrollIndicators(.hidden)
           }
+          Button {
+            if self.editingCode {
+              if !self.draft.spelling.isEmpty { self.draft.spelling.removeLast() }
+            } else if !self.code.isEmpty {
+              self.code.removeLast(); self.refreshMatches()
+            }
+            self.failed = false
+          } label: { Image(systemName: "delete.left") }
+            .accessibilityLabel(Text("Delete spelling character", tableName: "KeyboardSetup"))
         }
-        Button {
-          if self.editingCode {
-            if !self.draft.spelling.isEmpty { self.draft.spelling.removeLast() }
-          } else if !self.code.isEmpty {
-            self.code.removeLast(); self.refreshMatches()
-          }
-          self.failed = false
-        } label: { Image(systemName: "delete.left") }
-          .accessibilityLabel(Text("Delete spelling character", tableName: "KeyboardSetup"))
-      }
-      .frame(height: 32.kbScaled)
-      .accessibilityIdentifier("vocabulary-component-candidates")
-      if self.failed {
-        Text("Couldn’t save personal spelling.", tableName: "KeyboardSetup")
-          .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-      }
-      ForEach(self.rows, id: \.self) { row in
-        HStack(spacing: 3.kbScaled) {
-          ForEach(Array(row), id: \.self) { letter in
-            Button {
-              if self.editingCode {
-                if self.draft.spelling.count < 48 { self.draft.spelling.append(letter) }
-              } else if self.code.count < 24 {
-                self.code.append(letter); self.refreshMatches()
+        .frame(height: geometry.componentsHeight)
+        .accessibilityIdentifier("vocabulary-component-candidates")
+        ForEach(self.rows, id: \.self) { row in
+          HStack(spacing: 3.kbScaled) {
+            ForEach(Array(row), id: \.self) { letter in
+              Button {
+                if self.editingCode {
+                  if self.draft.spelling.count < 48 { self.draft.spelling.append(letter) }
+                } else if self.code.count < 24 {
+                  self.code.append(letter); self.refreshMatches()
+                }
+                self.failed = false
+              } label: {
+                Text(verbatim: String(letter)).font(.system(size: 16.kbScaled))
+                  .frame(maxWidth: .infinity)
+                  .frame(height: geometry.keyHeight)
+                  .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
               }
-              self.failed = false
-            } label: {
-              Text(verbatim: String(letter)).font(.system(size: 16.kbScaled))
-                .frame(maxWidth: .infinity, minHeight: 30.kbScaled)
-                .background(Color(uiColor: KeyboardPalette.keyFill), in: RoundedRectangle(cornerRadius: 5.kbScaled))
+              .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
           }
         }
       }
     }
-    .padding(6.kbScaled)
     .foregroundStyle(.primary)
     .background(Color(uiColor: KeyboardPalette.backdrop), in: RoundedRectangle(cornerRadius: 9.kbScaled))
     .accessibilityIdentifier("personal-vocabulary-editor")

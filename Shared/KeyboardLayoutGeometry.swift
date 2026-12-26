@@ -48,6 +48,37 @@ enum KeyboardLayoutGeometry {
     return (side, mic)
   }
 
+  /// Personal editors are overlays, not a new keyboard kind. Divide the
+  /// actual host proposal into stable chrome and four entry rows, allowing
+  /// the keys to fill the remaining height rather than leaving a dead strip.
+  struct CantoneseEditorPad {
+    let inset: CGFloat
+    let gap: CGFloat
+    let headerHeight: CGFloat
+    let draftHeight: CGFloat
+    let componentsHeight: CGFloat
+    let keyHeight: CGFloat
+  }
+
+  static func cantoneseEditorPad(
+    availableHeight: CGFloat, hasComponents: Bool, scale: CGFloat = 1
+  ) -> CantoneseEditorPad {
+    let height = availableHeight.isFinite ? max(0, availableHeight) : 0
+    let safeScale = scale.isFinite && scale > 0 ? scale : 1
+    let count = hasComponents ? 7 : 6
+    // Preserve the intended row proportions in a compressed host proposal.
+    let unit = min(safeScale, height / (hasComponents ? 240 : 212))
+    let inset = 6 * unit
+    let gap = 3 * unit
+    let header = 28 * unit
+    let draft = 32 * unit
+    let components = hasComponents ? 32 * unit : 0
+    let keyHeight = max(0, (height - 2 * inset - CGFloat(count - 1) * gap
+      - header - draft - components) / 4)
+    return .init(inset: inset, gap: gap, headerHeight: header,
+                 draftHeight: draft, componentsHeight: components, keyHeight: keyHeight)
+  }
+
   static func height(
     kind: KeyboardKind,
     microphoneLayout: MicrophoneKeyboardLayout

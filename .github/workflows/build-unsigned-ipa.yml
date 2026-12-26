@@ -10,6 +10,7 @@ on:
       - preview/altcanto-312-candidate-clarity
       - preview/altcanto-313-language-meaning
       - preview/altcanto-336-typed-translation-spelling
+      - preview/altcanto-341-editor-geometry
   workflow_dispatch:
   pull_request:
     branches:
@@ -66,6 +67,8 @@ jobs:
     if: >-
       github.event_name != 'pull_request' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/work/altcanto-board-suggestions' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' &&
+      startsWith(github.event.head_commit.message, 'build: altcanto 341 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' &&
       startsWith(github.event.head_commit.message, 'build: altcanto 336 ')) ||
       (github.event_name == 'push' && github.ref == 'refs/heads/preview/altcanto-313-language-meaning' &&
@@ -83,10 +86,11 @@ jobs:
            github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' ||
            github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' ||
            github.ref == 'refs/heads/preview/altcanto-313-language-meaning' ||
+           github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' ||
            github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling') && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
     env:
-      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' && '336' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
+      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' && '341' || github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' && '336' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -722,7 +726,7 @@ jobs:
           ls -lh "$GITHUB_WORKSPACE/dist/Altboard-Canto-SideStore.ipa"
 
       - name: Verify typed translation and personal spelling native contracts
-        if: github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling'
+        if: github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' || github.ref == 'refs/heads/preview/altcanto-341-editor-geometry'
         shell: bash
         run: |
           set -euo pipefail
@@ -736,6 +740,17 @@ jobs:
           "$RUNNER_TEMP/personal-spelling-smoke"
           swiftc -swift-version 6 -o "$RUNNER_TEMP/typed-localization-smoke" Sayboard/Views/LiveTextTranslationStrings.swift scripts/verify-live-text-translation-localization.swift
           "$RUNNER_TEMP/typed-localization-smoke" "$RUNNER_TEMP/AltboardDerived/Build/Products/Release-iphoneos/Sayboard.app"
+
+      - name: Verify personal editor and learned candidate native contracts
+        if: github.ref == 'refs/heads/preview/altcanto-341-editor-geometry'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/check-personal-phrase.py --vocabulary
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/cantonese-spelling-touch" Shared/CantonesePersonalSpelling.swift scripts/verify-cantonese-spelling-touch.swift
+          "$RUNNER_TEMP/cantonese-spelling-touch"
+          swiftc -O -o "$RUNNER_TEMP/learned-latin-swipe" Shared/KeyboardKind.swift SayboardKeyboard/LatinSwipeDecoder.swift scripts/verify-learned-latin-swipe.swift
+          "$RUNNER_TEMP/learned-latin-swipe"
 
       - name: Verify the single physical-iPhone IPA artifact
         shell: bash
@@ -765,6 +780,8 @@ jobs:
             IPA_NAME="AltCanto-Board-313-${GITHUB_SHA:0:7}.ipa"
           elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-336-typed-translation-spelling" ]]; then
             IPA_NAME="AltCanto-Board-336-${GITHUB_SHA:0:7}.ipa"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-341-editor-geometry" ]]; then
+            IPA_NAME="AltCanto-Board-341-${GITHUB_SHA:0:7}.ipa"
           fi
           IPA="dist/$IPA_NAME"
           cp dist/Altboard-Canto-SideStore.ipa "$IPA"
@@ -795,12 +812,17 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish direct development IPA download
+        if: github.ref != 'refs/heads/preview/altcanto-341-editor-geometry'
         env:
           GH_TOKEN: ${{ github.token }}
           IPA_NAME: ${{ steps.package.outputs.ipa_name }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-341-editor-geometry" ]]; then
+            echo "Test artifact only: no public release"
+            exit 0
+          fi
           TAG="altboard-canto-dev-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           IPA="dist/$IPA_NAME"
           test -s "$IPA"

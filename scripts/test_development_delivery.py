@@ -144,6 +144,20 @@ class DevelopmentDeliveryTests(unittest.TestCase):
                     "altboard-canto-dev-260-1/" + outputs["ipa_name"])
         self.assertIn(expected, summary)
 
+    def test_editor_geometry_preview_is_artifact_only(self):
+        ref = "refs/heads/preview/altcanto-341-editor-geometry"
+        self.env["GITHUB_REF"] = ref
+        self.env["ALT_CANTO_BUILD_NUMBER"] = "341"
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-341-aaaaaaa.ipa")
+        self.run_step("Link the Actions download")
+        self.run_step("Publish direct development IPA download")
+        self.assertFalse((self.root / "gh.jsonl").exists())
+        self.assertIn(f"if: github.ref != '{ref}'", step("Publish direct development IPA download"))
+        self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}'", WORKFLOW)
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 341 ')", WORKFLOW)
+        self.assertIn(f"github.ref == '{ref}' && '341'", WORKFLOW)
+
     def test_retry_uses_a_new_release_tag(self):
         self.env["GITHUB_RUN_ATTEMPT"] = "2"
         self.package()
