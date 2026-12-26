@@ -158,6 +158,19 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 341 ')", WORKFLOW)
         self.assertIn(f"github.ref == '{ref}' && '341'", WORKFLOW)
 
+    def test_diagnostic_main_build_has_exact_347_identity(self):
+        self.env["ALT_CANTO_BUILD_NUMBER"] = "347"
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-347-aaaaaaa.ipa")
+        self.run_step("Link the Actions download")
+        self.run_step("Publish direct development IPA download")
+        calls = [json.loads(line) for line in (self.root / "gh.jsonl").read_text().splitlines()]
+        self.assertEqual(calls[0][:4], ["release", "create", "altcanto-board-test-347-12345-1",
+                                       outputs["ipa_path"]])
+        self.assertIn("Field Diagnostics Test #347", calls[0][calls[0].index("--title") + 1])
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 347 ')", WORKFLOW)
+        self.assertIn("--latest=false", calls[0])
+
     def test_retry_uses_a_new_release_tag(self):
         self.env["GITHUB_RUN_ATTEMPT"] = "2"
         self.package()

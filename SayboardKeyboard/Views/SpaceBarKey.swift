@@ -9,6 +9,7 @@ struct SpaceBarKey: View {
   var onVerticalCursorMove: ((Int) -> Void)? = nil
   var onTrackingBegan: (() -> Void)? = nil
   var onTrackingEnded: (() -> Void)? = nil
+  var fieldDiagnosticLines: [String]? = nil
 
   var body: some View {
     ZStack(alignment: .bottomTrailing) {
@@ -16,7 +17,7 @@ struct SpaceBarKey: View {
         .foregroundStyle(.primary)
         .frame(maxWidth: .infinity)
         .frame(height: 45.kbScaled)
-      if self.showsAlphabetIndicator && !self.isTrackpadActive {
+      if self.fieldDiagnosticLines == nil && self.showsAlphabetIndicator && !self.isTrackpadActive {
         Text("A")
           .font(.system(size: 10.kbScaled, weight: .medium))
           .fontWidth(.condensed)
@@ -60,7 +61,19 @@ struct SpaceBarKey: View {
 
   @ViewBuilder
   private var label: some View {
-    if self.useCustomSpaceBar {
+    if let lines = self.fieldDiagnosticLines, !self.isTrackpadActive {
+      VStack(spacing: 0) {
+        ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+          Text(verbatim: line)
+            .font(.system(size: 8.kbScaled, weight: .medium, design: .monospaced))
+            .lineLimit(1).minimumScaleFactor(0.65)
+        }
+      }
+      .padding(.horizontal, 2.kbScaled)
+      .allowsHitTesting(false)
+      .accessibilityHidden(true)
+      .accessibilityIdentifier("keyboard-field-diagnostics")
+    } else if self.useCustomSpaceBar {
       SayboardWordmark()
         .fill(.primary)
         .opacity(self.isTrackpadActive ? 0.05 : 0.2)

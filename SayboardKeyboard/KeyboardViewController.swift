@@ -1303,7 +1303,7 @@ extension KeyboardViewController {
   }
 
   private func makeKeyboardProxy() -> KeyboardProxy {
-    KeyboardProxy(
+    let baseProxy = KeyboardProxy(
       insertText: { [weak self] text in
         self?.previousSpaceTap = nil
         self?.textDocumentProxy.insertText(text)
@@ -1462,6 +1462,27 @@ extension KeyboardViewController {
       },
       shapeLiteralCaret: { [weak self] in self?.currentShapeLiteralCaret() },
     )
+    #if !APPSTORE
+    var proxy = baseProxy
+    proxy.fieldDiagnosticContext = { [weak self] in
+      guard let self, self.keyboardState.hostInputTraits.fieldDiagnosticsAllowed else { return nil }
+      let document = self.textDocumentProxy
+      let content = document.textContentType
+      var live = self.keyboardState.hostInputTraits
+      live.contentType = content?.rawValue
+      live.isSecureTextEntry = document.isSecureTextEntry == true
+      live.keyboardType = document.keyboardType ?? .default
+      live.returnKeyType = document.returnKeyType ?? .default
+      guard live.fieldDiagnosticsAllowed, document.isSecureTextEntry != true,
+            content != .password, content != .newPassword, content != .oneTimeCode else { return nil }
+      return (document.documentContextBeforeInput != nil,
+              document.documentContextAfterInput != nil,
+              document.selectedText?.isEmpty == false)
+    }
+    return proxy
+    #else
+    return baseProxy
+    #endif
   }
 }
 

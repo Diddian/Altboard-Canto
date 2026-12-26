@@ -1,0 +1,54 @@
+"""Opt-in spacebar debug is local, redacted, nonintercepting, and read-only."""
+from pathlib import Path
+import unittest
+ROOT=Path(__file__).resolve().parents[1]
+def read(p): return (ROOT/p).read_text()
+class FieldDiagnostics(unittest.TestCase):
+    def test_explicit_debug_opt_in_off_default(self):
+        settings=read("Sayboard/Views/DiagnosticsView.swift")
+        chrome=read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
+        layout=read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        for source in (settings,chrome,layout):
+            self.assertIn("SharedKey.keyboardFieldDiagnostics",source)
+            self.assertIn("private var fieldDiagnosticsEnabled = false" if source != settings else "private var keyboardFieldDiagnostics = false",source)
+        self.assertIn('Toggle("Keyboard field diagnostic strip"',settings)
+        self.assertIn("guard self.fieldDiagnosticsEnabled",layout)
+        self.assertIn("guard self.fieldDiagnosticsEnabled",chrome)
+        self.assertIn("return [traits, kind,",chrome)
+        self.assertIn('return ["Diagnostics hidden"]', chrome)
+    def test_protected_field_redaction_and_live_check_before_context(self):
+        host=read("Shared/KeyboardHostInputTraits.swift")
+        self.assertIn("case .protected, .oneTimeCode: return false",host)
+        self.assertIn("case .username: return self.allowsExplicitLatinTextSuggestions && !self.showsAutoFillBar",host)
+        owner=read("SayboardKeyboard/KeyboardViewController.swift")
+        self.assertIn("proxy.fieldDiagnosticContext =",owner)
+        closure=owner.split("proxy.fieldDiagnosticContext =",1)[1].split("#endif",1)[0]
+        self.assertLess(closure.index("guard live.fieldDiagnosticsAllowed"),closure.index("document.documentContextBeforeInput"))
+        self.assertIn("content != .password",closure)
+        self.assertIn("content != .newPassword",closure)
+        self.assertIn("content != .oneTimeCode",closure)
+        self.assertIn("document.documentContextBeforeInput != nil",closure)
+        self.assertIn("document.documentContextAfterInput != nil",closure)
+        self.assertIn("document.selectedText?.isEmpty == false",closure)
+    def test_no_raw_text_or_host_identity_and_fixed_geometry(self):
+        host=read("Shared/KeyboardHostInputTraits.swift")
+        self.assertIn("var fieldDiagnosticTraits: String?",host)
+        traits=host.split("var fieldDiagnosticTraits: String?",1)[1].split("#endif",1)[0]
+        self.assertIn('default: category = "other"',traits)
+        self.assertNotIn("\\(self.contentType",traits)
+        self.assertNotIn("hostBundle",traits)
+        layout=read("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
+        self.assertIn("private var fieldDiagnosticLines:",layout)
+        lines=layout.split("private var fieldDiagnosticLines:",1)[1].split("var body:",1)[0]
+        self.assertIn("self.activeLatinWord != nil",lines)
+        self.assertIn("self.latinSuggestions.count",lines)
+        self.assertNotIn("self.currentLiteral",lines)
+        self.assertNotIn("FeatureDiagnostics.record",lines)
+        for label in ('"Lang:', '"Ctx B:', '"M:', '"S:', '"K:'):
+            self.assertNotIn(label, lines + traits)
+        self.assertIn("parts.count <= 3", lines)
+        key=read("SayboardKeyboard/Views/SpaceBarKey.swift")
+        self.assertIn("self.fieldDiagnosticLines",key)
+        self.assertIn(".frame(height: 45.kbScaled)",key)
+        self.assertIn(".allowsHitTesting(false)",key)
+if __name__=="__main__": unittest.main()

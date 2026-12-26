@@ -301,6 +301,27 @@ struct KeyboardBottomRow: View {
   var onTextEdited: (() -> Void)? = nil
   var onCursorTrackingBegan: (() -> Void)? = nil
   var onCursorTrackingEnded: (() -> Void)? = nil
+  var fieldDiagnosticLines: [String]? = nil
+  #if !APPSTORE
+  @AppStorage(SharedKey.keyboardFieldDiagnostics, store: AppGroup.sharedDefaults)
+  private var fieldDiagnosticsEnabled = false
+  #endif
+
+  // If a host routes to a fallback keyboard instead of alphabetic layout,
+  // the developer can still observe the route rather than a blank spacebar.
+  private var visibleFieldDiagnostics: [String]? {
+    #if !APPSTORE
+    guard self.fieldDiagnosticsEnabled else { return nil }
+    guard let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
+          let context = self.proxy.fieldDiagnosticContext() else { return ["Diagnostics hidden"] }
+    if let fieldDiagnosticLines { return fieldDiagnosticLines }
+    let kind = self.keyboardState.effectiveTypingKind.rawValue
+    return [traits, kind,
+            "\(context.before ? 1 : 0) · \(context.after ? 1 : 0) · \(context.selection ? 1 : 0)"]
+    #else
+    return nil
+    #endif
+  }
 
   var body: some View {
     GeometryReader { geometry in
@@ -360,7 +381,8 @@ struct KeyboardBottomRow: View {
         onTrackingEnded: {
           self.proxy.resetCursorVerticalState()
           self.onCursorTrackingEnded?()
-        }
+        },
+        fieldDiagnosticLines: self.visibleFieldDiagnostics
       )
 
       ForEach(Array(shortcuts.enumerated()), id: \.offset) { index, shortcut in

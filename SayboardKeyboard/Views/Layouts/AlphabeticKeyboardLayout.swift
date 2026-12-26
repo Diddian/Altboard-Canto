@@ -16,6 +16,11 @@ struct AlphabeticKeyboardLayout: View {
   )
   private var autoCapitalize = true
 
+  #if !APPSTORE
+  @AppStorage(SharedKey.keyboardFieldDiagnostics, store: AppGroup.sharedDefaults)
+  private var fieldDiagnosticsEnabled = false
+  #endif
+
   @State private var page = AlphabeticPage.letters
   @State private var showsEmojiPage = false
   @State private var emojiReturnPage = AlphabeticPage.letters
@@ -169,6 +174,39 @@ struct AlphabeticKeyboardLayout: View {
   private static let secondInset = KeyboardLayoutGeometry.alphabetSecondInset
   private static let specialGap = KeyboardLayoutGeometry.alphabetSpecialGap
 
+  private var fieldDiagnosticLines: [String]? {
+    #if !APPSTORE
+    guard self.fieldDiagnosticsEnabled, self.page == .letters,
+          let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
+          let context = self.proxy.fieldDiagnosticContext() else { return nil }
+    let host = self.keyboardState.hostInputTraits
+    func bit(_ value: Bool) -> Int { value ? 1 : 0 }
+    let anchor = self.activeLatinWord.map { self.proxy.explicitLatinAnchor($0) != nil } ?? false
+    // Keep an actual configured locale tag (including its region/script if
+    // provided), but never render arbitrary defaults as diagnostic text.
+    let language = SharedSettings().preferredTypingLanguages.compactMap { value -> String? in
+      let parts = value.replacingOccurrences(of: "_", with: "-").split(separator: "-")
+      guard let first = parts.first, (2...3).contains(first.count),
+            first.allSatisfy({ $0.isASCII && $0.isLetter }),
+            parts.count <= 3,
+            parts.dropFirst().allSatisfy({ part in
+              ((2...4).contains(part.count) && part.allSatisfy { $0.isASCII && $0.isLetter })
+                || (part.count == 3 && part.allSatisfy { $0.isASCII && $0.isNumber })
+            }) else { return nil }
+      return parts.joined(separator: "-")
+    }.prefix(3).joined(separator: "/")
+    return [
+      traits,
+      "\(bit(host.allowsManualTextSuggestions)) · \(bit(host.allowsExplicitLatinTextSuggestions)) · \(bit(host.showsAutoFillBar)) · \(bit(self.explicitLatinSpellCheckingEnabled))",
+      "\(language) · \(self.chineseMode.rawValue) · \(bit(self.isLatinGrid))",
+      "\(bit(self.showsTypingCandidateStrip)) · \(bit(self.activeLatinWord != nil)) · \(self.latinSuggestions.count) · \(bit(anchor))",
+      "\(bit(context.before)) · \(bit(context.after)) · \(bit(context.selection))"
+    ]
+    #else
+    return nil
+    #endif
+  }
+
   var body: some View {
     VStack(spacing: 0) {
       if self.showsEmojiPage {
@@ -241,7 +279,8 @@ struct AlphabeticKeyboardLayout: View {
         onShortcutAction: { self.handleCharacter($0) },
         onReturnAction: { self.handleReturn() },
         onCursorTrackingBegan: { self.beginCursorTracking() },
-        onCursorTrackingEnded: { self.endCursorTracking() }
+        onCursorTrackingEnded: { self.endCursorTracking() },
+        fieldDiagnosticLines: self.fieldDiagnosticLines
       )
       .padding(.top, Self.rowSpacing.kbScaled)
       }

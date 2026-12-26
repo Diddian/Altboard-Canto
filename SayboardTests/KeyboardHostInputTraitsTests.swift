@@ -109,4 +109,27 @@ struct KeyboardHostInputTraitsTests {
     ).prefersLowercase)
     #expect(!KeyboardHostInputTraits().prefersLowercase)
   }
+
+  #if !APPSTORE
+  @Test func fieldDiagnosticsAreRedactedAndCategorical() {
+    let ordinary = KeyboardHostInputTraits(keyboardType: .asciiCapable, returnKeyType: .send,
+      autocorrectionType: .no)
+    #expect(ordinary.fieldDiagnosticTraits == "ascii · send · none · no")
+    let unknown = KeyboardHostInputTraits(contentType: "private-sensitive-content-name")
+    #expect(unknown.fieldDiagnosticTraits == "default · default · other · def")
+    let hint = KeyboardHostInputTraits(returnKeyType: .send, contentType: UITextContentType.username.rawValue)
+    #expect(hint.fieldDiagnosticTraits == "default · send · hint · def")
+    #expect(KeyboardHostInputTraits(returnKeyType: .default, contentType: UITextContentType.username.rawValue).fieldDiagnosticTraits == nil)
+    for type in [UITextContentType.password, .newPassword, .oneTimeCode] {
+      let protected = KeyboardHostInputTraits(returnKeyType: .send, contentType: type.rawValue)
+      #expect(!protected.fieldDiagnosticsAllowed)
+      #expect(protected.fieldDiagnosticTraits == nil)
+    }
+    #expect(KeyboardHostInputTraits(isSecureTextEntry: true).fieldDiagnosticTraits == nil)
+    #expect(KeyboardHostInputTraits(returnKeyType: .next,
+      contentType: UITextContentType.username.rawValue).fieldDiagnosticTraits == nil)
+    #expect(KeyboardHostInputTraits(keyboardType: .emailAddress,
+      contentType: UITextContentType.username.rawValue).fieldDiagnosticTraits == nil)
+  }
+  #endif
 }

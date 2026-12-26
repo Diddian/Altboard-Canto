@@ -17,6 +17,10 @@ struct DiagnosticsView: View {
   @State private var keyboardTraceExportURL: URL?
   @State private var confirmTraceClear = false
   @State private var traceExportFailed = false
+  #if !APPSTORE
+  @AppStorage(SharedKey.keyboardFieldDiagnostics, store: AppGroup.sharedDefaults ?? .standard)
+  private var keyboardFieldDiagnostics = false
+  #endif
   @AppStorage(SharedKey.liveFirstWindowSamples,
               store: AppGroup.sharedDefaults ?? .standard)
   private var liveFirstWindowSamples = LiveDictationChunkPolicy.deviceDefaultFirstWindowSamples
@@ -195,6 +199,9 @@ struct DiagnosticsView: View {
   private var developmentTraceSection: some View {
     Section {
       DisclosureGroup("Development Traces", isExpanded: self.$showsDevelopmentTraces) {
+        Toggle("Keyboard field diagnostic strip", isOn: self.$keyboardFieldDiagnostics)
+        Text("Shows safe field categories and suggestion gates on the spacebar. Off by default; no text or app identity is collected. Turn off after recording.")
+          .font(.footnote).foregroundStyle(.secondary)
         NavigationLink("Input Field Tester") {
           KeyboardInputFieldTesterView()
         }

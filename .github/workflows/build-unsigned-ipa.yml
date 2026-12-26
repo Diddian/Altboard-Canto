@@ -90,7 +90,7 @@ jobs:
            github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling') && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 55
     env:
-      ALT_CANTO_BUILD_NUMBER: ${{ github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' && '341' || github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' && '336' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
+      ALT_CANTO_BUILD_NUMBER: ${{ (github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'build: altcanto 347 ')) && '347' || github.ref == 'refs/heads/preview/altcanto-341-editor-geometry' && '341' || github.ref == 'refs/heads/preview/altcanto-336-typed-translation-spelling' && '336' || github.ref == 'refs/heads/preview/altcanto-313-language-meaning' && '313' || github.ref == 'refs/heads/preview/altcanto-312-candidate-clarity' && '312' || github.ref == 'refs/heads/preview/altcanto-308-coherent-translation' && '308' || github.run_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -109,6 +109,15 @@ jobs:
 
       - name: Verify development download contracts
         run: python3 -m unittest discover -s scripts -p 'test_development_delivery.py'
+
+      - name: Verify opt-in field diagnostics and protected keyboard gates
+        if: env.ALT_CANTO_BUILD_NUMBER == '347'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts -p 'test_keyboard_field_diagnostics.py'
+          python3 -m unittest discover -s scripts -p 'test_keyboard_safety_contract.py'
+          python3 -m unittest discover -s scripts -p 'test_latin_host_commit_contract.py'
+          python3 -m unittest discover -s scripts -p 'test_latin_presentation_restore.py'
 
       - name: Verify candidate strip and companion localization
         run: |
@@ -770,7 +779,9 @@ jobs:
         run: |
           set -euo pipefail
           IPA_NAME="AltCanto-Board-Development-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
-          if [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
+          if [[ "${GITHUB_REF:-}" == "refs/heads/main" && "${ALT_CANTO_BUILD_NUMBER:-}" == "347" ]]; then
+            IPA_NAME="AltCanto-Board-347-${GITHUB_SHA:0:7}.ipa"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
             IPA_NAME="AltCanto-Board-UI-Preview-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}.ipa"
           elif [[ "${GITHUB_REF:-}" == "refs/heads/preview/altcanto-308-coherent-translation" ]]; then
             IPA_NAME="AltCanto-Board-308-${GITHUB_SHA:0:7}.ipa"
@@ -806,7 +817,7 @@ jobs:
           set -euo pipefail
           test -n "$ARTIFACT_URL"
           {
-            echo "### Development build #$GITHUB_RUN_NUMBER"
+            echo "### Development build #${ALT_CANTO_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
             echo "[Download IPA from this run]($ARTIFACT_URL) (GitHub sign-in required)"
             echo "Source: \`$GITHUB_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -828,7 +839,10 @@ jobs:
           test -s "$IPA"
           IPA_SHA256="$(shasum -a 256 "$IPA" | awk '{print $1}')"
           TRACK="Development"
-          if [[ "${GITHUB_REF:-}" == "refs/heads/work/altcanto-board-suggestions" ]]; then
+          if [[ "${GITHUB_REF:-}" == "refs/heads/main" && "${ALT_CANTO_BUILD_NUMBER:-}" == "347" ]]; then
+            TRACK="Field Diagnostics Test"
+            TAG="altcanto-board-test-347-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          elif [[ "${GITHUB_REF:-}" == "refs/heads/work/altcanto-board-suggestions" ]]; then
             TRACK="PR 15 Preview"
           elif [[ "${GITHUB_REF:-}" == "refs/heads/polish/companion-appearance-20261222" ]]; then
             TRACK="UI Preview"
@@ -863,7 +877,7 @@ jobs:
           DIRECT="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$IPA_NAME"
           {
             echo "### Direct IPA download"
-            echo "[Download AltCanto Board $TRACK #$GITHUB_RUN_NUMBER]($DIRECT)"
+            echo "[Download AltCanto Board $TRACK #${ALT_CANTO_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}]($DIRECT)"
             echo "[Build downloads](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)"
             echo "IPA SHA-256: \`$IPA_SHA256\`"
           } >> "$GITHUB_STEP_SUMMARY"

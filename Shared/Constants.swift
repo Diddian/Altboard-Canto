@@ -72,6 +72,7 @@ enum DeepLink {
 }
 
 enum SharedKey {
+  static let keyboardFieldDiagnostics = "canto.keyboard.fieldDiagnostics.v1"
   static let transcribedText = "transcribedText"
   static let lastDictationOutcome = "lastDictationOutcome"
   static let lastVoiceOutputProcessed = "lastVoiceOutputProcessed"

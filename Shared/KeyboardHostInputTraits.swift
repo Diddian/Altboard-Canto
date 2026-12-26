@@ -93,6 +93,7 @@ struct KeyboardHostInputTraits: Equatable {
     )
   }
 
+
   var disallowsAutoCorrection: Bool {
     self.autocorrectionType == .no || !self.allowsManualTextSuggestions
   }
@@ -141,6 +142,61 @@ struct KeyboardHostInputTraits: Equatable {
       KeyboardReturnAppearance(icon: "return.left", title: "Return", prominent: false)
     }
   }
+  #if !APPSTORE
+  /// Redact protected and credential-entry contexts. A weak, non-login
+  /// username hint can be reported only as a generic hint, never raw content.
+  var fieldDiagnosticsAllowed: Bool {
+    switch self.fieldHint {
+    case .protected, .oneTimeCode: return false
+    case .username: return self.allowsExplicitLatinTextSuggestions && !self.showsAutoFillBar && !self.isSecureTextEntry
+    case .none: return !self.isSecureTextEntry
+    }
+  }
+
+  var fieldDiagnosticTraits: String? {
+    guard self.fieldDiagnosticsAllowed else { return nil }
+    let keyboard: String
+    switch self.keyboardType {
+    case .default: keyboard = "default"
+    case .asciiCapable: keyboard = "ascii"
+    case .emailAddress: keyboard = "email"
+    case .URL: keyboard = "url"
+    case .webSearch: keyboard = "search"
+    case .numberPad, .asciiCapableNumberPad, .decimalPad: keyboard = "num"
+    case .phonePad, .namePhonePad: keyboard = "phone"
+    default: keyboard = "other"
+    }
+    let action: String
+    switch self.returnKeyType {
+    case .default: action = "default"
+    case .send: action = "send"
+    case .go: action = "go"
+    case .next: action = "next"
+    case .done: action = "done"
+    case .search: action = "search"
+    case .continue: action = "continue"
+    default: action = "other"
+    }
+    let category: String
+    if let content = self.contentType {
+      switch content {
+      case UITextContentType.username.rawValue: category = "hint"
+      case UITextContentType.emailAddress.rawValue: category = "email"
+      case UITextContentType.URL.rawValue: category = "url"
+      default: category = "other"
+      }
+    } else { category = "none" }
+    let correction: String
+    switch self.autocorrectionType {
+    case .default: correction = "def"
+    case .yes: correction = "yes"
+    case .no: correction = "no"
+    @unknown default: correction = "other"
+    }
+    return "\(keyboard) · \(action) · \(category) · \(correction)"
+  }
+  #endif
+
 }
 
 struct KeyboardReturnAppearance: Equatable {

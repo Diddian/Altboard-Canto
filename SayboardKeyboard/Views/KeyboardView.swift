@@ -65,6 +65,9 @@ struct KeyboardProxy {
   var hongKongShorthand: (HongKongShorthand.Request, HongKongShorthand.Intent) -> Bool = { _, _ in false }
   var canDeleteBackward: () -> Bool = { true }
   var shapeLiteralCaret: () -> ChineseShapeBoundaryPolicy.Caret? = { nil }
+  #if !APPSTORE
+  var fieldDiagnosticContext: () -> (before: Bool, after: Bool, selection: Bool)? = { nil }
+  #endif
 }
 
 enum SetupBlocker {
