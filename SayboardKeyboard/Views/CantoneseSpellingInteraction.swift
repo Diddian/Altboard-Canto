@@ -35,11 +35,34 @@ struct CantoneseSpellingHold: ViewModifier {
   }
 }
 
+/// Ordinary candidates share the physical-touch owner with Cantonese
+/// candidates, without pronunciation timers or custom accessibility actions.
+/// The original Button is retained as the single accessibility activation.
+struct CandidateTap: ViewModifier {
+  let enabled: Bool
+  let identity: CantoneseSpellingHold.Identity
+  let select: () -> Void
+
+  @ViewBuilder func body(content: Content) -> some View {
+    if enabled {
+      content.overlay {
+        CantoneseSpellingTouchSurface(identity: identity, mode: .tapOnly, receive: { event in
+          if event == .select { self.select() }
+        })
+        .accessibilityHidden(true)
+      }
+    } else {
+      content
+    }
+  }
+}
+
 /// A transparent touch surface owns physical touches only. The original Button
 /// remains the accessible activation path. Ancestor scroll pans can win before
 /// recognition; motion, cancellation and cell reuse invalidate both deadlines.
 private struct CantoneseSpellingTouchSurface: UIViewRepresentable {
   let identity: CantoneseSpellingHold.Identity
+  var mode: CantoneseSpellingTouch.Mode = .spelling
   let receive: (CantoneseSpellingTouch.Event) -> Void
 
   func makeUIView(context: Context) -> UIView {
@@ -48,6 +71,7 @@ private struct CantoneseSpellingTouchSurface: UIViewRepresentable {
     view.isAccessibilityElement = false
     let recognizer = CantoneseSpellingRecognizer(target: nil, action: nil)
     recognizer.identity = identity
+    recognizer.mode = mode
     recognizer.receive = receive
     view.addGestureRecognizer(recognizer)
     return view
@@ -55,8 +79,9 @@ private struct CantoneseSpellingTouchSurface: UIViewRepresentable {
 
   func updateUIView(_ uiView: UIView, context: Context) {
     guard let recognizer = uiView.gestureRecognizers?.first as? CantoneseSpellingRecognizer else { return }
-    if recognizer.identity != identity { recognizer.invalidate() }
+    if recognizer.identity != identity || recognizer.mode != mode { recognizer.invalidate() }
     recognizer.identity = identity
+    recognizer.mode = mode
     recognizer.receive = receive
   }
 
@@ -67,6 +92,7 @@ private struct CantoneseSpellingTouchSurface: UIViewRepresentable {
 
 private final class CantoneseSpellingRecognizer: UIGestureRecognizer {
   var identity: CantoneseSpellingHold.Identity?
+  var mode: CantoneseSpellingTouch.Mode = .spelling
   var receive: ((CantoneseSpellingTouch.Event) -> Void)?
   private var model: CantoneseSpellingTouch?
   private var origin = CGPoint.zero
@@ -90,7 +116,8 @@ private final class CantoneseSpellingRecognizer: UIGestureRecognizer {
     guard model == nil, touches.count == 1, let touch = touches.first, let view else { invalidate(); return }
     origin = touch.location(in: view)
     started = touch.timestamp
-    model = CantoneseSpellingTouch()
+    model = CantoneseSpellingTouch(mode: mode)
+    guard mode == .spelling else { return }
     let first = DispatchWorkItem { [weak self] in self?.advance() }
     let second = DispatchWorkItem { [weak self] in self?.advance() }
     self.first = first; self.second = second

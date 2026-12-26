@@ -297,6 +297,9 @@ enum CantonesePersonalSpelling {
 /// from touch-down, not independent/competing long-press recognizers.
 struct CantoneseSpellingTouch {
   enum Event: Equatable { case select, reading, edit, hideReading }
+  enum Mode: Equatable { case spelling, tapOnly }
+  let mode: Mode
+  init(mode: Mode = .spelling) { self.mode = mode }
   static let readingTime: TimeInterval = 0.5
   static let editTime: TimeInterval = 1.0
   static let maximumDistance = 12.0
@@ -304,7 +307,7 @@ struct CantoneseSpellingTouch {
   private(set) var active = true
 
   mutating func advance(elapsed: TimeInterval) -> [Event] {
-    guard active, elapsed.isFinite, elapsed >= 0 else { return [] }
+    guard mode == .spelling, active, elapsed.isFinite, elapsed >= 0 else { return [] }
     var result = [Event]()
     if elapsed >= Self.readingTime, phase == 0 { phase = 1; result.append(.reading) }
     if elapsed >= Self.editTime, phase == 1 { phase = 2; result.append(.edit) }

@@ -736,7 +736,7 @@ jobs:
           bash scripts/lint-strings.sh
           swiftc -swift-version 6 -o "$RUNNER_TEMP/typed-translation-smoke" Sayboard/Views/LiveTextTranslationModel.swift scripts/verify-live-text-translation.swift
           "$RUNNER_TEMP/typed-translation-smoke"
-          swiftc -swift-version 6 -o "$RUNNER_TEMP/personal-spelling-smoke" Shared/CantonesePersonalSpelling.swift Shared/PersonalVocabularyExport.swift scripts/verify-personal-cantonese-spelling.swift
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/personal-spelling-smoke" Shared/CantonesePersonalSpelling.swift Shared/CantoneseSyllableEditing.swift Shared/PersonalVocabularyExport.swift scripts/verify-personal-cantonese-spelling.swift
           "$RUNNER_TEMP/personal-spelling-smoke"
           swiftc -swift-version 6 -o "$RUNNER_TEMP/typed-localization-smoke" Sayboard/Views/LiveTextTranslationStrings.swift scripts/verify-live-text-translation-localization.swift
           "$RUNNER_TEMP/typed-localization-smoke" "$RUNNER_TEMP/AltboardDerived/Build/Products/Release-iphoneos/Sayboard.app"
@@ -747,7 +747,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/check-personal-phrase.py --vocabulary
-          swiftc -swift-version 6 -o "$RUNNER_TEMP/cantonese-spelling-touch" Shared/CantonesePersonalSpelling.swift scripts/verify-cantonese-spelling-touch.swift
+          swiftc -swift-version 6 -o "$RUNNER_TEMP/cantonese-spelling-touch" Shared/CantonesePersonalSpelling.swift Shared/CantoneseSyllableEditing.swift scripts/verify-cantonese-spelling-touch.swift
           "$RUNNER_TEMP/cantonese-spelling-touch"
           swiftc -O -o "$RUNNER_TEMP/learned-latin-swipe" Shared/KeyboardKind.swift SayboardKeyboard/LatinSwipeDecoder.swift scripts/verify-learned-latin-swipe.swift
           "$RUNNER_TEMP/learned-latin-swipe"

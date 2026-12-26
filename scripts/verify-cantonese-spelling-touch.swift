@@ -6,6 +6,18 @@ import CoreGraphics
   typealias E = CantoneseSpellingTouch.Event
   var count=0
   func expect(_ actual:[E], _ expected:[E], _ label:String) { precondition(actual == expected,"\(label): \(actual) != \(expected)"); count += 1 }
+  for time in [0.02,0.10,0.499,0.5,1.0,2.0] {
+    var m=M(mode:.tapOnly)
+    expect(m.advance(elapsed:time),[],"tap-only never opens reading/editor")
+    expect(m.finish(elapsed:time,distance:0),[.select],"tap-only stationary release selects once")
+    expect(m.finish(elapsed:time,distance:0),[],"tap-only no duplicate release")
+  }
+  for distance in [13.0,Double.nan,Double.infinity] {
+    var m=M(mode:.tapOnly)
+    expect(m.move(distance:distance),[],"tap-only scroll cancels without host edit")
+    expect(m.finish(elapsed:0.1,distance:0),[],"tap-only no edit after scroll")
+  }
+  var reused=M(mode:.tapOnly);expect(reused.cancel(),[],"tap-only reuse cancels");expect(reused.finish(elapsed:0.1,distance:0),[],"tap-only no stale activation")
   for time in [0.02,0.10,0.25,0.499] {var m=M();expect(m.advance(elapsed:time),[],"no premature tooltip");expect(m.finish(elapsed:time,distance:0),[.select],"short tap selects");expect(m.finish(elapsed:time,distance:0),[],"no double tap")}
   for time in [0.5,0.75,0.999] {var m=M();expect(m.advance(elapsed:0.5),[.reading],"reading at 500ms");expect(m.advance(elapsed:time),[],"once");expect(m.finish(elapsed:time,distance:12),[.hideReading],"release without host commit")}
   var m=M();expect(m.advance(elapsed:0.5),[.reading],"first");expect(m.advance(elapsed:1),[.edit],"edit precisely one second");expect(m.advance(elapsed:2),[],"edit once");expect(m.finish(elapsed:2,distance:0),[],"editor persists after release")

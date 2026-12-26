@@ -788,7 +788,7 @@ struct AlphabeticKeyboardLayout: View {
       HStack(spacing: 0) {
         ForEach(Array(self.swipeAlternatives.prefix(3).enumerated()), id: \.offset) { index, value in
           self.suggestionCell(
-            value, width: width, showDivider: index < 2
+            value, width: width, showDivider: index < 2, nativeTap: true
           ) {
             self.acceptSwipeAlternative(value, owner: owner)
           }
@@ -967,7 +967,7 @@ struct AlphabeticKeyboardLayout: View {
 
           ForEach(self.nextLatinWords) { suggestion in
             self.suggestionCell(
-              suggestion.text, width: nil, showDivider: true
+              suggestion.text, width: nil, showDivider: true, nativeTap: true
             ) {
               self.chooseLatinContinuation(suggestion, owner: owner)
             }
@@ -1088,13 +1088,13 @@ struct AlphabeticKeyboardLayout: View {
                 .frame(height: KeyboardChromeMetrics.keyHeight)
                 .accessibilityLabel("Entered strokes: " + self.shapeDisplay)
             } else if !self.shapeLatinBuffer.isEmpty {
-              self.suggestionCell(self.shapeLatinBuffer, width: width, showDivider: true) {
+              self.suggestionCell(self.shapeLatinBuffer, width: width, showDivider: true, nativeTap: true) {
                 self.commitShapeLatin(self.shapeLatinBuffer, addSpace: false)
               }
             }
           } else if !hideLatinLiteral {
             self.suggestionCell(learnable.map { "“" + $0 + "”" }
-              ?? presentedLiteral, width: width, showDivider: true) {
+              ?? presentedLiteral, width: width, showDivider: true, nativeTap: true) {
               if let learnable {
                 _ = LatinWordSuggestions.shared.rememberCustom(
                   learnable, preferred: SharedSettings().preferredTypingLanguages
@@ -1109,7 +1109,7 @@ struct AlphabeticKeyboardLayout: View {
           }
 
           if let phrase = visiblePhrase, let phraseContext {
-            self.suggestionCell(phrase.replacement, width: width, showDivider: true) {
+            self.suggestionCell(phrase.replacement, width: width, showDivider: true, nativeTap: true) {
               self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)
             }
           }
@@ -1121,7 +1121,7 @@ struct AlphabeticKeyboardLayout: View {
           }
 
           if let visibleCase {
-            self.suggestionCell(visibleCase, width: width, showDivider: true) {
+            self.suggestionCell(visibleCase, width: width, showDivider: true, nativeTap: true) {
               self.chooseLatinSuggestion(visibleCase, replacing: presentedLiteral, epoch: phraseEpoch)
             }
           }
@@ -1156,7 +1156,7 @@ struct AlphabeticKeyboardLayout: View {
               )
             }
             ForEach(Array(distinct.enumerated()), id: \.offset) { _, suggestion in
-              self.suggestionCell(suggestion.text, width: width, showDivider: true) {
+              self.suggestionCell(suggestion.text, width: width, showDivider: true, nativeTap: true) {
                 if self.usesShapeMode {
                   if self.canSelectSuggestion(suggestion.text),
                      self.commitShapeLatin(suggestion.text, addSpace: false) {
@@ -1188,12 +1188,13 @@ struct AlphabeticKeyboardLayout: View {
         spacing: 3.kbScaled
       ) {
         ForEach(self.expandedLatinSuggestions) { candidate in
-          Button {
+          let select = {
             KeyboardHaptics.key()
             _ = self.chooseLatinSuggestion(
               candidate.text, replacing: presentedLiteral, epoch: epoch, learnedSuggestion: candidate
             )
-          } label: {
+          }
+          Button(action: select) {
             Text(verbatim: candidate.text)
               .font(.system(size: 17.kbScaled))
               .foregroundStyle(.primary)
@@ -1206,6 +1207,7 @@ struct AlphabeticKeyboardLayout: View {
               )
           }
           .buttonStyle(.plain)
+          .modifier(CandidateTap(enabled: true, identity: self.candidateTapIdentity(candidate.text), select: select))
         }
         if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
       }
@@ -1457,12 +1459,14 @@ struct AlphabeticKeyboardLayout: View {
     width: CGFloat?,
     showDivider: Bool,
     pronunciationHints: [Int: String] = [:],
+    nativeTap: Bool = false,
     onSelect: @escaping () -> Void
   ) -> some View {
-    Button {
+    let select = {
       KeyboardHaptics.key()
       onSelect()
-    } label: {
+    }
+    return Button(action: select) {
       self.suggestionText(value, pronunciationHints: pronunciationHints)
         .font(.system(size: 19.kbScaled, weight: .regular))
         .foregroundStyle(Color(uiColor: KeyboardPalette.suggestionGlyph))
@@ -1475,6 +1479,7 @@ struct AlphabeticKeyboardLayout: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(value, hints: pronunciationHints)))
+    .modifier(CandidateTap(enabled: nativeTap, identity: self.candidateTapIdentity(value, enabled: nativeTap), select: select))
     .overlay(alignment: .trailing) {
       if showDivider {
         Rectangle()
@@ -1487,6 +1492,11 @@ struct AlphabeticKeyboardLayout: View {
           .allowsHitTesting(false)
       }
     }
+  }
+
+  private func candidateTapIdentity(_ value: String, enabled: Bool = true) -> CantoneseSpellingHold.Identity {
+    .init(word: value, code: enabled ? self.keyboardState.documentEpoch.uuidString + "|" + self.currentLiteral : "",
+          caret: enabled ? self.proxy.shapeLiteralCaret() : nil)
   }
 
   @ViewBuilder
