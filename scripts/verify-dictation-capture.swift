@@ -45,6 +45,25 @@ struct DictationCaptureChecks {
         recording: active == 1, finalizing: active == 2, ownsCapture: active == 3
       ))
     }
+    for starting in [false, true] {
+      for keyboardAck in [false, true] {
+        for appAck in [false, true] {
+          precondition(DictationCapturePolicy.shouldCancelUnarmedHeldStop(
+            starting: starting, keyboardAcknowledged: keyboardAck, appAcknowledged: appAck
+          ) == (starting && !keyboardAck && !appAck))
+        }
+      }
+    }
+    let oldToken = UUID().uuidString
+    let currentToken = UUID().uuidString
+    let receipt = DictationCapturePolicy.outcomeReceipt(raw: "noSpeech", token: oldToken)
+    precondition(receipt != nil)
+    precondition(DictationCapturePolicy.matchingOutcome(receipt, token: oldToken) == "noSpeech")
+    precondition(DictationCapturePolicy.matchingOutcome(receipt, token: currentToken) == nil)
+    precondition(DictationCapturePolicy.matchingOutcome(receipt, token: nil) == nil)
+    precondition(DictationCapturePolicy.matchingOutcome(["outcome": "noSpeech"], token: currentToken) == nil)
+    precondition(DictationCapturePolicy.outcomeReceipt(raw: "activationFailed", token: nil) == nil)
+    precondition(DictationCapturePolicy.outcomeReceipt(raw: "", token: currentToken) == nil)
     print("Dictation capture confirmation: PASS")
   }
 }

@@ -184,7 +184,7 @@ final class SpeechRecognitionService: ObservableObject {
     self.settings.isRecording = false
     self.settings.recordingStartedAt = 0
     self.settings.keyboardRequestedDictation = false
-    self.settings.lastDictationOutcome = outcome
+    self.settings.setLastDictationOutcome(outcome, for: token)
     self.settings.dictationSessionToken = nil
     self.settings.synchronize()
     MicrophoneHoldStopIntent.clear(defaults: self.settings.defaults)
@@ -228,7 +228,7 @@ final class SpeechRecognitionService: ObservableObject {
     self.currentWordBoundaries = nil
     self.recordingSpokenLanguages = self.settings.preferredSpokenLanguages
     self.settings.lastVoiceOutputProcessed = false
-    self.settings.lastDictationOutcome = nil
+    self.settings.setLastDictationOutcome(nil, for: self.settings.dictationSessionToken)
     if self.settings.dictationSessionToken == nil {
       self.settings.dictationSessionToken = UUID().uuidString
     }
@@ -254,9 +254,9 @@ final class SpeechRecognitionService: ObservableObject {
       FeatureDiagnostics.record(.speech, .failed, failureReason: .audioCaptureUnavailable,
         operationID: self.activeDictationToken, phase: .failed)
       self.currentAudioFileName = nil
+      self.settings.setLastDictationOutcome(.activationFailed, for: self.activeDictationToken)
       self.settings.dictationSessionToken = nil
       self.activeDictationToken = nil
-      self.settings.lastDictationOutcome = .activationFailed
       self.settings.synchronize()
       TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
       return
@@ -269,7 +269,7 @@ final class SpeechRecognitionService: ObservableObject {
       FeatureDiagnostics.record(.speech, .failed, failureReason: .audioCaptureUnavailable,
         operationID: self.activeDictationToken, phase: .failed)
       self.errorMessage = error.localizedDescription
-      self.settings.lastDictationOutcome = .activationFailed
+      self.settings.setLastDictationOutcome(.activationFailed, for: self.activeDictationToken)
       if let recording = self.audioRecorder.stopRecording() {
         try? FileManager.default.removeItem(at: recording.url)
       }
@@ -349,6 +349,14 @@ final class SpeechRecognitionService: ObservableObject {
           ), token != TranscriptionBridge.cancellationToken(),
           self.session.captureConfirmation(owner: .dictation) == .confirmed else { return }
     let firstAcknowledgment = !self.settings.isRecording
+    // A stop queued before the first capture acknowledgment is not a
+    // completed recording. Never decode the first silent buffer just to stop.
+    if firstAcknowledgment, MicrophoneHoldStopIntent.isRequested(
+      for: token, defaults: self.settings.defaults
+    ) {
+      self.failUnconfirmedCapture(token: token, reason: .audioCaptureUnconfirmed)
+      return
+    }
     self.settings.isRecording = true
     self.settings.synchronize()
     if firstAcknowledgment {
@@ -392,7 +400,7 @@ final class SpeechRecognitionService: ObservableObject {
     if self.settings.dictationSessionToken == token {
       self.settings.isRecording = false
       self.settings.recordingStartedAt = 0
-      self.settings.lastDictationOutcome = .activationFailed
+      self.settings.setLastDictationOutcome(.activationFailed, for: token)
       self.settings.dictationSessionToken = nil
       self.settings.keyboardRequestedDictation = false
       self.settings.synchronize()
@@ -507,6 +515,12 @@ final class SpeechRecognitionService: ObservableObject {
       TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
       return
     }
+    self.settings.synchronize()
+    if self.captureConfirmationTask != nil, !self.settings.isRecording,
+       let token = self.activeDictationToken {
+      self.failUnconfirmedCapture(token: token, reason: .audioCaptureUnconfirmed)
+      return
+    }
     self.isRecording = false
     self.captureConfirmationTask?.cancel()
     self.captureConfirmationTask = nil
@@ -570,7 +584,7 @@ final class SpeechRecognitionService: ObservableObject {
 
     if self.speechWorkers > 0 || self.llmCoordinator?.isProcessing == true {
       // A partial preview is not a completed transcript or a translation.
-      self.settings.lastDictationOutcome = .processingFailed
+      self.settings.setLastDictationOutcome(.processingFailed, for: finalizationToken)
       FeatureDiagnostics.record(.speech, .failed, failureReason: .busy,
         operationID: finalizationToken, phase: .failed)
     } else {
@@ -591,7 +605,7 @@ final class SpeechRecognitionService: ObservableObject {
     if !isHistoryPractice { ExperimentalLiveTranscription.clear() }
     if !isHistoryPractice, self.settings.lastDictationOutcome == nil,
        !TranscriptionBridge.writeTranscription(self.currentTranscription, token: finalizationToken) {
-      self.settings.lastDictationOutcome = .processingFailed
+      self.settings.setLastDictationOutcome(.processingFailed, for: finalizationToken)
     }
     guard self.isCurrentDictation(finalizationToken) else { return }
     let finalizationEvent: FeatureDiagnostics.Event

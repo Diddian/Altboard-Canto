@@ -477,7 +477,8 @@ final class KeyboardViewController: UIInputViewController {
       DiagnosticLog.write("keyboard: NO TEXT available to insert")
       let settings = SharedSettings()
       settings.synchronize()
-      if let outcome = settings.lastDictationOutcome {
+      if settings.dictationSessionToken == nil,
+         let outcome = settings.lastDictationOutcome(for: self.dictationRequestToken) {
         self.keyboardState.dictationOutcome = outcome
       }
       return false
@@ -934,6 +935,7 @@ final class KeyboardViewController: UIInputViewController {
     let token = UUID().uuidString
     self.liveTranscriptionRevision = 0
     self.keyboardState.liveSourcePreview = nil
+    settings.setLastDictationOutcome(nil, for: settings.dictationSessionToken)
     settings.dictationSessionToken = token
     LiveDictationLatency.begin(token: token)
     self.prepareDictationDestination()
@@ -1108,6 +1110,7 @@ extension KeyboardViewController {
       FeatureDiagnostics.record(.speech, .cancelled, operationID: cancelled, phase: .cancelled)
     }
     if OperationPolicy.ownsCancellation(requested: cancelled, active: settings.dictationSessionToken) {
+      _ = MicrophoneHoldStopIntent.consume(for: cancelled, defaults: settings.defaults)
       settings.keyboardRequestedDictation = false
       settings.dictationCancellationRequested = true
       settings.dictationDestinationEpoch = nil
@@ -1127,6 +1130,20 @@ extension KeyboardViewController {
     self.staleFallbackTimer = nil
     self.saveHostBundleId()
     if self.keyboardState.isStartingRecording && !self.warmStartSessionAcknowledged {
+      let settings = SharedSettings()
+      settings.synchronize()
+      guard let token = self.dictationRequestToken,
+            settings.dictationSessionToken == token,
+            !settings.dictationCancellationRequested else { return }
+      if DictationCapturePolicy.shouldCancelUnarmedHeldStop(
+        starting: self.keyboardState.isStartingRecording,
+        keyboardAcknowledged: self.warmStartSessionAcknowledged,
+        appAcknowledged: settings.isRecording
+      ) {
+        self.cancelDictationViaDarwin()
+        self.keyboardState.dictationOutcome = .activationFailed
+        return
+      }
       self.stoppedBeforeCaptureToken = self.dictationRequestToken
     }
     self.keyboardState.isRecording = false

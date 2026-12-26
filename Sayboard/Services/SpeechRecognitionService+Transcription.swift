@@ -48,7 +48,7 @@ extension SpeechRecognitionService {
     guard !samples.isEmpty else {
       FeatureDiagnostics.record(.speech, .failed)
       DiagnosticLog.write("transcribe: ABORT — 0 samples reached the model")
-      self.settings.lastDictationOutcome = .engineFailed
+      self.settings.setLastDictationOutcome(.engineFailed, for: requestToken)
       return
     }
 
@@ -76,19 +76,19 @@ extension SpeechRecognitionService {
     )
 
     switch result {
-    case .text: self.settings.lastDictationOutcome = nil
+    case .text: self.settings.setLastDictationOutcome(nil, for: requestToken)
     case .noSpeech:
-      self.settings.lastDictationOutcome = .noSpeech
+      self.settings.setLastDictationOutcome(.noSpeech, for: requestToken)
       FeatureDiagnostics.record(.speech, .noSpeech)
     case .failed:
-      self.settings.lastDictationOutcome = .engineFailed
+      self.settings.setLastDictationOutcome(.engineFailed, for: requestToken)
       FeatureDiagnostics.record(.speech, .failed)
     }
 
     if case .text(let output) = result {
       let rawText = TextSanitizer.sanitize(output.text)
       guard !rawText.isEmpty else {
-        self.settings.lastDictationOutcome = .noSpeech
+        self.settings.setLastDictationOutcome(.noSpeech, for: requestToken)
         FeatureDiagnostics.record(.speech, .noSpeech)
         return
       }
@@ -158,7 +158,7 @@ extension SpeechRecognitionService {
           continue
         case .reject:
           FeatureDiagnostics.record(.voiceOutput, .rejected)
-          self.settings.lastDictationOutcome = .processingFailed
+          self.settings.setLastDictationOutcome(.processingFailed, for: requestToken)
           DiagnosticLog.write("voice: repeated output changes prevented safe delivery")
           return
         case .deliver:
@@ -167,7 +167,7 @@ extension SpeechRecognitionService {
 
         if modelOutputMissing {
           if options.target != .original {
-            self.settings.lastDictationOutcome = .processingFailed
+            self.settings.setLastDictationOutcome(.processingFailed, for: requestToken)
             FeatureDiagnostics.record(.voiceOutput, .failed, failureReason: .inferenceUnavailable)
             DiagnosticLog.write("voice: selected output language unavailable; raw speech retained in history")
             return
@@ -217,7 +217,7 @@ extension SpeechRecognitionService {
           continue
         case .reject:
           FeatureDiagnostics.record(.voiceOutput, .rejected)
-          self.settings.lastDictationOutcome = .processingFailed
+          self.settings.setLastDictationOutcome(.processingFailed, for: requestToken)
           DiagnosticLog.write("voice: output preference changed too often to deliver")
           return
         case .deliver:
@@ -243,7 +243,7 @@ extension SpeechRecognitionService {
         break
       }
       guard let bridgeText = deliveredText else {
-        self.settings.lastDictationOutcome = .processingFailed
+        self.settings.setLastDictationOutcome(.processingFailed, for: requestToken)
         FeatureDiagnostics.record(.voiceOutput, .failed)
         return
       }

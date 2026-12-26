@@ -20,7 +20,7 @@ struct VerifyMicrophonePress {
     precondition(gesture.release(at: 21.8) == .stop)
 
     precondition(gesture.begin(at: 30, state: .idle))
-    precondition(gesture.release(at: 30.4) == .startThenStop)
+    precondition(gesture.release(at: 30.4) == .tap)
 
     precondition(gesture.begin(at: 40, state: .recording))
     precondition(!gesture.activateHold(at: 40.4))
@@ -43,7 +43,7 @@ struct VerifyMicrophonePress {
     precondition(gesture.activateHold(at: 100.21))
     precondition(gesture.release(at: 100.3) == .stop)
     precondition(gesture.begin(at: 110, state: .idle, holdThreshold: 0.6))
-    precondition(gesture.release(at: 110.7) == .startThenStop)
+    precondition(gesture.release(at: 110.7) == .tap)
     precondition(gesture.begin(at: 120, state: .recording, holdThreshold: 0.6))
     precondition(gesture.release(at: 120.3) == .tap)
 

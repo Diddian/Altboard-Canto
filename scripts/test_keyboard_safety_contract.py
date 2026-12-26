@@ -60,7 +60,7 @@ class KeyboardSafetyContracts(unittest.TestCase):
         self.assertIn("func activateTap(accumulator: AudioBufferAccumulator, recorder: AudioRecorder) throws", audio)
         self.assertIn("try self.startAudioCapture()", speech)
         self.assertIn("if sessionStartedHere { self.session.endSession() }", speech)
-        self.assertIn("self.settings.lastDictationOutcome = .activationFailed", speech)
+        self.assertIn("self.settings.setLastDictationOutcome(.activationFailed, for:", speech)
 
     def test_audio_file_failure_is_distinguished_from_success(self):
         recorder = source("Sayboard/Services/AudioRecorder.swift")

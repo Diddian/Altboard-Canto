@@ -1,0 +1,77 @@
+"""Source ownership gates for the pre-arm self-stop regression; native audio is separate."""
+import unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+def read(path):return (ROOT/path).read_text()
+PRESS=read("Shared/MicrophonePressPolicy.swift")
+MIC=read("SayboardKeyboard/Views/Layouts/MicAnimatedButton.swift")
+HOST=read("SayboardKeyboard/KeyboardViewController.swift")
+AUDIO=read("Sayboard/Services/SpeechRecognitionService.swift")
+FINAL=read("Sayboard/Services/SpeechRecognitionService+Transcription.swift")
+SETTINGS=read("Shared/SharedSettings.swift")
+APP=read("Sayboard/SayboardApp.swift")
+POLICY=read("Shared/DictationCapturePolicy.swift")
+def part(s,a,b):return s.split(a,1)[1].split(b,1)[0]
+class MicrophonePrearmLifecycle(unittest.TestCase):
+ def test_timer_missed_never_fabricates_stop(self):
+  self.assertNotIn("startThenStop",PRESS+MIC)
+  self.assertIn("action = startedOnHold ? .stop : .tap",PRESS)
+  self.assertIn("guard let beganAt, initialState == .idle, !startedOnHold",PRESS)
+ def test_tap_starts_once_and_actual_recording_stop_unchanged(self):
+  button=part(MIC,"private func handleButtonAction()","private func handleMicPressChange")
+  release=part(MIC,"private func dispatchRelease(","private func requestHeldStop")
+  tap=part(MIC,"private func handleTap()","private func cancelDictation()")
+  self.assertIn("self.suppressButtonAction = false",button)
+  self.assertIn("if buttonActivated { self.handleTap() }",release)
+  self.assertIn("self.requestHeldStop()",release)
+  self.assertIn("self.proxy.startDictation()",tap)
+  self.assertIn("if self.keyboardState.isRecording {",tap)
+ def test_matched_unarmed_release_cancels_before_stop(self):
+  stop=part(HOST,"func stopDictationViaDarwin()","private func setupSessionLifecycleObservers")
+  self.assertIn("settings.dictationSessionToken == token",stop)
+  self.assertIn("appAcknowledged: settings.isRecording",stop)
+  self.assertIn("self.keyboardState.dictationOutcome = .activationFailed",stop)
+  self.assertLess(stop.index("self.cancelDictationViaDarwin()"),stop.index("TranscriptionBridge.requestStop("))
+  cancel=part(HOST,"func cancelDictationViaDarwin()","func stopDictationViaDarwin()")
+  self.assertIn("MicrophoneHoldStopIntent.consume(for: cancelled",cancel)
+  self.assertIn("starting && !keyboardAcknowledged && !appAcknowledged",POLICY)
+ def test_app_pre_ack_queued_release_never_decodes_one_buffer(self):
+  ack=part(AUDIO,"private func acknowledgeCaptureIfReady()","private func failUnconfirmedCapture(")
+  self.assertIn("if firstAcknowledgment, MicrophoneHoldStopIntent.isRequested(",ack)
+  self.assertLess(ack.index("self.failUnconfirmedCapture("),ack.index("self.settings.isRecording = true"))
+  self.assertLess(ack.index("self.settings.isRecording = true"),ack.index("self.scheduleRecognizerAfterCapture(token: token)"))
+  stop=part(AUDIO,"func stopRecording()","private func finishRecording(")
+  self.assertLess(stop.index("self.failUnconfirmedCapture("),stop.index("await self.finishRecording("))
+ def test_actual_frame_gate_and_cancelled_capture_privacy(self):
+  ack=part(AUDIO,"private func acknowledgeCaptureIfReady()","private func failUnconfirmedCapture(")
+  self.assertIn("self.session.captureConfirmation(owner: .dictation) == .confirmed",ack)
+  self.assertLess(ack.index("self.session.captureConfirmation"),ack.index("self.settings.isRecording = true"))
+  cancel=part(AUDIO,"func cancelRecording()","func transcribeSamples")
+  self.assertIn("self.session.endCapture(owner: .dictation)",cancel)
+  self.assertIn("FileManager.default.removeItem(at: recording.url)",cancel)
+  self.assertIn("self.accumulator.reset()",cancel)
+  self.assertIn("self.settings.dictationCancellationRequested = true",cancel)
+ def test_current_request_only_outcome_transport(self):
+  self.assertIn('return ["token": token, "outcome": raw]',POLICY)
+  self.assertIn('receipt?["token"] as? String == token',POLICY)
+  self.assertIn("guard self.dictationSessionToken == token else { return }",SETTINGS)
+  self.assertIn("settings.lastDictationOutcome(for: self.dictationRequestToken)",HOST)
+  self.assertIn("if settings.dictationSessionToken == nil,",HOST)
+  self.assertIn("settings.setLastDictationOutcome(nil, for: settings.dictationSessionToken)",HOST)
+  self.assertNotRegex(AUDIO+FINAL,r"self\.settings\.lastDictationOutcome\s*=(?!=)")
+ def test_activation_errors_scoped_before_request_retirement(self):
+  capture=part(AUDIO,"func startCapture()","private func awaitCaptureConfirmation()")
+  self.assertIn("setLastDictationOutcome(.activationFailed",capture)
+  self.assertLess(capture.index("setLastDictationOutcome(.activationFailed"),capture.index("self.settings.dictationSessionToken = nil"))
+  self.assertIn("self.settings.setLastDictationOutcome(.activationFailed, for: token)",AUDIO)
+  start=part(APP,"private func handleDictateDeepLink()","private func tryStartDictation()")
+  self.assertIn("if settings.dictationSessionToken == requestToken",start)
+  self.assertLess(start.index("settings.setLastDictationOutcome(.activationFailed"),start.index("settings.dictationSessionToken = nil"))
+ def test_no_asr_no_language_change_and_true_silence_outcome(self):
+  self.assertIn("guard !samples.isEmpty else",FINAL)
+  self.assertIn("let result = await self.transcribeSamples(samples)",FINAL)
+  self.assertIn("case .noSpeech:",FINAL)
+  self.assertIn("self.settings.setLastDictationOutcome(.noSpeech, for: requestToken)",FINAL)
+  self.assertIn("self.recordingSpokenLanguages = self.settings.preferredSpokenLanguages",AUDIO)
+  self.assertNotIn("selectedVariant =",PRESS+POLICY)
+if __name__=="__main__":unittest.main()

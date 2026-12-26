@@ -534,11 +534,18 @@ private struct SayboardRootView: View {
     self.llmCoordinator.speechService = self.speechService
     self.llmCoordinator.downloadService = self.llmDownloadService
 
+    settings.synchronize()
+    let requestToken = settings.dictationSessionToken
     guard self.tryStartDictation() else {
       self.hostActivationFailed = true
-      settings.dictationSessionToken = nil
-      settings.lastDictationOutcome = .activationFailed
       settings.synchronize()
+      // The service may already have published and retired this request.
+      // Do not replace its receipt or clear a newer keyboard request.
+      if settings.dictationSessionToken == requestToken {
+        settings.setLastDictationOutcome(.activationFailed, for: requestToken)
+        settings.dictationSessionToken = nil
+        settings.synchronize()
+      }
       TranscriptionBridge.postDarwinNotification(DarwinNotificationName.dictationStopped)
       DictationBreadcrumb.record("host: microphone activation failed")
       return

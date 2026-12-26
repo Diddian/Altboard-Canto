@@ -43,8 +43,28 @@ struct SharedSettings {
   }
 
   var lastDictationOutcome: DictationOutcome? {
-    get { self.defaults.string(forKey: SharedKey.lastDictationOutcome).flatMap(DictationOutcome.init(rawValue:)) }
-    nonmutating set { defaults.set(newValue?.rawValue, forKey: SharedKey.lastDictationOutcome) }
+    // Read old unowned string values only for historical app-internal state.
+    let raw = self.defaults.dictionary(forKey: SharedKey.lastDictationOutcome)?["outcome"] as? String
+      ?? self.defaults.string(forKey: SharedKey.lastDictationOutcome)
+    return raw.flatMap(DictationOutcome.init(rawValue:))
+  }
+
+  func lastDictationOutcome(for token: String?) -> DictationOutcome? {
+    DictationCapturePolicy.matchingOutcome(
+      self.defaults.dictionary(forKey: SharedKey.lastDictationOutcome), token: token
+    ).flatMap(DictationOutcome.init(rawValue:))
+  }
+
+  func setLastDictationOutcome(_ outcome: DictationOutcome?, for token: String?) {
+    self.synchronize()
+    // A previous capture must not stamp its result with a newer request's identity.
+    guard self.dictationSessionToken == token else { return }
+    guard let outcome else {
+      self.defaults.removeObject(forKey: SharedKey.lastDictationOutcome)
+      return
+    }
+    guard let receipt = DictationCapturePolicy.outcomeReceipt(raw: outcome.rawValue, token: token) else { return }
+    self.defaults.set(receipt, forKey: SharedKey.lastDictationOutcome)
   }
 
   var keyboardRequestedDictation: Bool {

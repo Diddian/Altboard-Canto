@@ -12,7 +12,6 @@ struct MicrophonePressPolicy {
     case none
     case tap
     case stop
-    case startThenStop
   }
 
   static let holdThreshold: TimeInterval = 0.28
@@ -47,7 +46,9 @@ struct MicrophonePressPolicy {
     let action: ReleaseAction
     switch initialState {
     case .idle:
-      action = startedOnHold ? .stop : held ? .startThenStop : .tap
+      // A late timer cannot retrospectively record a released hold.
+      // Treat the contact as a tap rather than starting and immediately stopping.
+      action = startedOnHold ? .stop : .tap
     case .starting, .recording:
       action = held ? .stop : .tap
     case .locked:

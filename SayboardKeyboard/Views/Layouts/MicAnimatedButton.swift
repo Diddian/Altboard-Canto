@@ -289,12 +289,6 @@ struct MicAnimatedButton: View {
       self.suppressButtonAction = true
       self.holdStartedRecording = false
       self.requestHeldStop()
-    case .startThenStop:
-      self.suppressButtonAction = true
-      self.holdStartedRecording = true
-      self.handleTap()
-      self.requestHeldStop()
-      self.holdStartedRecording = false
     case .tap:
       self.holdStartedRecording = false
       if buttonActivated { self.handleTap() }

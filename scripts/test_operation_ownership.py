@@ -379,11 +379,11 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertLess(stop.index("guard self.isCurrentDictation(finalizationToken) else { return }"),
                         stop.index("await self.runFinalTranscription("))
         self.assertIn("case .noSpeech:", final)
-        self.assertIn("self.settings.lastDictationOutcome = .noSpeech", final)
+        self.assertIn("self.settings.setLastDictationOutcome(.noSpeech, for: requestToken)", final)
         self.assertIn("case .failed:", final)
-        self.assertIn("self.settings.lastDictationOutcome = .engineFailed", final)
+        self.assertIn("self.settings.setLastDictationOutcome(.engineFailed, for: requestToken)", final)
         self.assertIn("guard !samples.isEmpty else", final)
-        self.assertIn("self.settings.lastDictationOutcome = .engineFailed", final)
+        self.assertIn("self.settings.setLastDictationOutcome(.engineFailed, for: requestToken)", final)
         self.assertIn("if case .text(let output) = result", final)
         self.assertLess(stop.index("await self.runFinalTranscription("),
                         stop.index("self.saveHistoryRecord(preserveUntranscribedAudio: retainUndecodedAudio)"))
@@ -407,7 +407,7 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("let retainUndecodedAudio = self.settings.lastDictationOutcome == .engineFailed", stop)
         self.assertIn("|| self.settings.lastDictationOutcome == .processingFailed", stop)
         self.assertIn("self.saveHistoryRecord(preserveUntranscribedAudio: retainUndecodedAudio)", stop)
-        self.assertIn("self.settings.lastDictationOutcome = .processingFailed", stop)
+        self.assertIn("self.settings.setLastDictationOutcome(.processingFailed, for: finalizationToken)", stop)
         self.assertNotIn("self.currentTranscription = self.currentRawTranscription", stop)
         self.assertIn("saveHistoryRecord(preserveUntranscribedAudio: true)", service)
         self.assertIn("hasUsableAudio: usableAudio != nil, preserveUntranscribedAudio: preserveUntranscribedAudio", history)

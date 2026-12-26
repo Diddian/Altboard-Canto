@@ -648,6 +648,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("FeatureDiagnostics.record(.language, .fallback)", source)
         self.assertIn("source retained for output processing", source)
         self.assertNotIn("self.settings.lastDictationOutcome = .unexpectedLanguage", source)
+        self.assertNotIn("self.settings.setLastDictationOutcome(.unexpectedLanguage", source)
         self.assertIn("detectLanguage: true", whisper)
         self.assertIn("language: nil", whisper)
         self.assertNotIn("lockedLanguage", whisper)
