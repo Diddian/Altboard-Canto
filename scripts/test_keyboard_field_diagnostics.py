@@ -30,6 +30,18 @@ class FieldDiagnostics(unittest.TestCase):
         self.assertIn("document.documentContextBeforeInput != nil",closure)
         self.assertIn("document.documentContextAfterInput != nil",closure)
         self.assertIn("document.selectedText?.isEmpty == false",closure)
+    def test_live_optional_content_type_is_flattened_once(self):
+        owner=read("SayboardKeyboard/KeyboardViewController.swift")
+        closure=owner.split("proxy.fieldDiagnosticContext =",1)[1].split("#endif",1)[0]
+        # UITextInputTraits exposes an optional property whose value is optional.
+        # Flatten the protocol witness result before using rawValue or comparing
+        # protected categories; nil remains the existing ordinary-field category.
+        self.assertIn("let content: UITextContentType? = document.textContentType ?? nil", closure)
+        self.assertEqual(closure.count("document.textContentType"), 1)
+        self.assertIn("live.contentType = content?.rawValue", closure)
+        for category in (".password", ".newPassword", ".oneTimeCode"):
+            self.assertIn("content != " + category, closure)
+
     def test_no_raw_text_or_host_identity_and_fixed_geometry(self):
         host=read("Shared/KeyboardHostInputTraits.swift")
         self.assertIn("var fieldDiagnosticTraits: String?",host)

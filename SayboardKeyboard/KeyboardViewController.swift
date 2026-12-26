@@ -1467,7 +1467,7 @@ extension KeyboardViewController {
     proxy.fieldDiagnosticContext = { [weak self] in
       guard let self, self.keyboardState.hostInputTraits.fieldDiagnosticsAllowed else { return nil }
       let document = self.textDocumentProxy
-      let content = document.textContentType
+      let content: UITextContentType? = document.textContentType ?? nil
       var live = self.keyboardState.hostInputTraits
       live.contentType = content?.rawValue
       live.isSecureTextEntry = document.isSecureTextEntry == true
