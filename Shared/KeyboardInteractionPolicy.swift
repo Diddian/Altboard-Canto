@@ -65,22 +65,25 @@ enum KeyboardInteractionPolicy {
 /// Local development-only diagnostic result. Restricted states expose only
 /// the failed check, never field contents, credential types or availability.
 enum KeyboardFieldDiagnosticContext: Equatable {
-  case unavailable, restrictedCached, restrictedCachedMismatch, restrictedLive, restrictedHint
+  case unavailable, restrictedCached, restrictedCachedMismatch, restrictedLive, restrictedHint, restrictedVerificationUnavailable, restrictedLiveUnverified
   case available(before: Bool, after: Bool, selection: Bool)
 
   static func capture(cachedAllowed: Bool, cachedHint: Bool, liveAllowed: Bool,
-                      liveHint: Bool, verifiedNonSecure: Bool,
+                      liveHint: Bool, verifiedNonSecure: Bool, securityKnown: Bool,
                       read: () -> (Bool, Bool, Bool)) -> Self {
     guard cachedAllowed else {
       // A mismatch is advisory only: even a verified ordinary live field cannot
       // expose context availability while the cached gate remains restrictive.
       if liveAllowed && verifiedNonSecure { return .restrictedCachedMismatch }
-      return cachedHint && liveHint && verifiedNonSecure ? .restrictedHint : .restrictedCached
+      if liveAllowed { return .restrictedVerificationUnavailable }
+      if !securityKnown { return .restrictedLiveUnverified }
+      return cachedHint && liveHint && verifiedNonSecure ? .restrictedHint : .restrictedLive
     }
     guard liveAllowed else {
+      if !securityKnown { return .restrictedLiveUnverified }
       return liveHint && verifiedNonSecure ? .restrictedHint : .restrictedLive
     }
-    guard verifiedNonSecure else { return .unavailable }
+    guard verifiedNonSecure else { return .restrictedVerificationUnavailable }
     let (before, after, selection) = read()
     return .available(before: before, after: after, selection: selection)
   }
@@ -92,6 +95,8 @@ enum KeyboardFieldDiagnosticContext: Equatable {
     case .restrictedCachedMismatch: return ["Restricted · cached mismatch"]
     case .restrictedLive: return ["Restricted · live"]
     case .restrictedHint: return ["Restricted · hint"]
+    case .restrictedVerificationUnavailable: return ["Restricted · verification unavailable"]
+    case .restrictedLiveUnverified: return ["Restricted · live / unverified"]
     case .available: return nil
     }
   }

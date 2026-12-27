@@ -1494,7 +1494,7 @@ extension KeyboardViewController {
       return KeyboardFieldDiagnosticContext.capture(
         cachedAllowed: cached.fieldDiagnosticsAllowed, cachedHint: cached.fieldDiagnosticsNonSensitiveHint,
         liveAllowed: liveAllowed, liveHint: live.fieldDiagnosticsNonSensitiveHint,
-        verifiedNonSecure: secure == false
+        verifiedNonSecure: secure == false, securityKnown: secure != nil
       ) {
         (document.documentContextBeforeInput != nil,
          document.documentContextAfterInput != nil,

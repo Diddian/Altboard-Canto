@@ -40,6 +40,19 @@ class FieldDiagnostics(unittest.TestCase):
         self.assertIn("document.documentContextBeforeInput != nil",closure)
         self.assertIn("document.documentContextAfterInput != nil",closure)
         self.assertIn("document.selectedText?.isEmpty == false",closure)
+    def test_restricted_cache_reason_distinguishes_live_and_verification(self):
+        capture=read("Shared/KeyboardInteractionPolicy.swift").split("static func capture(cachedAllowed",1)[1].split("var hiddenLines",1)[0]
+        gate=capture.split("guard cachedAllowed else {",1)[1].split("guard liveAllowed else {",1)[0]
+        self.assertIn("if liveAllowed && verifiedNonSecure { return .restrictedCachedMismatch }",gate)
+        self.assertIn("if liveAllowed { return .restrictedVerificationUnavailable }",gate)
+        self.assertIn("if !securityKnown { return .restrictedLiveUnverified }",gate)
+        self.assertEqual(capture.count("if !securityKnown { return .restrictedLiveUnverified }"),2)
+        owner=read("SayboardKeyboard/KeyboardViewController.swift")
+        self.assertIn("verifiedNonSecure: secure == false, securityKnown: secure != nil",owner)
+        self.assertIn("cachedHint && liveHint && verifiedNonSecure ? .restrictedHint : .restrictedLive",gate)
+        self.assertNotIn("read()",gate)
+        self.assertIn("guard verifiedNonSecure else { return .restrictedVerificationUnavailable }",capture)
+        self.assertEqual(capture.count("= read()"),1)
     def test_live_optional_content_type_is_flattened_once(self):
         owner=read("SayboardKeyboard/KeyboardViewController.swift")
         closure=owner.split("proxy.fieldDiagnosticContext =",1)[1].split("#endif",1)[0]
@@ -55,7 +68,7 @@ class FieldDiagnostics(unittest.TestCase):
     def test_restricted_results_have_only_generic_allowlisted_labels(self):
         policy=read("Shared/KeyboardInteractionPolicy.swift").split("enum KeyboardFieldDiagnosticContext",1)[1]
         labels=policy.split("var hiddenLines:",1)[1]
-        expected=["Unavailable","Restricted · cached","Restricted · cached mismatch","Restricted · live","Restricted · hint"]
+        expected=["Unavailable","Restricted · cached","Restricted · cached mismatch","Restricted · live","Restricted · hint","Restricted · verification unavailable","Restricted · live / unverified"]
         import re
         self.assertEqual(re.findall(r'return \["([^"]+)"\]',labels),expected)
         for path in ("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift","SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift"):

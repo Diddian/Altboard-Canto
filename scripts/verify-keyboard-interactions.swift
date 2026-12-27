@@ -79,26 +79,39 @@ struct VerifyKeyboardInteractions {
     #if !APPSTORE
     typealias D = KeyboardFieldDiagnosticContext
     var reads = 0
-    func capture(_ ca: Bool, _ ch: Bool, _ la: Bool, _ lh: Bool, _ secureVerified: Bool) -> D {
+    func capture(_ ca: Bool, _ ch: Bool, _ la: Bool, _ lh: Bool, _ secureVerified: Bool, securityKnown: Bool = true) -> D {
       D.capture(cachedAllowed: ca, cachedHint: ch, liveAllowed: la,
-                liveHint: lh, verifiedNonSecure: secureVerified) {
+                liveHint: lh, verifiedNonSecure: secureVerified, securityKnown: securityKnown) {
         reads += 1
         return (false, true, false)
       }
     }
     // Restricted stage never reads even availability; no sensitive category is rendered.
-    precondition(capture(false, false, false, false, false) == .restrictedCached)
+    precondition(capture(false, false, false, false, false) == .restrictedLive)
     precondition(capture(true, false, false, false, false) == .restrictedLive)
     precondition(capture(false, true, false, true, true) == .restrictedHint)
     precondition(capture(true, false, false, true, true) == .restrictedHint)
-    precondition(capture(false, false, false, true, true) == .restrictedCached)
-    precondition(capture(false, true, false, false, true) == .restrictedCached)
-    precondition(capture(false, true, false, true, false) == .restrictedCached)
+    precondition(capture(false, false, false, true, true) == .restrictedLive)
+    precondition(capture(false, true, false, false, true) == .restrictedLive)
+    precondition(capture(false, true, false, true, false) == .restrictedLive)
     precondition(capture(true, false, false, true, false) == .restrictedLive)
     precondition(capture(false, false, true, false, true) == .restrictedCachedMismatch)
-    precondition(capture(false, false, true, false, false) == .restrictedCached)
-    precondition(capture(true, false, true, false, false) == .unavailable)
+    precondition(capture(false, false, true, false, false) == .restrictedVerificationUnavailable)
+    precondition(capture(true, false, true, false, false) == .restrictedVerificationUnavailable)
     precondition(D.restrictedCachedMismatch.hiddenLines == ["Restricted · cached mismatch"])
+    // secure == nil maps to verification unavailable; secure == true maps
+    // to live denial. Security availability is generic, never the trait value.
+    // These are actual policy calls; no host content is accessed.
+    precondition(capture(false, true, true, false, false) == .restrictedVerificationUnavailable)
+    precondition(capture(false, true, true, false, true) == .restrictedCachedMismatch)
+    precondition(capture(false, false, false, false, true) == .restrictedLive)
+    precondition(D.restrictedVerificationUnavailable.hiddenLines == ["Restricted · verification unavailable"])
+    precondition(capture(false, false, false, false, false, securityKnown: false) == .restrictedLiveUnverified)
+    precondition(capture(false, true, false, true, false, securityKnown: false) == .restrictedLiveUnverified)
+    precondition(capture(true, false, false, true, false, securityKnown: false) == .restrictedLiveUnverified)
+    precondition(capture(false, false, true, false, false, securityKnown: false) == .restrictedVerificationUnavailable)
+    precondition(capture(true, false, true, false, false, securityKnown: false) == .restrictedVerificationUnavailable)
+    precondition(D.restrictedLiveUnverified.hiddenLines == ["Restricted · live / unverified"])
     precondition(reads == 0)
     precondition(D.restrictedCached.hiddenLines == ["Restricted · cached"])
     precondition(D.restrictedLive.hiddenLines == ["Restricted · live"])
@@ -108,9 +121,9 @@ struct VerifyKeyboardInteractions {
     precondition(normal == .available(before: false, after: true, selection: false))
     precondition(normal.hiddenLines == nil && reads == 1)
     precondition(D.capture(cachedAllowed: true, cachedHint: false, liveAllowed: true,
-      liveHint: false, verifiedNonSecure: true) { (false, false, false) }
+      liveHint: false, verifiedNonSecure: true, securityKnown: true) { (false, false, false) }
       == .available(before: false, after: false, selection: false))
-    print("20 private diagnostic reason/read-order checks passed")
+    print("30 private diagnostic reason/read-order checks passed")
     #endif
     print("Keyboard hold, chat toolbar, explicit Latin and credential routing checks passed")
   }
