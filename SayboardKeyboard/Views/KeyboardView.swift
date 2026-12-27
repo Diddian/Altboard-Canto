@@ -40,6 +40,7 @@ extension View {
 struct KeyboardProxy {
   let insertText: (String) -> Void
   let documentContextBeforeInput: () -> String?
+  var shouldUseAutomaticShift: () -> Bool = { false }
   let insertSpace: () -> Void
   let deleteBackward: () -> Void
   let deleteWordBackward: () -> Void

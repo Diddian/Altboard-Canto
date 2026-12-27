@@ -1811,7 +1811,8 @@ struct AlphabeticKeyboardLayout: View {
 
   private func didInsertLiteral(_ character: String) {
     if !self.capsLock { self.shiftActive = false }
-    if self.autoCapitalize && ".!?。！？\n".contains(character) {
+    if self.autoCapitalize && (".!?。！？\n".contains(character)
+      || self.keyboardState.hostInputTraits.autocapitalizationType == .allCharacters) {
       self.refreshAutomaticShift()
     }
   }
@@ -2489,9 +2490,7 @@ struct AlphabeticKeyboardLayout: View {
 
   private func refreshAutomaticShift() {
     guard !self.capsLock else { return }
-    self.shiftActive = !self.keyboardState.hostInputTraits.prefersLowercase
-      && self.autoCapitalize
-      && SentenceCapitalization.shouldUseUppercase(after: self.proxy.documentContextBeforeInput())
+    self.shiftActive = self.autoCapitalize && self.proxy.shouldUseAutomaticShift()
   }
 
   private func tapShift() {

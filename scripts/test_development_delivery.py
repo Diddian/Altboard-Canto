@@ -210,6 +210,34 @@ class DevelopmentDeliveryTests(unittest.TestCase):
         self.assertLess(WORKFLOW.index("Verify the single physical-iPhone IPA artifact"),
                         WORKFLOW.index("Upload IPA to this Actions run"))
 
+    def test_host_capitalization_351_preview_is_exact_and_artifact_only(self):
+        ref = "refs/heads/preview/altcanto-351-host-capitalization"
+        self.env["GITHUB_REF"] = ref
+        self.env["ALT_CANTO_BUILD_NUMBER"] = "351"
+        outputs = self.package()
+        self.assertEqual(outputs["ipa_name"], "AltCanto-Board-351-aaaaaaa.ipa")
+        self.run_step("Link the Actions download")
+        self.run_step("Publish direct development IPA download")
+        self.assertFalse((self.root / "gh.jsonl").exists())
+        self.assertIn("      - preview/altcanto-351-host-capitalization\n", WORKFLOW)
+        self.assertIn(f"github.event_name == 'push' && github.ref == '{ref}'", WORKFLOW)
+        self.assertIn("startsWith(github.event.head_commit.message, 'build: altcanto 351 ')", WORKFLOW)
+        self.assertIn(f"github.ref == '{ref}' && '351'", WORKFLOW)
+        self.assertIn(f"github.ref != '{ref}'", step("Publish direct development IPA download"))
+        gate = step("Verify opt-in field diagnostics and protected keyboard gates")
+        self.assertIn("env.ALT_CANTO_BUILD_NUMBER == '351'", gate)
+        for test in ("test_host_trait_lifecycle.py", "test_keyboard_clipboard_prompt.py", "test_keyboard_field_diagnostics.py", "test_host_capitalization.py"):
+            self.assertIn(test, gate)
+        self.assertIn("scripts/verify-keyboard-core.swift", WORKFLOW)
+        self.assertIn("Shared/SentenceCapitalization.swift", WORKFLOW)
+        native = step("Verify and stage keyboard interaction assets")
+        self.assertIn("Shared/KeyboardInteractionPolicy.swift scripts/verify-keyboard-interactions.swift", native)
+        self.assertIn('"$RUNNER_TEMP/keyboard-interactions"', native)
+        self.assertLess(WORKFLOW.index("Verify and stage keyboard interaction assets"),
+                        WORKFLOW.index("Compile for physical iPhone without code signing"))
+        self.assertLess(WORKFLOW.index("Verify the single physical-iPhone IPA artifact"),
+                        WORKFLOW.index("Upload IPA to this Actions run"))
+
     def test_dictionary_host_smoke_links_personal_spelling_dependencies(self):
         # Every standalone compiler invocation linking the real dictionary must
         # link the personal spelling model and its syllable policy as well.

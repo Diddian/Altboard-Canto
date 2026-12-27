@@ -1317,6 +1317,10 @@ extension KeyboardViewController {
         guard self.suggestionContextAllowed(in: document) else { return nil }
         return document.documentContextBeforeInput
       },
+      shouldUseAutomaticShift: { [weak self] in
+        guard let self else { return false }
+        return self.shouldUseHostAutomaticShift(in: self.textDocumentProxy)
+      },
       insertSpace: { [weak self] in
         self?.insertSpace()
         self?.refreshHostInputTraits()
@@ -1679,6 +1683,28 @@ extension KeyboardViewController {
       isSecureTextEntry: secure == true
     )
     return .init(traits: traits, secure: secure)
+  }
+
+  private func shouldUseHostAutomaticShift(in proxy: any UITextDocumentProxy) -> Bool {
+    let cached = self.keyboardState.hostInputTraits.suggestionAccess
+    let live = self.snapshotHostInputTraits(proxy)
+    let contextAllowed = live.secure == false
+      && cached == live.traits.suggestionAccess && cached.canProbeContext
+      && !cached.taggedField && !live.traits.prefersLowercase
+    // Do not infer word capitalization from an unavailable host autocap trait.
+    let mode: SentenceCapitalization.HostMode
+    let hostMode: UITextAutocapitalizationType? = proxy.autocapitalizationType ?? nil
+    switch hostMode {
+    case .some(.none): mode = .none
+    case .some(.words): mode = .words
+    case .some(.sentences): mode = .sentences
+    case .some(.allCharacters): mode = .allCharacters
+    default: mode = .none
+    }
+    return SentenceCapitalization.shouldUseHostUppercase(
+      mode: mode, contextAllowed: contextAllowed,
+      context: { proxy.documentContextBeforeInput }
+    )
   }
 
   private func suggestionContextAllowed(in proxy: any UITextDocumentProxy,

@@ -4,6 +4,38 @@ import Foundation
 enum VerifyKeyboardCore {
   static func main() {
     precondition(SentenceCapitalization.shouldUseUppercase(after: nil))
+    // Host proxy nil is different from the local emoji search's known empty buffer.
+    typealias Mode = SentenceCapitalization.HostMode
+    var reads = 0
+    func host(_ mode: Mode, _ allowed: Bool, _ before: String?) -> Bool {
+      SentenceCapitalization.shouldUseHostUppercase(mode: mode, contextAllowed: allowed) {
+        reads += 1
+        return before
+      }
+    }
+    let modes: [Mode] = [.none, .words, .sentences, .allCharacters]
+    for mode in modes {
+      precondition(!host(mode, false, "Confidential"))
+    }
+    precondition(reads == 0)
+    precondition(!host(.none, true, ""))
+    precondition(host(.allCharacters, true, nil))
+    precondition(reads == 0)
+    for _ in 0..<8 {
+      precondition(!host(.sentences, true, nil))
+      precondition(!host(.words, true, nil))
+    }
+    precondition(host(.sentences, true, ""))
+    precondition(host(.sentences, true, "A sentence. "))
+    precondition(host(.sentences, true, "A line\n  "))
+    precondition(!host(.sentences, true, "A word "))
+    precondition(!host(.sentences, true, "A wor"))
+    precondition(host(.words, true, ""))
+    precondition(host(.words, true, "A word "))
+    precondition(host(.words, true, "A word\n"))
+    precondition(!host(.words, true, "A wor"))
+    precondition(!host(.words, true, "A word."))
+
     precondition(EnglishCaseSuggestion.replacement(for: "ok") == "OK")
     precondition(EnglishCaseSuggestion.replacement(for: "Ok") == "OK")
     precondition(EnglishCaseSuggestion.replacement(for: "OK") == nil)
