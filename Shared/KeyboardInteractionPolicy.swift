@@ -31,6 +31,26 @@ enum KeyboardInteractionPolicy {
     }
   }
 
+  /// A typed access snapshot; never carries text, host identity or credential values.
+  struct HostSuggestionAccess: Equatable {
+    let manual: Bool
+    let explicitLatin: Bool
+    let autoFillBar: Bool
+    let taggedField: Bool
+
+    var canProbeContext: Bool { self.manual || self.explicitLatin }
+
+    // Restrictions take effect immediately. Incomplete optional proxy traits
+    // must not silently turn a previously restricted field into a permissive one.
+    func canAdopt(_ live: Self, verifiedNonSecure: Bool) -> Bool {
+      let expandsAccess = (!self.manual && live.manual)
+        || (!self.explicitLatin && live.explicitLatin)
+        || (self.autoFillBar && !live.autoFillBar)
+        || (self.taggedField && !live.taggedField)
+      return !expandsAccess || verifiedNonSecure
+    }
+  }
+
   static let defaultHoldMilliseconds = 250
   static let holdRange = 150...800
   static let holdStep = 25
@@ -45,19 +65,22 @@ enum KeyboardInteractionPolicy {
 /// Local development-only diagnostic result. Restricted states expose only
 /// the failed check, never field contents, credential types or availability.
 enum KeyboardFieldDiagnosticContext: Equatable {
-  case unavailable, restrictedCached, restrictedLive, restrictedHint
+  case unavailable, restrictedCached, restrictedCachedMismatch, restrictedLive, restrictedHint
   case available(before: Bool, after: Bool, selection: Bool)
 
   static func capture(cachedAllowed: Bool, cachedHint: Bool, liveAllowed: Bool,
                       liveHint: Bool, verifiedNonSecure: Bool,
                       read: () -> (Bool, Bool, Bool)) -> Self {
     guard cachedAllowed else {
-      // A stale restrictive hint alone is not proof of a non-secure field.
+      // A mismatch is advisory only: even a verified ordinary live field cannot
+      // expose context availability while the cached gate remains restrictive.
+      if liveAllowed && verifiedNonSecure { return .restrictedCachedMismatch }
       return cachedHint && liveHint && verifiedNonSecure ? .restrictedHint : .restrictedCached
     }
     guard liveAllowed else {
       return liveHint && verifiedNonSecure ? .restrictedHint : .restrictedLive
     }
+    guard verifiedNonSecure else { return .unavailable }
     let (before, after, selection) = read()
     return .available(before: before, after: after, selection: selection)
   }
@@ -66,6 +89,7 @@ enum KeyboardFieldDiagnosticContext: Equatable {
     switch self {
     case .unavailable: return ["Unavailable"]
     case .restrictedCached: return ["Restricted · cached"]
+    case .restrictedCachedMismatch: return ["Restricted · cached mismatch"]
     case .restrictedLive: return ["Restricted · live"]
     case .restrictedHint: return ["Restricted · hint"]
     case .available: return nil

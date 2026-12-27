@@ -55,7 +55,7 @@ class FieldDiagnostics(unittest.TestCase):
     def test_restricted_results_have_only_generic_allowlisted_labels(self):
         policy=read("Shared/KeyboardInteractionPolicy.swift").split("enum KeyboardFieldDiagnosticContext",1)[1]
         labels=policy.split("var hiddenLines:",1)[1]
-        expected=["Unavailable","Restricted · cached","Restricted · live","Restricted · hint"]
+        expected=["Unavailable","Restricted · cached","Restricted · cached mismatch","Restricted · live","Restricted · hint"]
         import re
         self.assertEqual(re.findall(r'return \["([^"]+)"\]',labels),expected)
         for path in ("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift","SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift"):

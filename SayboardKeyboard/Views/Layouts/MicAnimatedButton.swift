@@ -174,8 +174,7 @@ struct MicAnimatedButton: View {
       && KeyboardMetrics.isCompactStandard
       && !self.keyboardState.isRecording
       && (self.keyboardState.isProcessing || self.keyboardState.isStartingRecording
-        || self.keyboardState.dictationOutcome != nil
-        || self.keyboardState.finalOutputPreview != nil)
+        || self.keyboardState.dictationOutcome != nil)
     let isIdle = !shouldShowWave && !isSpin && !self.isMorphing && !self.isSpinnerMorphing
     ZStack {
       MicMorphShape(frameIndex: 0)

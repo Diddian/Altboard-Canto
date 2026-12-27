@@ -52,6 +52,8 @@ struct KeyboardProxy {
   let resolveHost: () -> Void
   let requestLLMProcessing: (LLMAction, UUID?) -> Void
   let requestLLMClipboard: () -> Void
+  var dismissPendingClipboardPrompt: () -> Void = {}
+  var allowsClipboardPresentation: () -> Bool = { false }
   let copyRecoverableLLMResult: () -> Void
   let adjustTextPosition: (Int) -> Void
   let moveCursorVertically: (Int) -> Void
@@ -147,36 +149,87 @@ struct KeyboardView: View {
   @ObservedObject var keyboardState: KeyboardState
   @StateObject private var sensoryPulse = KeyboardSensoryPulse.shared
 
+  // Both clipboard prompts and output previews share the fixed keyboard
+  // container; showing or closing them never changes the host height or
+  // recreates the active typing layout.
+  private var visibleLLMError: LLMError? {
+    guard let error = self.keyboardState.llmError,
+          !self.keyboardState.requiresBasicTypingFallback,
+          !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
+          self.keyboardState.showAIButton,
+          self.proxy.allowsClipboardPresentation() else { return nil }
+    return error
+  }
+
+  private func visibleOutputPreview(overlaidError: LLMError?) -> KeyboardOutputPreview? {
+    guard let preview = self.keyboardState.outputPreview,
+          overlaidError == nil,
+          !self.keyboardState.requiresBasicTypingFallback,
+          !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
+          !self.keyboardState.isStartingRecording,
+          !self.keyboardState.isRecording,
+          !self.keyboardState.isProcessing,
+          self.proxy.allowsClipboardPresentation() else { return nil }
+    return preview
+  }
+
   var body: some View {
+    // Capture at most one live field classification per visible overlay and
+    // do not inspect host traits for these surfaces during ordinary typing.
+    let visibleError = self.visibleLLMError
+    let visiblePreview = self.visibleOutputPreview(overlaidError: visibleError)
     Group {
-      if !self.keyboardState.requiresBasicTypingFallback,
-         !self.keyboardState.hostInputTraits.supportsSystemAutoFill,
-         self.keyboardState.showAIButton,
-         let error = self.keyboardState.llmError {
+      switch self.keyboardState.effectiveTypingKind {
+      case .standard:
+        StandardKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
+      case .extended:
+        ExtendedKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
+      case .alphabetic:
+        AlphabeticKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
+      }
+    }
+    .padding(.top, self.keyboardState.effectiveTypingKind == .extended ? 3.kbScaled : 0)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    .allowsHitTesting(visibleError == nil)
+    .accessibilityHidden(visibleError != nil)
+    .overlay {
+      if let error = visibleError {
         LLMErrorPrompt(
-          error: error, keyboardState: self.keyboardState,
+          error: error,
+          onDismiss: {
+            self.proxy.dismissPendingClipboardPrompt()
+            self.keyboardState.llmError = nil
+          },
           onUseClipboard: { self.proxy.requestLLMClipboard() }
         )
         .onAppear {
           FeatureDiagnostics.record(.keyboardRender, .llmPromptMounted)
         }
-      } else {
-        Group {
-          switch self.keyboardState.effectiveTypingKind {
-          case .standard:
-            StandardKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
-          case .extended:
-            ExtendedKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
-          case .alphabetic:
-            AlphabeticKeyboardLayout(proxy: self.proxy, keyboardState: self.keyboardState)
-          }
+      }
+    }
+    .overlay(alignment: .top) {
+      if let preview = visiblePreview {
+        KeyboardOutputNotice(preview: preview) {
+          self.keyboardState.dismissFinalOutputPreview()
         }
-        .padding(
-          .top, self.keyboardState.effectiveTypingKind == .extended ? 3.kbScaled : 0
-        )
+        .padding(.horizontal, 6.kbScaled)
+        .padding(.top, 3.kbScaled)
       }
     }
     .transaction { $0.animation = nil }
+    .onChange(of: self.keyboardState.documentEpoch) { _, _ in
+      // A prompt/preview belongs to its original field. Only transient UI and
+      // the unstarted clipboard choice are dismissed; in-flight work is untouched.
+      self.proxy.dismissPendingClipboardPrompt()
+      self.keyboardState.llmError = nil
+      self.keyboardState.dismissFinalOutputPreview()
+    }
+    .onChange(of: self.keyboardState.hostInputTraits.supportsSystemAutoFill) { _, restricted in
+      guard restricted else { return }
+      self.proxy.dismissPendingClipboardPrompt()
+      self.keyboardState.llmError = nil
+      self.keyboardState.dismissFinalOutputPreview()
+    }
     .onChange(of: self.keyboardState.showLLMActions) { _, visible in
       self.proxy.setActionBarVisible(visible)
     }

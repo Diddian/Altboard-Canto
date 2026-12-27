@@ -51,6 +51,31 @@ struct VerifyKeyboardInteractions {
     precondition(!defaultComposer(true, true, .oneTimeCode))
     precondition(!defaultComposer(false, true, .none))
     precondition(!defaultComposer(true, false, .none))
+    // Actual typed access policy, independent of application or keyboard language.
+    let normalAccess = P.HostSuggestionAccess(manual: true, explicitLatin: true,
+      autoFillBar: false, taggedField: false)
+    let weakSendAccess = P.HostSuggestionAccess(manual: false, explicitLatin: true,
+      autoFillBar: false, taggedField: true)
+    let restrictedAccess = P.HostSuggestionAccess(manual: false, explicitLatin: false,
+      autoFillBar: true, taggedField: true)
+    let restrictedHintAccess = P.HostSuggestionAccess(manual: false, explicitLatin: false,
+      autoFillBar: false, taggedField: true)
+    for safe in [normalAccess, weakSendAccess] {
+      precondition(safe.canProbeContext)
+      for denied in [restrictedAccess, restrictedHintAccess] {
+        precondition(!denied.canProbeContext)
+        precondition(safe.canAdopt(denied, verifiedNonSecure: false))
+        precondition(!denied.canAdopt(safe, verifiedNonSecure: false))
+        precondition(denied.canAdopt(safe, verifiedNonSecure: true))
+        precondition(denied.canAdopt(denied, verifiedNonSecure: false))
+      }
+      precondition(safe.canAdopt(safe, verifiedNonSecure: false))
+    }
+    precondition(!weakSendAccess.canAdopt(normalAccess, verifiedNonSecure: false))
+    precondition(weakSendAccess.canAdopt(normalAccess, verifiedNonSecure: true))
+    precondition(normalAccess.canAdopt(weakSendAccess, verifiedNonSecure: false))
+    precondition(!weakSendAccess.manual && weakSendAccess.explicitLatin)
+    print("28 typed host access transitions passed")
     #if !APPSTORE
     typealias D = KeyboardFieldDiagnosticContext
     var reads = 0
@@ -70,6 +95,10 @@ struct VerifyKeyboardInteractions {
     precondition(capture(false, true, false, false, true) == .restrictedCached)
     precondition(capture(false, true, false, true, false) == .restrictedCached)
     precondition(capture(true, false, false, true, false) == .restrictedLive)
+    precondition(capture(false, false, true, false, true) == .restrictedCachedMismatch)
+    precondition(capture(false, false, true, false, false) == .restrictedCached)
+    precondition(capture(true, false, true, false, false) == .unavailable)
+    precondition(D.restrictedCachedMismatch.hiddenLines == ["Restricted · cached mismatch"])
     precondition(reads == 0)
     precondition(D.restrictedCached.hiddenLines == ["Restricted · cached"])
     precondition(D.restrictedLive.hiddenLines == ["Restricted · live"])
@@ -81,7 +110,7 @@ struct VerifyKeyboardInteractions {
     precondition(D.capture(cachedAllowed: true, cachedHint: false, liveAllowed: true,
       liveHint: false, verifiedNonSecure: true) { (false, false, false) }
       == .available(before: false, after: false, selection: false))
-    print("16 private diagnostic reason/read-order checks passed")
+    print("20 private diagnostic reason/read-order checks passed")
     #endif
     print("Keyboard hold, chat toolbar, explicit Latin and credential routing checks passed")
   }

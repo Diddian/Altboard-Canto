@@ -197,8 +197,9 @@ class SettingsContractTests(unittest.TestCase):
         traits = read("Shared/KeyboardHostInputTraits.swift")
         self.assertIn("self.returnKeyType == .send", traits)
         self.assertIn("self.isSecureTextEntry", traits)
-        self.assertIn("isSecureTextEntry: proxy.isSecureTextEntry == true",
-                      read("SayboardKeyboard/KeyboardViewController.swift"))
+        owner = read("SayboardKeyboard/KeyboardViewController.swift")
+        self.assertIn("let secure = proxy.isSecureTextEntry", owner)
+        self.assertIn("isSecureTextEntry: secure == true", owner)
         self.assertNotIn("Use the Apple keyboard for AutoFill",
                          read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift"))
 

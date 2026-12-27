@@ -94,6 +94,13 @@ struct KeyboardHostInputTraits: Equatable {
   }
 
 
+  var suggestionAccess: KeyboardInteractionPolicy.HostSuggestionAccess {
+    .init(manual: self.allowsManualTextSuggestions,
+          explicitLatin: self.allowsExplicitLatinTextSuggestions,
+          autoFillBar: self.showsAutoFillBar,
+          taggedField: self.supportsSystemAutoFill)
+  }
+
   var disallowsAutoCorrection: Bool {
     self.autocorrectionType == .no || !self.allowsManualTextSuggestions
   }

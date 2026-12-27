@@ -1818,8 +1818,19 @@ struct AlphabeticKeyboardLayout: View {
 
   private func updateCandidates() {
     guard !self.isCursorTracking else { return }
+    guard self.keyboardState.hostInputTraits.suggestionAccess.canProbeContext else {
+      self.dismissCandidates()
+      self.clearCantoneseContinuations()
+      self.clearLatinContinuations()
+      self.clearSwipeAlternatives()
+      self.contextualLatinPhrase = nil
+      self.contextualPhraseAnchor = nil
+      self.contextualPhraseEpoch = nil
+      return
+    }
+    let lookupEpoch = self.keyboardState.documentEpoch
     self.cantoneseRefreshTask?.cancel()
-    if self.usesShapeMode {
+    if self.usesShapeMode && self.keyboardState.hostInputTraits.allowsManualTextSuggestions {
       self.clearLatinContinuations()
       self.candidates.removeAll()
       self.expandedCandidates.removeAll()
@@ -1853,12 +1864,16 @@ struct AlphabeticKeyboardLayout: View {
       if self.latinSuggestions != immediate { self.latinSuggestions = immediate }
       self.latinRefreshTask = Task { @MainActor in
         do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-        guard !Task.isCancelled, self.shapeLatinBuffer == typed,
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.shapeLatinBuffer == typed,
               self.usesShapeMode else { return }
         let values = LatinWordSuggestions.shared.choices(
           for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
         )
-        guard !Task.isCancelled, self.shapeLatinBuffer == typed else { return }
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.shapeLatinBuffer == typed else { return }
         if self.latinSuggestions != values {
           var transaction = Transaction(animation: nil)
           transaction.disablesAnimations = true
@@ -1869,18 +1884,22 @@ struct AlphabeticKeyboardLayout: View {
     }
     self.shapeCandidates.removeAll()
     self.expandedShapeCandidates.removeAll()
-    if self.offersCantonese && !self.composition.isEmpty {
+    if self.offersCantonese && self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+       && !self.composition.isEmpty {
       let prefix = self.composition.buffer
       self.cantoneseRefreshTask = Task { @MainActor in
         do { try await Task.sleep(for: .milliseconds(24)) } catch { return }
-        guard !Task.isCancelled, !self.isCursorTracking,
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions, !self.isCursorTracking,
               self.composition.buffer == prefix else { return }
         let gridVisible = self.showsCandidateGrid
         let startedAt = ProcessInfo.processInfo.systemUptime
         let ranked = JyutpingDictionary.shared.candidates(
           for: prefix, limit: gridVisible ? 200 : 12
         )
-        guard !Task.isCancelled, self.composition.buffer == prefix else { return }
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.composition.buffer == prefix else { return }
         let compact = Array(ranked.prefix(12))
         let exactPhrase = (compact.first?.text.count ?? 0) >= 2
           && compact.first?.requiresSelection == false
@@ -1890,7 +1909,9 @@ struct AlphabeticKeyboardLayout: View {
           && LatinWordSuggestions.shared.recognizesWholeWord(
             prefix, preferred: SharedSettings().preferredTypingLanguages
           )
-        guard !Task.isCancelled, self.composition.buffer == prefix else { return }
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.composition.buffer == prefix else { return }
         let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
         if durationMs >= 24 {
           FeatureDiagnostics.record(.chineseInput, .slow, durationMs: durationMs)
@@ -1942,14 +1963,15 @@ struct AlphabeticKeyboardLayout: View {
 
     self.latinRefreshTask = Task { @MainActor in
       do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-      guard !Task.isCancelled,
+      guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+            self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
             self.activeLatinWord == typed,
             LatinWordSuggestionPolicy.trailingWord(
               in: self.proxy.documentContextBeforeInput()
             ) == typed else { return }
       let startedAt = ProcessInfo.processInfo.systemUptime
       let context = self.proxy.documentContextBeforeInput()
-      let epoch = self.keyboardState.documentEpoch
+      let epoch = lookupEpoch
       let contextualPhrase: LatinPhraseSuggestionPolicy.Match?
       if self.showsSpellingCorrections && !self.isCursorTracking {
         let authored = LatinPhraseSuggestionPolicy.suggestion(
@@ -1966,7 +1988,9 @@ struct AlphabeticKeyboardLayout: View {
         context: context, limit: 48,
         spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
       )
-      guard !Task.isCancelled, self.activeLatinWord == typed else { return }
+      guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+            self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
+            self.activeLatinWord == typed else { return }
       let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
       if durationMs >= 45 {
         FeatureDiagnostics.record(.language, .slow, durationMs: durationMs)

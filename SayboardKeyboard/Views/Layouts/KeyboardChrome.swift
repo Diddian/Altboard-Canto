@@ -213,13 +213,6 @@ struct KeyboardStatusStrip: View {
         }
       } else if self.keyboardState.recoverableDictationPreview != nil {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)
-      } else if let preview = self.keyboardState.finalOutputPreview {
-        Text(preview)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .lineLimit(self.compact ? 1 : 2)
-          .truncationMode(.tail)
-          .accessibilityLabel("Inserted dictation: \(preview)")
       } else if self.keyboardState.isDictationLocked {
         Text("Dictation locked").font(.caption2).foregroundStyle(.secondary)
       } else if self.keyboardState.hasUsableModel && self.keyboardState.isMicrophoneAuthorized {
@@ -234,7 +227,6 @@ struct KeyboardStatusStrip: View {
     .minimumScaleFactor(0.75)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     .animation(.easeOut(duration: 0.18), value: self.keyboardState.isProcessing)
-    .animation(.easeOut(duration: 0.18), value: self.keyboardState.finalOutputPreview)
   }
 }
 

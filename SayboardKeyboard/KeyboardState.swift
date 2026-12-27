@@ -4,6 +4,12 @@ import UIKit
 import QuartzCore
 import SwiftUI
 
+struct KeyboardOutputPreview: Equatable {
+  enum Kind: Equatable { case inserted, clipboard, notice }
+  let text: String
+  let kind: Kind
+}
+
 @MainActor
 final class KeyboardState: ObservableObject {
 
@@ -44,7 +50,7 @@ final class KeyboardState: ObservableObject {
   @Published var hasRecoverableLLMResult = false
   @Published var llmError: LLMError?
   @Published var dictationOutcome: DictationOutcome?
-  @Published var finalOutputPreview: String?
+  @Published private(set) var outputPreview: KeyboardOutputPreview?
   @Published var recoverableDictationPreview: String?
   var insertRecoverableDictation: (() -> Void)?
   @Published var liveSourcePreview: String?
@@ -111,22 +117,29 @@ final class KeyboardState: ObservableObject {
     self.llmTextHistory.count > 1
   }
 
-  func showFinalOutputPreview(_ text: String) {
+  func showFinalOutputPreview(_ text: String, kind: KeyboardOutputPreview.Kind = .notice) {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
     let generation = UUID()
     self.finalPreviewGeneration = generation
-    self.finalOutputPreview = String(trimmed.prefix(100))
+    self.outputPreview = .init(text: String(trimmed.prefix(100)), kind: kind)
     Task { @MainActor [weak self] in
       do { try await Task.sleep(for: .seconds(5)) } catch { return }
       guard let self, self.finalPreviewGeneration == generation else { return }
-      self.finalOutputPreview = nil
+      self.outputPreview = nil
     }
   }
 
-  func clearFinalOutputPreview() {
+  // Dismissing an output notice must not clear live transcription, clipboard,
+  // pending results or review history. Invalidating its generation also keeps
+  // the old five-second timer from dismissing a subsequently shown notice.
+  func dismissFinalOutputPreview() {
     self.finalPreviewGeneration = UUID()
-    self.finalOutputPreview = nil
+    self.outputPreview = nil
+  }
+
+  func clearFinalOutputPreview() {
+    self.dismissFinalOutputPreview()
     self.liveSourcePreview = nil
   }
 
