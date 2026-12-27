@@ -153,6 +153,12 @@ struct KeyboardHostInputTraits: Equatable {
     }
   }
 
+  // The actual hint is never printed. A generic hint reason is permitted only
+  // after the live proxy independently confirms a non-secure field.
+  var fieldDiagnosticsNonSensitiveHint: Bool {
+    self.fieldHint == .username && !self.isSecureTextEntry
+  }
+
   var fieldDiagnosticTraits: String? {
     guard self.fieldDiagnosticsAllowed else { return nil }
     let keyboard: String

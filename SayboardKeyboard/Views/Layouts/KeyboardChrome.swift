@@ -312,12 +312,16 @@ struct KeyboardBottomRow: View {
   private var visibleFieldDiagnostics: [String]? {
     #if !APPSTORE
     guard self.fieldDiagnosticsEnabled else { return nil }
+    let context = self.proxy.fieldDiagnosticContext()
+    if let hidden = context.hiddenLines { return hidden }
     guard let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
-          let context = self.proxy.fieldDiagnosticContext() else { return ["Diagnostics hidden"] }
+          case let .available(before, after, selection) = context else {
+      return KeyboardFieldDiagnosticContext.restrictedCached.hiddenLines
+    }
     if let fieldDiagnosticLines { return fieldDiagnosticLines }
     let kind = self.keyboardState.effectiveTypingKind.rawValue
     return [traits, kind,
-            "\(context.before ? 1 : 0) · \(context.after ? 1 : 0) · \(context.selection ? 1 : 0)"]
+            "\(before ? 1 : 0) · \(after ? 1 : 0) · \(selection ? 1 : 0)"]
     #else
     return nil
     #endif

@@ -176,9 +176,13 @@ struct AlphabeticKeyboardLayout: View {
 
   private var fieldDiagnosticLines: [String]? {
     #if !APPSTORE
-    guard self.fieldDiagnosticsEnabled, self.page == .letters,
-          let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
-          let context = self.proxy.fieldDiagnosticContext() else { return nil }
+    guard self.fieldDiagnosticsEnabled, self.page == .letters else { return nil }
+    let context = self.proxy.fieldDiagnosticContext()
+    if let hidden = context.hiddenLines { return hidden }
+    guard let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
+          case let .available(before, after, selection) = context else {
+      return KeyboardFieldDiagnosticContext.restrictedCached.hiddenLines
+    }
     let host = self.keyboardState.hostInputTraits
     func bit(_ value: Bool) -> Int { value ? 1 : 0 }
     let anchor = self.activeLatinWord.map { self.proxy.explicitLatinAnchor($0) != nil } ?? false
@@ -200,7 +204,7 @@ struct AlphabeticKeyboardLayout: View {
       "\(bit(host.allowsManualTextSuggestions)) · \(bit(host.allowsExplicitLatinTextSuggestions)) · \(bit(host.showsAutoFillBar)) · \(bit(self.explicitLatinSpellCheckingEnabled))",
       "\(language) · \(self.chineseMode.rawValue) · \(bit(self.isLatinGrid))",
       "\(bit(self.showsTypingCandidateStrip)) · \(bit(self.activeLatinWord != nil)) · \(self.latinSuggestions.count) · \(bit(anchor))",
-      "\(bit(context.before)) · \(bit(context.after)) · \(bit(context.selection))"
+      "\(bit(before)) · \(bit(after)) · \(bit(selection))"
     ]
     #else
     return nil

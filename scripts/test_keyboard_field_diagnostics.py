@@ -15,7 +15,7 @@ class FieldDiagnostics(unittest.TestCase):
         self.assertIn("guard self.fieldDiagnosticsEnabled",layout)
         self.assertIn("guard self.fieldDiagnosticsEnabled",chrome)
         self.assertIn("return [traits, kind,",chrome)
-        self.assertIn('return ["Diagnostics hidden"]', chrome)
+        self.assertIn("if let hidden = context.hiddenLines { return hidden }", chrome)
     def test_protected_field_redaction_and_live_check_before_context(self):
         host=read("Shared/KeyboardHostInputTraits.swift")
         self.assertIn("case .protected, .oneTimeCode: return false",host)
@@ -23,7 +23,17 @@ class FieldDiagnostics(unittest.TestCase):
         owner=read("SayboardKeyboard/KeyboardViewController.swift")
         self.assertIn("proxy.fieldDiagnosticContext =",owner)
         closure=owner.split("proxy.fieldDiagnosticContext =",1)[1].split("#endif",1)[0]
-        self.assertLess(closure.index("guard live.fieldDiagnosticsAllowed"),closure.index("document.documentContextBeforeInput"))
+        self.assertLess(closure.index("let liveAllowed = live.fieldDiagnosticsAllowed"),closure.index("document.documentContextBeforeInput"))
+        self.assertIn("cachedAllowed: cached.fieldDiagnosticsAllowed", closure)
+        self.assertIn("liveAllowed: liveAllowed", closure)
+        self.assertIn("verifiedNonSecure: secure == false", closure)
+        policy=read("Shared/KeyboardInteractionPolicy.swift").split("enum KeyboardFieldDiagnosticContext",1)[1]
+        self.assertLess(policy.index("guard cachedAllowed"),policy.index("let (before, after, selection) = read()"))
+        self.assertLess(policy.index("guard liveAllowed"),policy.index("let (before, after, selection) = read()"))
+        self.assertIn("cachedHint && liveHint && verifiedNonSecure",policy)
+        self.assertIn("liveHint && verifiedNonSecure",policy)
+        self.assertIn("self.fieldHint == .username && !self.isSecureTextEntry",host)
+        self.assertNotIn("FeatureDiagnostics.record",closure)
         self.assertIn("content != .password",closure)
         self.assertIn("content != .newPassword",closure)
         self.assertIn("content != .oneTimeCode",closure)
@@ -41,6 +51,16 @@ class FieldDiagnostics(unittest.TestCase):
         self.assertIn("live.contentType = content?.rawValue", closure)
         for category in (".password", ".newPassword", ".oneTimeCode"):
             self.assertIn("content != " + category, closure)
+
+    def test_restricted_results_have_only_generic_allowlisted_labels(self):
+        policy=read("Shared/KeyboardInteractionPolicy.swift").split("enum KeyboardFieldDiagnosticContext",1)[1]
+        labels=policy.split("var hiddenLines:",1)[1]
+        expected=["Unavailable","Restricted · cached","Restricted · live","Restricted · hint"]
+        import re
+        self.assertEqual(re.findall(r'return \["([^"]+)"\]',labels),expected)
+        for path in ("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift","SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift"):
+            view=read(path)
+            self.assertLess(view.index("if let hidden = context.hiddenLines { return hidden }"),view.index("let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits"))
 
     def test_no_raw_text_or_host_identity_and_fixed_geometry(self):
         host=read("Shared/KeyboardHostInputTraits.swift")

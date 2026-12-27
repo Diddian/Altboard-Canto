@@ -1465,19 +1465,27 @@ extension KeyboardViewController {
     #if !APPSTORE
     var proxy = baseProxy
     proxy.fieldDiagnosticContext = { [weak self] in
-      guard let self, self.keyboardState.hostInputTraits.fieldDiagnosticsAllowed else { return nil }
+      guard let self else { return .unavailable }
+      let cached = self.keyboardState.hostInputTraits
       let document = self.textDocumentProxy
       let content: UITextContentType? = document.textContentType ?? nil
-      var live = self.keyboardState.hostInputTraits
+      let secure = document.isSecureTextEntry
+      var live = cached
       live.contentType = content?.rawValue
-      live.isSecureTextEntry = document.isSecureTextEntry == true
+      live.isSecureTextEntry = secure == true
       live.keyboardType = document.keyboardType ?? .default
       live.returnKeyType = document.returnKeyType ?? .default
-      guard live.fieldDiagnosticsAllowed, document.isSecureTextEntry != true,
-            content != .password, content != .newPassword, content != .oneTimeCode else { return nil }
-      return (document.documentContextBeforeInput != nil,
-              document.documentContextAfterInput != nil,
-              document.selectedText?.isEmpty == false)
+      let liveAllowed = live.fieldDiagnosticsAllowed && secure != true
+        && content != .password && content != .newPassword && content != .oneTimeCode
+      return KeyboardFieldDiagnosticContext.capture(
+        cachedAllowed: cached.fieldDiagnosticsAllowed, cachedHint: cached.fieldDiagnosticsNonSensitiveHint,
+        liveAllowed: liveAllowed, liveHint: live.fieldDiagnosticsNonSensitiveHint,
+        verifiedNonSecure: secure == false
+      ) {
+        (document.documentContextBeforeInput != nil,
+         document.documentContextAfterInput != nil,
+         document.selectedText?.isEmpty == false)
+      }
     }
     return proxy
     #else

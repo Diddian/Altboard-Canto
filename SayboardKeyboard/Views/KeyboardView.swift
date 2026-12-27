@@ -66,7 +66,7 @@ struct KeyboardProxy {
   var canDeleteBackward: () -> Bool = { true }
   var shapeLiteralCaret: () -> ChineseShapeBoundaryPolicy.Caret? = { nil }
   #if !APPSTORE
-  var fieldDiagnosticContext: () -> (before: Bool, after: Bool, selection: Bool)? = { nil }
+  var fieldDiagnosticContext: () -> KeyboardFieldDiagnosticContext = { .unavailable }
   #endif
 }
 

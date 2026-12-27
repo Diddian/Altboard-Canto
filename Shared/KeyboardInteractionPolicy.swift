@@ -40,3 +40,36 @@ enum KeyboardInteractionPolicy {
     return ((bounded + holdStep / 2) / holdStep) * holdStep
   }
 }
+
+#if !APPSTORE
+/// Local development-only diagnostic result. Restricted states expose only
+/// the failed check, never field contents, credential types or availability.
+enum KeyboardFieldDiagnosticContext: Equatable {
+  case unavailable, restrictedCached, restrictedLive, restrictedHint
+  case available(before: Bool, after: Bool, selection: Bool)
+
+  static func capture(cachedAllowed: Bool, cachedHint: Bool, liveAllowed: Bool,
+                      liveHint: Bool, verifiedNonSecure: Bool,
+                      read: () -> (Bool, Bool, Bool)) -> Self {
+    guard cachedAllowed else {
+      // A stale restrictive hint alone is not proof of a non-secure field.
+      return cachedHint && liveHint && verifiedNonSecure ? .restrictedHint : .restrictedCached
+    }
+    guard liveAllowed else {
+      return liveHint && verifiedNonSecure ? .restrictedHint : .restrictedLive
+    }
+    let (before, after, selection) = read()
+    return .available(before: before, after: after, selection: selection)
+  }
+
+  var hiddenLines: [String]? {
+    switch self {
+    case .unavailable: return ["Unavailable"]
+    case .restrictedCached: return ["Restricted · cached"]
+    case .restrictedLive: return ["Restricted · live"]
+    case .restrictedHint: return ["Restricted · hint"]
+    case .available: return nil
+    }
+  }
+}
+#endif
