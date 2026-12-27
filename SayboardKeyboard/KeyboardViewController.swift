@@ -1691,18 +1691,22 @@ extension KeyboardViewController {
     let contextAllowed = live.secure == false
       && cached == live.traits.suggestionAccess && cached.canProbeContext
       && !cached.taggedField && !live.traits.prefersLowercase
-    // Do not infer word capitalization from an unavailable host autocap trait.
+    // Use the same live snapshot as the access check. UIKit documents
+    // .sentences as the default when the optional autocapitalization trait is absent.
     let mode: SentenceCapitalization.HostMode
-    let hostMode: UITextAutocapitalizationType? = proxy.autocapitalizationType ?? nil
-    switch hostMode {
-    case .some(.none): mode = .none
-    case .some(.words): mode = .words
-    case .some(.sentences): mode = .sentences
-    case .some(.allCharacters): mode = .allCharacters
-    default: mode = .none
+    switch live.traits.autocapitalizationType {
+    case .none: mode = .none
+    case .words: mode = .words
+    case .sentences: mode = .sentences
+    case .allCharacters: mode = .allCharacters
+    @unknown default: mode = .none
     }
     return SentenceCapitalization.shouldUseHostUppercase(
       mode: mode, contextAllowed: contextAllowed,
+      hostHasText: live.traits.hasText,
+      otherContextHasText: {
+        proxy.documentContextAfterInput?.isEmpty == false || proxy.selectedText?.isEmpty == false
+      },
       context: { proxy.documentContextBeforeInput }
     )
   }

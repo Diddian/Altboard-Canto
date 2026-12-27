@@ -5,20 +5,27 @@ enum SentenceCapitalization {
     case none, words, sentences, allCharacters
   }
 
-  /// nil means unavailable, not an empty document. A host field may deliberately
-  /// withhold context. Only an authorized, explicitly empty string starts a sentence.
-  /// The context reader is lazy so restricted and context-free modes never read it.
+  /// nil context alone never proves an empty document. In a verified ordinary
+  /// field, the independent UIKeyInput.hasText == false signal may establish an
+  /// empty document if allowed remaining context does not contradict it.
+  /// Both readers are lazy: restricted and context-free modes never read them.
   static func shouldUseHostUppercase(mode: HostMode, contextAllowed: Bool,
+                                     hostHasText: Bool? = nil,
+                                     otherContextHasText: () -> Bool = { true },
                                      context: () -> String?) -> Bool {
     guard contextAllowed else { return false }
     switch mode {
     case .none: return false
     case .allCharacters: return true
     case .words:
-      guard let before = context() else { return false }
+      guard let before = context() else {
+        return hostHasText == false && !otherContextHasText()
+      }
       return before.isEmpty || before.last?.isWhitespace == true
     case .sentences:
-      guard let before = context() else { return false }
+      guard let before = context() else {
+        return hostHasText == false && !otherContextHasText()
+      }
       return shouldUseUppercase(after: before)
     }
   }
