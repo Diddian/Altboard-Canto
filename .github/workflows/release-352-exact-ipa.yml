@@ -1,0 +1,131 @@
+name: Publish verified AltCanto Board 352 IPA
+
+on:
+  push:
+    branches:
+      - release/altcanto-352-exact-ipa
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: release-altcanto-352-exact-ipa
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'Diddian/Altboard-Canto' && github.ref == 'refs/heads/release/altcanto-352-exact-ipa' && github.event.head_commit.message == 'release: publish verified AltCanto 352 artifact' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: Diddian/Altboard-Canto
+      SOURCE: aecf746ac185259cc842b8739e406dffd7c45046
+      BUILD_RUN: '52175811689'
+      ARTIFACT_ID: '18004467061'
+      IPA_NAME: AltCanto-Board-352-aecf746.ipa
+      IPA_BYTES: '84180778'
+      IPA_SHA256: 3d853bd40e05ef8ac056f257316e6eccd091ed1ec8d04bd2d157f7c23d90ba7d
+      TAG: altcanto-board-test-352
+    steps:
+      - name: Verify and publish the single prebuilt IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" > build.json
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID" > artifact.json
+          python3 - <<'PY'
+          import json, os
+          e = os.environ
+          build = json.load(open("build.json"))
+          artifact = json.load(open("artifact.json"))
+          assert build["id"] == int(e["BUILD_RUN"]) and build["head_sha"] == e["SOURCE"]
+          assert build["status"] == "completed" and build["conclusion"] == "success"
+          assert artifact["id"] == int(e["ARTIFACT_ID"]) and not artifact["expired"]
+          assert artifact["name"] == e["IPA_NAME"] and artifact["size_in_bytes"] == int(e["IPA_BYTES"])
+          assert artifact["digest"] == "sha256:" + e["IPA_SHA256"]
+          assert artifact["workflow_run"]["id"] == int(e["BUILD_RUN"])
+          assert artifact["workflow_run"]["head_sha"] == e["SOURCE"]
+          PY
+          # Original run uploaded a single raw IPA (archive:false). Fetch its original bytes.
+          gh api "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID/zip" > "$IPA_NAME"
+          test "$(stat -c %s "$IPA_NAME")" = "$IPA_BYTES"
+          printf '%s  %s\n' "$IPA_SHA256" "$IPA_NAME" | sha256sum --check --strict
+          python3 - <<'PY'
+          import os, plistlib, zipfile
+          with zipfile.ZipFile(os.environ["IPA_NAME"]) as ipa:
+              assert ipa.testzip() is None
+              for path, identifier in [
+                  ("Payload/Sayboard.app/Info.plist", "app.sayboard"),
+                  ("Payload/Sayboard.app/PlugIns/SayboardKeyboard.appex/Info.plist", "app.sayboard.keyboard"),
+              ]:
+                  plist = plistlib.loads(ipa.read(path))
+                  assert plist["CFBundleIdentifier"] == identifier
+                  assert plist["CFBundleVersion"] == "352"
+                  assert plist["AltboardBuildSHA"] == os.environ["SOURCE"]
+          PY
+
+          # Never overwrite an existing tag or release; unexpected errors fail closed.
+          for endpoint in "git/ref/tags/$TAG" "releases/tags/$TAG"; do
+            if gh api "repos/$GH_REPO/$endpoint" > existing.json 2> error.txt; then
+              echo "Refusing to overwrite an existing #352 tag or release" >&2
+              exit 1
+            fi
+            grep -q 'HTTP 404' error.txt || { cat error.txt >&2; exit 1; }
+          done
+          # Tag the original source, not this release-only workflow commit.
+          gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE" > tag.json
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+
+          cat > notes.md <<'NOTES'
+          Sideloadable AltCanto Board #352 development test IPA.
+
+          Restores ordinary-field sentence capitalization without relaxing protected-field restrictions. Source aecf746ac185259cc842b8739e406dffd7c45046; verified native build run https://github.com/Diddian/Altboard-Canto/actions/runs/52175811689.
+
+          SHA-256: 3d853bd40e05ef8ac056f257316e6eccd091ed1ec8d04bd2d157f7c23d90ba7d
+
+          Native build and package verification passed. Physical iPhone acceptance remains pending.
+          NOTES
+          # Upload to a private draft, verify exact asset before publication.
+          gh release create "$TAG" "$IPA_NAME" --target "$SOURCE" --verify-tag --draft --prerelease --latest=false --title 'AltCanto Board #352 test build' --notes-file notes.md
+          RELEASE_ID="$(gh release view "$TAG" --json databaseId --jq .databaseId)"
+          test "$RELEASE_ID" -gt 0
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID" > release.json
+          python3 - <<'PY'
+          import json, os
+          e = os.environ
+          r = json.load(open("release.json"))
+          assert r["tag_name"] == e["TAG"] and r["target_commitish"] == e["SOURCE"]
+          assert r["draft"] and r["prerelease"]
+          assert len(r["assets"]) == 1
+          a = r["assets"][0]
+          assert a["name"] == e["IPA_NAME"] and a["size"] == int(e["IPA_BYTES"])
+          assert a["digest"] == "sha256:" + e["IPA_SHA256"] and a["state"] == "uploaded"
+          PY
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          gh release edit "$TAG" --verify-tag --draft=false --prerelease --latest=false
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID" > published.json
+          python3 - <<'PY'
+          import json, os
+          e = os.environ
+          r = json.load(open("published.json"))
+          assert not r["draft"] and r["prerelease"]
+          assert r["tag_name"] == e["TAG"] and r["target_commitish"] == e["SOURCE"]
+          assert len(r["assets"]) == 1
+          a = r["assets"][0]
+          assert a["name"] == e["IPA_NAME"] and a["size"] == int(e["IPA_BYTES"])
+          assert a["digest"] == "sha256:" + e["IPA_SHA256"] and a["state"] == "uploaded"
+          expected = f"https://github.com/{e['GH_REPO']}/releases/download/{e['TAG']}/{e['IPA_NAME']}"
+          assert a["browser_download_url"] == expected
+          print("Published exact release", r["id"], "asset", a["id"], expected)
+          PY
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
+          URL="https://github.com/$GH_REPO/releases/download/$TAG/$IPA_NAME"
+          curl --fail --silent --show-error --location --head --max-time 60 "$URL" > public-headers.txt
+          grep -Eiq '^HTTP/([0-9.]+) 302' public-headers.txt
+          grep -Eiq '^HTTP/([0-9.]+) 200' public-headers.txt
+          tr -d '\r' < public-headers.txt | grep -Eiq "^content-length: $IPA_BYTES$"
+          printf 'Verified direct IPA: %s\n' "$URL" >> "$GITHUB_STEP_SUMMARY"
