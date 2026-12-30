@@ -127,6 +127,11 @@ extension StandardKeyboardLayout {
 
   private func sideButtons(sideWidth: CGFloat) -> some View {
     HStack(alignment: .bottom, spacing: KeyboardChromeMetrics.buttonSpacing) {
+      #if !APPSTORE
+      if !KeyboardMetrics.isCompactStandard && self.keyboardState.showsFieldCaptureControl {
+        KeyboardFieldCaptureButton(proxy: self.proxy, keyboardState: self.keyboardState)
+      }
+      #endif
       if self.keyboardState.showGlobeKey {
         NativeInputModeSwitchKey(
           configure: self.keyboardState.configureInputModeListButton,

@@ -9,6 +9,7 @@ import argparse
 import base64
 import hashlib
 import itertools
+import runpy
 import json
 import os
 import pathlib
@@ -494,6 +495,13 @@ def main() -> None:
     count = compile_database(read_source(args.input), pathlib.Path(args.output), verify_upstream=not bool(args.input))
     if not args.input and count < 10000:
         raise SystemExit("Incomplete lexicon")
+    # Install the additive mixed-phonetic index at the canonical resource owner.
+    # Existing fixture helper and old dictionary tables are intentionally unchanged.
+    compiler = runpy.run_path(str(pathlib.Path(__file__).with_name("build-phonetic-aliases.py")))
+    with sqlite3.connect(args.output) as db:
+        compiler["compile_aliases"](db, require_production=not bool(args.input))
+        if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise RuntimeError("Mixed phonetic index integrity check failed")
 
 if __name__ == "__main__":
     main()

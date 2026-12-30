@@ -109,7 +109,7 @@ extension KeyboardViewController {
       inputText = directText
       self.llmOriginalText = ""
       self.pendingAutoActionText = clipboardOnly ? nil : directText
-      if !clipboardOnly {
+      if !clipboardOnly, self.allowsCurrentAIHostContext() {
         let proxy = self.textDocumentProxy
         self.llmDocumentIdentifier = self.availableDocumentIdentifier()
         self.llmSelectionContextBefore = proxy.documentContextBeforeInput
@@ -117,6 +117,15 @@ extension KeyboardViewController {
         self.llmDirectSelectedText = proxy.selectedText
       }
     } else {
+      // A context-hidden ordinary host can use the existing explicit clipboard
+      // prompt, but must never read a selection before current live verification.
+      guard self.allowsCurrentAIHostContext() else {
+        if self.allowsCurrentClipboardPresentation() {
+          self.keyboardState.llmError = .selectText
+          self.pendingManualLLMAction = (action, customPromptId)
+        }
+        return false
+      }
       guard let selected = self.textDocumentProxy.selectedText,
             !selected.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         self.keyboardState.llmError = .selectText
@@ -199,18 +208,18 @@ extension KeyboardViewController {
       UIPasteboard.general.string = result.text
       guard UIPasteboard.general.string == result.text else {
         FeatureDiagnostics.record(.aiActions, .failed)
-        self.keyboardState.showFinalOutputPreview("Copy failed. AI result remains saved.")
+        self.keyboardState.showFinalOutputPreview("Copy failed. AI result remains saved.", kind: .clipboard)
         return
       }
       guard LLMBridge.clearResult(matching: result.requestID) else {
         FeatureDiagnostics.record(.bridge, .failed)
-        self.keyboardState.showFinalOutputPreview("Result copied. Cleanup pending; retry later.")
+        self.keyboardState.showFinalOutputPreview("Result copied. Cleanup pending; retry later.", kind: .clipboard)
         return
       }
       if let deliveryID = result.sourceDeliveryID {
         TranscriptionBridge.acknowledgeDelivery(deliveryID)
       }
-      self.keyboardState.showFinalOutputPreview("Saved AI result copied. Paste where intended.")
+      self.keyboardState.showFinalOutputPreview("Saved AI result copied. Paste where intended.", kind: .clipboard)
       FeatureDiagnostics.record(.aiActions, .resumed)
       self.refreshRecoverableLLMResult()
       return
@@ -223,21 +232,36 @@ extension KeyboardViewController {
     UIPasteboard.general.string = delivery.text
     guard UIPasteboard.general.string == delivery.text else {
       FeatureDiagnostics.record(.bridge, .failed)
-      self.keyboardState.showFinalOutputPreview("Copy failed. Original dictation remains saved.")
+      self.keyboardState.showFinalOutputPreview("Copy failed. Original dictation remains saved.", kind: .clipboard)
       return
     }
     TranscriptionBridge.acknowledgeDelivery(delivery.resultID)
-    self.keyboardState.showFinalOutputPreview("Saved dictation copied. Paste where intended.")
+    self.keyboardState.showFinalOutputPreview("Saved dictation copied. Paste where intended.", kind: .clipboard)
     FeatureDiagnostics.record(.bridge, .resumed)
     self.refreshRecoverableLLMResult()
   }
 
+  // Shared live safety gate for displaying clipboard/insert notices and
+  // initiating a clipboard action. No document text or clipboard read here.
+  func allowsCurrentClipboardPresentation() -> Bool {
+    let document = self.textDocumentProxy
+    let content: UITextContentType? = document.textContentType ?? nil
+    return !self.keyboardState.requiresBasicTypingFallback
+      && !self.keyboardState.hostInputTraits.supportsSystemAutoFill
+      && document.isSecureTextEntry != true
+      && content != .password && content != .newPassword
+      && content != .oneTimeCode && content != .username
+  }
+
   func requestLLMClipboardProcessing() {
-    guard self.keyboardState.showAIButton else { return }
-    guard let pending = self.pendingManualLLMAction else {
-      self.keyboardState.llmError = .selectText
-      return
-    }
+    // A delayed tap after closing this prompt, switching fields, or beginning
+    // another action must not read the clipboard. Recheck live protected traits
+    // before accessing even explicitly requested clipboard contents.
+    guard self.keyboardState.showAIButton,
+          !self.keyboardState.isLLMProcessing,
+          case .selectText? = self.keyboardState.llmError,
+          self.allowsCurrentClipboardPresentation(),
+          let pending = self.pendingManualLLMAction else { return }
     guard self.keyboardState.hasFullAccess,
           let copied = UIPasteboard.general.string,
           !copied.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -311,8 +335,9 @@ extension KeyboardViewController {
   }
 
   private func currentLLMFieldMatches() -> Bool {
-    guard let document = self.llmDocumentIdentifier,
-          let current = self.availableDocumentIdentifier() else { return false }
+    guard self.allowsCurrentAIHostContext(),
+          self.keyboardState.llmHistoryEpoch == self.keyboardState.documentEpoch,
+          let document = self.llmDocumentIdentifier, let current = self.availableDocumentIdentifier() else { return false }
     let proxy = self.textDocumentProxy
     return current == document
       && proxy.documentContextBeforeInput == self.llmSelectionContextBefore
@@ -358,13 +383,15 @@ extension KeyboardViewController {
     if self.llmClipboardOnly {
       FeatureDiagnostics.record(.bridge, .fallback)
       UIPasteboard.general.string = result
-      self.keyboardState.showFinalOutputPreview("Rewrite copied. Paste to replace.")
+      self.keyboardState.showFinalOutputPreview("Rewrite copied. Paste to replace.", kind: .clipboard)
       self.keyboardState.clearLLMHistory()
       self.finishLLMInsertion(acknowledgeSource: true)
       return
     }
     if let originalSelection = self.llmSelectedText {
-      let matches = self.llmDocumentIdentifier != nil
+      let matches = self.allowsCurrentAIHostContext()
+        && self.keyboardState.llmHistoryEpoch == self.keyboardState.documentEpoch
+        && self.llmDocumentIdentifier != nil
         && self.availableDocumentIdentifier() == self.llmDocumentIdentifier
         && textDocumentProxy.selectedText == originalSelection
         && textDocumentProxy.documentContextBeforeInput == self.llmSelectionContextBefore
@@ -414,7 +441,7 @@ extension KeyboardViewController {
       self.keyboardState.llmHistorySuffix = kept
     }
     if self.pendingAutoActionText != nil {
-      self.keyboardState.showFinalOutputPreview(result)
+      self.keyboardState.showFinalOutputPreview(result, kind: .inserted)
     }
 
     FeatureDiagnostics.record(.bridge, .completed)
@@ -468,7 +495,7 @@ extension KeyboardViewController {
   private func navigateLLMHistory(to targetIndex: Int) {
     let currentIndex = self.keyboardState.llmHistoryIndex
     let history = self.keyboardState.llmTextHistory
-    guard let origin = self.keyboardState.llmHistoryDocumentIdentifier,
+    guard self.allowsCurrentAIHostContext(), let origin = self.keyboardState.llmHistoryDocumentIdentifier,
           self.availableDocumentIdentifier() == origin,
           self.keyboardState.llmHistoryEpoch == self.keyboardState.documentEpoch,
           history.indices.contains(currentIndex), history.indices.contains(targetIndex),

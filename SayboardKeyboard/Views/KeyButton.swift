@@ -216,7 +216,7 @@ struct ChineseInputModeKey: View {
       .accessibilityAddTraits(.isButton)
       .accessibilityLabel(Text("中文輸入：\(self.mode.title)"))
       .accessibilityValue(Text(self.locked ? "已鎖定" : "未鎖定"))
-      .accessibilityHint(Text(self.locked ? "長按解鎖" : "點按切換輸入法，長按鎖定"))
+      .accessibilityHint(Text(self.locked ? "點按解鎖" : "點按切換輸入法，長按鎖定"))
       .accessibilityAction { self.performTap() }
       .accessibilityAction(named: Text(self.locked ? "解鎖輸入法" : "鎖定輸入法")) {
         self.performToggleLock()

@@ -98,6 +98,23 @@ enum LiveDeliveryPolicy {
   }
 }
 
+/// Live source packets contain completed, non-overlapping recognition segments.
+/// The same in-memory owner may append only their exact cumulative suffix.
+struct LiveHostDraft {
+  let token: String
+  private(set) var source: String = ""
+
+  func suffix(for cumulative: String, token: String) -> String? {
+    guard token == self.token, !cumulative.isEmpty, cumulative.hasPrefix(self.source) else { return nil }
+    return String(cumulative.dropFirst(self.source.count))
+  }
+
+  mutating func confirm(_ cumulative: String, token: String) {
+    guard self.suffix(for: cumulative, token: token) != nil else { return }
+    self.source = cumulative
+  }
+}
+
 enum LiveFinalPlan: Equatable {
   case unchanged
   case append(String)

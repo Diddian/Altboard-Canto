@@ -10,7 +10,11 @@ struct LLMModelsSection: View {
       if let replaced = self.llmDownloadService.replacedByUpgrade {
         self.upgradeNotice(replaced: replaced)
       }
+      if let notice = self.llmDownloadService.selectionNotice {
+        ModelNoticeRow(text: Text(notice))
+      }
       self.languageFilterButton
+      LLMModelDiscoverySection()
       VStack(spacing: 12) {
         ForEach(variants) { variant in
           self.modelCard(for: variant, recommendation: recommendation)
@@ -18,9 +22,6 @@ struct LLMModelsSection: View {
       }
     }
     .sensoryFeedback(.selection, trigger: self.selectionHapticTrigger)
-    .onChange(of: self.llmDownloadService.selectedVariant) {
-      self.syncSelectedVariant()
-    }
     .sheet(isPresented: self.$showLanguagePicker) {
       LanguagePickerView(
         mode: .single(self.$selectedLanguageFilter),
@@ -31,20 +32,18 @@ struct LLMModelsSection: View {
 
   @EnvironmentObject private var llmDownloadService: LLMDownloadService
   @Environment(\.locale) private var locale
-  @State private var selectedVariant: LLMModelVariant?
   @State private var selectedLanguageFilter: String?
   @State private var showLanguagePicker = false
   @State private var selectionHapticTrigger = false
 
   private var recommendedVariant: LLMModelVariant {
-    if LLMDevicePolicy.usesChinese([self.selectedLanguageFilter].compactMap { $0 }) {
-      return self.llmDownloadService.recommendedHereticVariant
-    }
-    return self.llmDownloadService.recommendedVariant
+    return self.llmDownloadService.recommendedVariant(
+      for: self.selectedLanguageFilter.map { [$0] } ?? SharedSettings().textProcessingLanguages
+    )
   }
 
   private var effectiveSelectedVariant: LLMModelVariant {
-    self.selectedVariant ?? self.llmDownloadService.selectedVariant
+    self.llmDownloadService.selectedVariant
   }
 
   private var catalogVariants: [LLMModelVariant] {
@@ -173,13 +172,6 @@ struct LLMModelsSection: View {
     .buttonStyle(.plain)
   }
 
-  private func syncSelectedVariant() {
-    let current = SharedSettings().selectedLLMVariant
-    if self.selectedVariant != current {
-      self.selectedVariant = current
-    }
-  }
-
   private func sortKey(for variant: LLMModelVariant,
                        recommendation: LLMModelVariant) -> ModelListSortKey {
     let isDownloaded = self.llmDownloadService.isDownloaded(variant)
@@ -189,7 +181,16 @@ struct LLMModelsSection: View {
       isSupported: variant.isSupportedOnCurrentDevice,
       isRecommended: variant == recommendation,
       catalogRank: variant.catalogRank,
+      languageCoverage: ModelLanguageCoverage(requested: self.selectedLanguageFilter.map { [$0] }
+        ?? SharedSettings().textProcessingLanguages).score(supported: variant.supportedLanguages)
     )
+  }
+
+  private func canOfferUpdate(for installed: LLMModelVariant) -> Bool {
+    guard self.llmDownloadService.isDownloaded(installed), let successor = installed.successor,
+          successor.isSupportedOnCurrentDevice else { return false }
+    if case .notDownloaded = self.llmDownloadService.state(for: successor) { return true }
+    return false
   }
 
   private func modelCard(for variant: LLMModelVariant,
@@ -203,9 +204,7 @@ struct LLMModelsSection: View {
       isActive: isActive,
       downloadState: downloadState,
       onSelect: {
-        self.selectionHapticTrigger.toggle()
-        self.selectedVariant = variant
-        self.llmDownloadService.selectVariant(variant)
+        if self.llmDownloadService.selectVariant(variant) { self.selectionHapticTrigger.toggle() }
       },
       onDownload: {
         self.llmDownloadService.startDownload(variant: variant)
@@ -219,8 +218,9 @@ struct LLMModelsSection: View {
       },
       onRemove: {
         self.llmDownloadService.deleteModel(variant: variant)
-        self.syncSelectedVariant()
       },
+      updateAvailable: self.canOfferUpdate(for: variant),
+      onUpdate: { self.llmDownloadService.requestValidatedUpdate(from: variant) }
     )
     .equatable()
   }

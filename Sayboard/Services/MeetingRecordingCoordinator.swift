@@ -51,7 +51,8 @@ struct MeetingRecord: Codable, Identifiable {
       configuration: MeetingTranslationPolicy.configurationKey(
         target: options.target.rawValue, customLanguage: options.customLanguage,
         register: options.register.rawValue, cleanupEnabled: options.cleanupEnabled,
-        punctuationEnabled: options.punctuationEnabled
+        punctuationEnabled: options.punctuationEnabled,
+        punctuationLanguagesWithoutMarks: options.punctuationLanguagesWithoutMarks
       ),
       language: PreferredVoiceLanguages.currentCode(target: options.target, custom: options.customLanguage)
     )

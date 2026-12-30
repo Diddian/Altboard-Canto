@@ -51,6 +51,18 @@ struct KeyboardInputSetupView: View {
 
   @AppStorage(SharedKey.keyboardChineseInputModeCycle, store: UserDefaults(suiteName: AppGroup.identifier))
   private var modeCycleRaw = ChineseInputMode.defaultCycleRaw
+  @AppStorage(SharedKey.keyboardRomanizationScheme, store: UserDefaults(suiteName: AppGroup.identifier))
+  private var romanizationRaw = CantoneseRomanizationScheme.jyutping.rawValue
+
+  private var selectedRomanization: Binding<CantoneseRomanizationScheme> {
+    Binding(get: { CantoneseRomanizationScheme.stored(self.romanizationRaw).visibleInputPreference },
+      set: { choice in
+        guard CantoneseRomanizationScheme.selectablePreferences.contains(choice),
+              choice != CantoneseRomanizationScheme.stored(self.romanizationRaw).visibleInputPreference else { return }
+        self.romanizationRaw = choice.rawValue
+        SharedSettings().synchronize()
+      })
+  }
 
   private var enabledModes: [ChineseInputMode] {
     ChineseInputMode.cycleModes(self.modeCycleRaw)
@@ -85,7 +97,7 @@ struct KeyboardInputSetupView: View {
     ScrollView {
       KeyboardInputSetupOptions(selection: self.$selection, mode: self.selectedMethod,
                                 enabledModes: self.enabledModes, methodLocked: self.$methodLocked,
-                                onChangeCycle: self.changeCycle)
+                                onChangeCycle: self.changeCycle, romanizationPreference: self.selectedRomanization)
         .padding(16)
     }
     .background(Color(.systemGroupedBackground))
@@ -102,7 +114,7 @@ struct KeyboardInputSetupView: View {
 }
 
 private struct KeyboardInputSetupSelection: Equatable {
-  var languages = SharedSettings().preferredTypingLanguages
+  var languages = SharedSettings().preferredTypingLanguageIdentifiers
   var enabledModes = ChineseInputMode.cycleModes(
     SharedSettings().defaults.string(forKey: SharedKey.keyboardChineseInputModeCycle)
       ?? ChineseInputMode.defaultCycleRaw
@@ -118,7 +130,7 @@ private struct KeyboardInputSetupSelection: Equatable {
 
   func saveForOnboarding(writeMethod: Bool) {
     let settings = SharedSettings()
-    settings.preferredTypingLanguages = self.languages
+    settings.preferredTypingLanguageIdentifiers = self.languages
     if writeMethod { settings.defaults.set(self.mode.rawValue, forKey: SharedKey.keyboardChineseInputMode) }
     settings.keyboardLetterArrangement = self.arrangement
     settings.synchronize()
@@ -129,7 +141,7 @@ private struct KeyboardInputSetupSelection: Equatable {
   /// from this form when the user changes languages or keyboard letter order.
   func saveNonMethodChanges(from previous: Self) {
     let settings = SharedSettings()
-    if self.languages != previous.languages { settings.preferredTypingLanguages = self.languages }
+    if self.languages != previous.languages { settings.preferredTypingLanguageIdentifiers = self.languages }
     if self.arrangement != previous.arrangement {
       settings.keyboardLetterArrangement = self.arrangement
     }
@@ -144,12 +156,15 @@ private struct KeyboardInputSetupOptions: View {
   let enabledModes: [ChineseInputMode]
   var methodLocked: Binding<Bool>? = nil
   var onChangeCycle: ((ChineseInputMode, Bool) -> Void)? = nil
+  var romanizationPreference: Binding<CantoneseRomanizationScheme>? = nil
 
   private var otherDictionaries: [String] {
-    let codes = LatinWordSuggestionPolicy.preferredCodes(UITextChecker.availableLanguages)
-    return LanguagePriority.typingCodes(codes + self.selection.languages)
-      .filter { !KeyboardSetupPolicy.coreLanguages.contains($0) }
-      .sorted { self.languageName($0) < self.languageName($1) }
+    let ids = LanguagePriority.typingIdentifiers(UITextChecker.availableLanguages + self.selection.languages)
+    return ids.filter {
+      !KeyboardSetupPolicy.coreLanguages.contains($0)
+        && LanguagePriority.code($0) != "yue"
+        && (LanguagePriority.code($0) != "zh" || self.selection.languages.contains($0))
+    }.sorted { self.languageName($0) < self.languageName($1) }
   }
 
   var body: some View {
@@ -168,15 +183,34 @@ private struct KeyboardInputSetupOptions: View {
               Text("More spelling dictionaries", tableName: "KeyboardSetup")
             }
           }
+          Text("Device spelling dictionaries do not add a new script keyboard. Mandarin Traditional / Simplified remains available for speech and written output; this app does not yet include Mandarin Pinyin typing.")
+            .font(.footnote).foregroundStyle(.secondary)
+          if self.selection.languages.count > 1 {
+            Divider()
+            self.priorityRows
+          }
         }
         .padding(16)
       }
-      if !InputMethodCatalog.available(for: self.selection.languages).isEmpty {
+      if !InputMethodCatalog.available(for: LanguagePriority.typingCodes(self.selection.languages)).isEmpty {
         OnboardingCard {
           VStack(alignment: .leading, spacing: 12) {
             Text("How do you type Chinese?", tableName: "KeyboardSetup").font(.headline)
             ForEach(self.enabledModes, id: \.self) { mode in
               self.methodRow(mode)
+            }
+            if let romanizationPreference = self.romanizationPreference,
+               self.enabledModes.contains(.phonetic) {
+              Divider()
+              Picker(selection: romanizationPreference) {
+                Text("Hybrid (adaptive)", tableName: "KeyboardSetup").tag(CantoneseRomanizationScheme.jyutping)
+                Text("NewYale · 新耶魯", tableName: "KeyboardSetup").tag(CantoneseRomanizationScheme.newYale)
+              } label: {
+                Text("Cantonese spelling preference", tableName: "KeyboardSetup")
+              }
+              .pickerStyle(.menu)
+              Text("NewYale prioritizes its spellings while keeping other accepted spellings and learned choices.", tableName: "KeyboardSetup")
+                .font(.footnote).foregroundStyle(.secondary)
             }
             if let onChangeCycle = self.onChangeCycle {
               DisclosureGroup {
@@ -202,8 +236,7 @@ private struct KeyboardInputSetupOptions: View {
               Toggle(isOn: methodLocked) {
                 Text("Lock Cantonese input method", tableName: "KeyboardSetup")
               }
-              .accessibilityHint(Text("Hold the input method key on the keyboard to unlock it.",
-                                      tableName: "KeyboardSetup"))
+              .accessibilityHint(Text("Tap the input method key once to unlock it.", tableName: "KeyboardSetup"))
             }
             self.discovery
           }
@@ -291,14 +324,28 @@ private struct KeyboardInputSetupOptions: View {
     .accessibilityAddTraits(isSelected ? .isSelected : [])
   }
 
+  private func matchesSelection(_ selected: String, language: String) -> Bool {
+    KeyboardSetupPolicy.coreLanguages.contains(language)
+      ? LanguagePriority.code(selected) == language : selected == language
+  }
+
   private func binding(for language: String) -> Binding<Bool> {
     Binding(
-      get: { self.selection.languages.contains(language) },
+      get: { self.selection.languages.contains { self.matchesSelection($0, language: language) } },
       set: { enabled in
         if enabled {
-          if !self.selection.languages.contains(language) { self.selection.languages.append(language) }
-        } else if self.selection.languages.count > 1 {
-          self.selection.languages.removeAll { $0 == language }
+          guard !self.selection.languages.contains(where: { self.matchesSelection($0, language: language) })
+          else { return }
+          let family = LanguagePriority.code(language)
+          // Choosing a region replaces a generic family at the same priority.
+          if language != family, let existing = self.selection.languages.firstIndex(of: family) {
+            self.selection.languages[existing] = language
+          } else {
+            self.selection.languages.append(language)
+          }
+        } else {
+          let remaining = self.selection.languages.filter { !self.matchesSelection($0, language: language) }
+          if !remaining.isEmpty { self.selection.languages = remaining }
         }
       }
     )
@@ -306,13 +353,63 @@ private struct KeyboardInputSetupOptions: View {
 
   private func languageToggle(_ language: String) -> some View {
     Toggle(isOn: self.binding(for: language)) {
-      Text(verbatim: self.languageName(language))
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: self.languageName(language))
+        if KeyboardSetupPolicy.capability(for: language) == .voiceOutputOnly {
+          Text("Voice / output only").font(.caption).foregroundStyle(.secondary)
+        } else if KeyboardSetupPolicy.capability(for: language) == .deviceDictionary {
+          Text("Device spelling dictionary").font(.caption).foregroundStyle(.secondary)
+        }
+      }
     }
-    .disabled(self.selection.languages == [language])
+    .disabled(!self.selection.languages.isEmpty
+      && self.selection.languages.allSatisfy { self.matchesSelection($0, language: language) })
+  }
+
+  private var priorityRows: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("Typing suggestion priority").font(.subheadline.weight(.semibold))
+      ForEach(self.selection.languages, id: \.self) { language in
+        if let index = self.selection.languages.firstIndex(of: language) {
+          HStack(spacing: 4) {
+            Text(verbatim: "\(index + 1). \(self.languageName(language))")
+              .font(.subheadline)
+            Spacer()
+            Button {
+              self.movePriority(language, by: -1)
+            } label: {
+              Image(systemName: "chevron.up").frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(index == 0)
+            .accessibilityLabel("Move \(self.languageName(language)) earlier")
+            Button {
+              self.movePriority(language, by: 1)
+            } label: {
+              Image(systemName: "chevron.down").frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(index == self.selection.languages.count - 1)
+            .accessibilityLabel("Move \(self.languageName(language)) later")
+          }
+        }
+      }
+    }
+  }
+
+  private func movePriority(_ language: String, by offset: Int) {
+    guard let index = self.selection.languages.firstIndex(of: language),
+          self.selection.languages.indices.contains(index + offset) else { return }
+    self.selection.languages.swapAt(index, index + offset)
   }
 
   private func languageName(_ language: String) -> String {
-    SpeechLanguageNames.name(for: language)
+    let family = LanguagePriority.code(language)
+    if language != family && family != "yue" && family != "zh" {
+      let locale = Locale(identifier: language)
+      return locale.localizedString(forIdentifier: language) ?? SpeechLanguageNames.name(for: language)
+    }
+    return SpeechLanguageNames.name(for: language)
   }
 
   private func methodName(_ mode: ChineseInputMode) -> LocalizedStringKey {

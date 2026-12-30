@@ -34,13 +34,25 @@ enum LatinWordSuggestionPolicy {
   }
 
   static func checkerLocales(preferred: [String], available: [String]) -> [CheckerLocale] {
-    let codes = preferredCodes(preferred)
+    let ids = LanguagePriority.typingIdentifiers(preferred).filter {
+      !["zh", "yue"].contains(LanguagePriority.code($0))
+    }
+    let installed = available.map { identifier in
+      (identifier: identifier, normalized: LanguagePriority.typingIdentifiers([identifier]).first,
+       family: LanguagePriority.code(identifier))
+    }
+    var seen = Set<String>()
     var resolved = [CheckerLocale]()
-    for code in codes {
-      if let identifier = available.first(where: { candidate in
-        let lower = candidate.lowercased()
-        return lower == code || lower.hasPrefix(code + "_") || lower.hasPrefix(code + "-")
-      }) {
+    for requested in ids {
+      let code = LanguagePriority.code(requested)
+      // A bare family is a fallback, not an instruction to override a
+      // selected exact regional dictionary in that same language.
+      if requested == code && ids.contains(where: {
+        $0 != code && LanguagePriority.code($0) == code
+      }) { continue }
+      let exact = installed.first { $0.normalized == requested }
+      let fallback = installed.first { $0.family == code }
+      if let identifier = (exact ?? fallback)?.identifier, seen.insert(identifier).inserted {
         resolved.append(CheckerLocale(preference: code, identifier: identifier))
       }
     }
@@ -55,7 +67,8 @@ enum LatinWordSuggestionPolicy {
     let word = String(characters.reversed())
     guard (2...32).contains(word.count),
           let first = word.first, let last = word.last,
-          isLatinLetter(first), isLatinLetter(last) else { return nil }
+          isLatinLetter(first), isLatinLetter(last),
+          context.dropLast(word.count).last.map(isNonHanAlphabetic) != true else { return nil }
     return word
   }
 
@@ -78,7 +91,7 @@ enum LatinWordSuggestionPolicy {
     else { return false }
     let joiners = "@#_-/\\.'’+:"
     func joinsWord(_ character: Character) -> Bool {
-      character.isNumber || isLatinLetter(character) || joiners.contains(character)
+      character.isNumber || isNonHanAlphabetic(character) || joiners.contains(character)
     }
     if before.dropLast(typed.count).last.map(joinsWord) == true { return false }
     guard let after, let next = after.first else { return true }
@@ -197,14 +210,38 @@ enum LatinWordSuggestionPolicy {
     return true
   }
 
+  /// Whole grapheme, not a byte or partial Unicode scalar. Canonical decomposition
+  /// is used for classification only; trailingWord returns the literal host text.
   static func isLatinLetter(_ character: Character) -> Bool {
-    !character.unicodeScalars.isEmpty && character.unicodeScalars.allSatisfy { scalar in
+    guard character.isLetter else { return false }
+    let scalars = String(character).decomposedStringWithCanonicalMapping.unicodeScalars
+    guard let base = scalars.first, base.properties.isAlphabetic else { return false }
+    func latinBase(_ scalar: Unicode.Scalar) -> Bool {
       switch scalar.value {
       case 0x0041...0x005A, 0x0061...0x007A, 0x00C0...0x024F,
-           0x0300...0x036F: return true
+           0x1D00...0x1DBF, 0x1E00...0x1EFF, 0x2C60...0x2C7F,
+           0xA720...0xA7FF, 0xAB30...0xAB6F, 0x10780...0x107BF,
+           0x1DF00...0x1DFFF:
+        return scalar.properties.isAlphabetic
       default: return false
       }
     }
+    return latinBase(base) && scalars.dropFirst().allSatisfy { scalar in
+      switch scalar.properties.generalCategory {
+      case .nonspacingMark, .spacingMark, .enclosingMark: return true
+      default: return latinBase(scalar)
+      }
+    }
+  }
+
+  /// Mixed Cantonese/Latin without spaces is supported; other adjacent scripts
+  /// can be part of a larger identifier and therefore prohibit replacement.
+  static func isNonHanAlphabetic(_ character: Character) -> Bool {
+    guard character.isLetter, let value = character.unicodeScalars.first?.value else { return false }
+    switch value {
+    case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x323AF:
+      return false
+    default: return true
+    }
   }
 }
-

@@ -1,0 +1,70 @@
+# alias	word	canonical reading	source	penalty
+# Owner examples and narrowly reviewed English-sound spellings; candidates only.
+bae	俾	bei2	kongish-owner	20
+bay	俾	bei2	kongish-reviewed	30
+mooi	妹	mui6	kongish-owner	20
+dough	都	dou1	kongish-owner	20
+day	哋	dei6	kongish-owner	20
+wooe	會	wui5	kongish-owner	25
+wooe	會	wui6	kongish-owner	30
+deem	點	dim2	kongish-owner	20
+duck	得	dak1	kongish-owner	20
+gun	緊	gan2	kongish-owner	20
+g	知	zi1	kongish-context	100
+mg	唔知	m4 zi1	kongish-context	105
+m	唔	m4	kongish-owner	5
+le	呢	ne1	kongish-owner	20
+lei	你	nei5	kongish-owner	15
+meng	明	ming4	kongish-owner	25
+hor	可	ho2	kongish-owner	20
+chai	齊	cai4	kongish-owner	20
+gum	咁	gam2	kongish-owner	15
+gum	咁	gam3	kongish-owner	20
+goh	個	go3	kongish-reviewed	20
+gor	個	go3	kongish-owner	20
+doh	多	do1	kongish-owner	15
+ah	吖	aa1	kongish-owner	15
+ma	嘛	maa3	kongish-owner	15
+meen	面	min6	kongish-owner	20
+wan	搵	wan2	kongish-owner	10
+won	搵	wan2	kongish-owner	25
+jor	咗	zo2	kongish-owner	20
+seen	先	sin1	kongish-owner	20
+hoi	開	hoi1	kongish-reviewed	15
+high	係	hai6	kongish-reviewed	35
+sick	食	sik6	kongish-reviewed	35
+arm	啱	ngaam1	kongish-reviewed	35
+neigh	你	nei5	kongish-reviewed	35
+tst	尖沙咀	zim1 saa1 zeoi2	keykey-shorthand-reviewed	15
+jsj	尖沙咀	zim1 saa1 zeoi2	keykey-shorthand-reviewed	25
+jhy	張學友	zoeng1 hok6 jau5	keykey-shorthand-reviewed	25
+psth	平心靜氣	ping4 sam1 zing6 hei3	keykey-shorthand-reviewed	25
+# Short contextual chunks evidenced by actual owner/heritage speaker use.
+juksing	竹昇	zuk1 sing1	kongish-owner	15
+juksingzai	竹昇仔	zuk1 sing1 zai2	kongish-owner	15
+juksingmooi	竹昇妹	zuk1 sing1 mui1	kongish-owner	15
+juk	竹	zuk1	kongish-owner	25
+sing	昇	sing1	kongish-owner	30
+meye	咩嘢	me1 je5	kongish-owner	15
+sikyung	識用	sik1 jung6	kongish-owner	15
+segun	寫緊	se2 gan2	kongish-owner	15
+ahma	吖嘛	aa1 maa3	kongish-owner	10
+ama	吖嘛	aa1 maa3	kongish-owner	15
+ahhor	呀呵	aa4 ho1	kongish-owner	25
+hagor	下個	haa6 go3	kongish-owner	15
+soengda	想打	soeng2 daa2	kongish-reviewed	20
+ngosam	我心	ngo5 sam1	kongish-reviewed	25
+# Additional short, verified owner conventions; candidate-only, no full sentence shortcuts.
+mghai	唔係	m4 hai6	kongish-owner	15
+mhai	唔係	m4 hai6	kongish-owner	15
+nghai	唔係	m4 hai6	kongish-owner	15
+gumdou	咁都	gam3 dou1	kongish-owner	20
+cls	痴撚線	ci1 lan2 sin3	kongish-owner	25
+cls	癡撚線	ci1 lan2 sin3	kongish-reviewed	35
+chi	痴	ci1	kongish-owner	20
+wa	嘩	waa1	kongish-owner	20
+hongkong	香港	hoeng1 gong2	kongish-reviewed	30
+gumlan	咁撚	gam2 lan2	kongish-owner	20
+daji	打字	daa2 zi6	kongish-owner	20
+chisin	痴線	ci1 sin3	kongish-owner	20
+chisin	癡線	ci1 sin3	kongish-reviewed	30

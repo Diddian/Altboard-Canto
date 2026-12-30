@@ -19,7 +19,7 @@ class LatinPresentation(unittest.TestCase):
         self.assertIn(".disabled(explicitAnchor == nil)",grid)
     def test_capture_is_not_mic_state_and_commit_requires_active_window(self):
         host=read("SayboardKeyboard/KeyboardViewController.swift")
-        capture=host.split("private func currentExplicitLatinAnchor(",1)[1].split("private func makeKeyboardProxy",1)[0]
+        capture=host.split("private func currentExplicitLatinAnchor(",1)[1].split("private func localLatinOwner",1)[0]
         self.assertNotIn("dictationStartupVisible",capture)
         self.assertNotIn("window != nil",capture)
         mutation=host.split("replaceExplicitLatinWord:",1)[1].split("hongKongShorthand:",1)[0]

@@ -79,6 +79,14 @@ final class LLMProcessingCoordinator: ObservableObject {
     return output
   }
 
+  private func renderVoicePunctuation(_ text: String, options: VoiceOutputConfiguration,
+                                      sourceLanguage: String? = nil) -> String {
+    VoicePunctuationPolicy.render(text, enabled: options.punctuationEnabled,
+      overrides: options.punctuationLanguagesWithoutMarks,
+      language: VoicePunctuationPolicy.outputLanguage(target: options.target.rawValue,
+        customLanguage: options.customLanguage, originalLanguage: sourceLanguage))
+  }
+
   func processConversationTurn(
     _ source: String, options: VoiceOutputConfiguration,
     sourceLanguage: String? = nil, isRetranslation: Bool = false,
@@ -86,7 +94,7 @@ final class LLMProcessingCoordinator: ObservableObject {
   ) async -> String? {
     guard !source.isEmpty, !Task.isCancelled else { return nil }
     if options.target == .original && !options.needsLLM {
-      onCleaned(VoicePunctuationPolicy.render(source, enabled: options.punctuationEnabled))
+      onCleaned(self.renderVoicePunctuation(source, options: options, sourceLanguage: sourceLanguage))
       return nil
     }
     self.lastVoiceOutputIssue = nil
@@ -104,11 +112,11 @@ final class LLMProcessingCoordinator: ObservableObject {
         let cleaned = await self.processVoiceChunks(source, options: options)
         guard !Task.isCancelled else { return nil }
         if let cleaned, !cleaned.isEmpty {
-          onCleaned(VoicePunctuationPolicy.render(cleaned, enabled: options.punctuationEnabled))
+          onCleaned(self.renderVoicePunctuation(cleaned, options: options, sourceLanguage: sourceLanguage))
           FeatureDiagnostics.record(.speechFinalization, .completed,
             durationMs: Int((CFAbsoluteTimeGetCurrent() - cleanedStarted) * 1_000))
         } else {
-          onCleaned(VoicePunctuationPolicy.render(source, enabled: options.punctuationEnabled))
+          onCleaned(self.renderVoicePunctuation(source, options: options, sourceLanguage: sourceLanguage))
           FeatureDiagnostics.record(.speechFinalization, .fallback)
         }
       } else {
@@ -138,7 +146,7 @@ final class LLMProcessingCoordinator: ObservableObject {
       )
     }
     return translation.map {
-      VoicePunctuationPolicy.render($0, enabled: options.punctuationEnabled)
+      self.renderVoicePunctuation($0, options: options, sourceLanguage: sourceLanguage)
     }
   }
 
@@ -217,7 +225,10 @@ final class LLMProcessingCoordinator: ObservableObject {
         return false
       }
       let displayed = VoicePunctuationPolicy.render(
-        translated, enabled: options.punctuationEnabled
+        translated, enabled: options.punctuationEnabled,
+        overrides: options.punctuationLanguagesWithoutMarks,
+        language: VoicePunctuationPolicy.outputLanguage(target: options.target.rawValue,
+          customLanguage: options.customLanguage, originalLanguage: nil)
       )
       guard !Task.isCancelled, onTranslated(current + 1, displayed) else {
         if !Task.isCancelled {
@@ -586,9 +597,23 @@ final class LLMProcessingCoordinator: ObservableObject {
     }
 
     if let result, !result.isEmpty {
-      let finalResult = self.styled(
+      let styledResult = self.styled(
         result, action: validated.request.action, host: stylingHost, settings: settings
       )
+      // Apply explicitly chosen voice-language punctuation to a postprocessing
+      // request only when it owns a dictation delivery, never manual host edits.
+      let finalResult: String
+      if validated.request.sourceDeliveryID != nil,
+         let overrides = settings.voiceOutputConfiguration.punctuationLanguagesWithoutMarks {
+        let language = VoicePunctuationPolicy.outputLanguage(
+          target: validated.request.translationTarget ?? "original",
+          customLanguage: validated.request.customTranslationLanguage ?? "",
+          originalLanguage: validated.request.language)
+        finalResult = VoicePunctuationPolicy.render(styledResult, enabled: true,
+          overrides: overrides, language: language)
+      } else {
+        finalResult = styledResult
+      }
       // Check the live request and cancellation before the irreversible App Group write.
       guard LLMOperationPolicy.canPublish(
         requestID: validated.request.requestID,

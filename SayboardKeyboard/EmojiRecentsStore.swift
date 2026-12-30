@@ -8,6 +8,25 @@ struct EmojiRecentsStore {
   let defaults: UserDefaults?
   let initial: [String]
 
+  /// Fixed presentation identity for one mounted picker. Persistence can change
+  /// independently; confirmed removals leave their slot empty until reopening.
+  struct MountedPage {
+    let entries: [String]
+    private(set) var removed = Set<String>()
+
+    init(_ entries: [String]) { self.entries = entries }
+
+    func contains(_ emoji: String) -> Bool {
+      entries.contains(emoji) && !removed.contains(emoji)
+    }
+
+    mutating func remove(_ emoji: String) {
+      if contains(emoji) { removed.insert(emoji) }
+    }
+
+    var isEmpty: Bool { entries.allSatisfy { removed.contains($0) } }
+  }
+
   /// Recent sequences are identity keys, including tone and ZWJ. Only
   /// category/search glyphs are resolved through the preferred skin tone.
   static func presentationGlyph(_ stored: String, isRecent: Bool,

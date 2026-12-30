@@ -3,6 +3,19 @@ import Foundation
 enum KeyboardSetupPolicy {
   static let coreLanguages = ["yue", "en", "de"]
 
+  enum Capability: Equatable {
+    case cantoneseMethods, latinKeyboard, deviceDictionary, voiceOutputOnly
+  }
+
+  static func capability(for identifier: String) -> Capability {
+    switch LanguagePriority.code(identifier) {
+    case "yue": return .cantoneseMethods
+    case "en", "de": return .latinKeyboard
+    case "zh": return .voiceOutputOnly
+    default: return .deviceDictionary
+    }
+  }
+
   static func example(for mode: ChineseInputMode) -> String {
     switch mode {
     case .phonetic: "nei5 → 你"

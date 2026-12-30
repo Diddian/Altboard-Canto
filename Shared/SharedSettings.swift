@@ -227,22 +227,29 @@ struct SharedSettings {
     }
     nonmutating set {
       if defaults.object(forKey: SharedKey.preferredTypingLanguages) == nil {
-        defaults.set(LanguagePriority.typingCodes(self.preferredSpokenLanguages),
+        defaults.set(LanguagePriority.typingIdentifiers(self.preferredSpokenLanguages),
           forKey: SharedKey.preferredTypingLanguages)
       }
       defaults.set(PreferredVoiceLanguages.normalized(newValue), forKey: SharedKey.preferredSpokenLanguages)
     }
   }
 
-  var preferredTypingLanguages: [String] {
+  // The existing App Group key remains the sole owner. Legacy builds still
+  // see valid language tags and can project them to their original families.
+  var preferredTypingLanguageIdentifiers: [String] {
     get {
-      guard let stored = defaults.stringArray(forKey: SharedKey.preferredTypingLanguages)
-      else { return LanguagePriority.typingCodes(self.preferredSpokenLanguages) }
-      return LanguagePriority.typingCodes(stored)
+      let stored = defaults.stringArray(forKey: SharedKey.preferredTypingLanguages)
+        ?? self.preferredSpokenLanguages
+      return LanguagePriority.typingIdentifiers(stored)
     }
     nonmutating set {
-      defaults.set(LanguagePriority.typingCodes(newValue), forKey: SharedKey.preferredTypingLanguages)
+      defaults.set(LanguagePriority.typingIdentifiers(newValue), forKey: SharedKey.preferredTypingLanguages)
     }
+  }
+
+  var preferredTypingLanguages: [String] {
+    get { LanguagePriority.typingCodes(self.preferredTypingLanguageIdentifiers) }
+    nonmutating set { self.preferredTypingLanguageIdentifiers = newValue }
   }
 
   var hasUsableModel: Bool {
@@ -387,10 +394,7 @@ struct SharedSettings {
   }
 
   var keyboardRomanizationScheme: CantoneseRomanizationScheme {
-    get {
-      guard let value = defaults.string(forKey: SharedKey.keyboardRomanizationScheme) else { return .jyutping }
-      return CantoneseRomanizationScheme(rawValue: value) ?? .jyutping
-    }
+    get { CantoneseRomanizationScheme.stored(defaults.string(forKey: SharedKey.keyboardRomanizationScheme)) }
     nonmutating set { defaults.set(newValue.rawValue, forKey: SharedKey.keyboardRomanizationScheme) }
   }
 
@@ -466,7 +470,8 @@ struct SharedSettings {
       target: self.voiceOutputTarget,
       register: self.voiceOutputRegister,
       customLanguage: self.voiceCustomLanguage,
-      punctuationEnabled: self.voicePunctuationEnabled
+      punctuationEnabled: self.voicePunctuationEnabled,
+      punctuationLanguagesWithoutMarks: VoicePunctuationPolicy.decodeOverrides(defaults.string(forKey: SharedKey.voicePunctuationOverrides))
     )
   }
 

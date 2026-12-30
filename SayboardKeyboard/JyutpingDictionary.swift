@@ -1,11 +1,15 @@
 import Foundation
 import SQLite3
 
-struct JyutpingCandidate: Identifiable, Equatable, ConfirmedChoiceLearning.RankedWord {
+struct JyutpingCandidate: Identifiable, Equatable, Sendable, ConfirmedChoiceLearning.RankedWord {
   let text: String
   let romanization: String
   let pronunciationMask: Int
   var requiresSelection = false
+  var isLiteralPreservation = false
+  var isExpressive = false
+  var isLongPhrase = false
+  var isPartialLongPhrase = false
 
   init(text: String, romanization: String, pronunciationMask: Int = 0) {
     self.text = text
@@ -30,13 +34,25 @@ struct JyutpingCandidate: Identifiable, Equatable, ConfirmedChoiceLearning.Ranke
   }
 }
 
-@MainActor
+// Non-Sendable reader; exactly one instance per isolation owner. UI access
+// remains main-actor isolated; background work never touches this instance.
 final class JyutpingDictionary {
-  static let shared = JyutpingDictionary()
+  @MainActor static let shared = JyutpingDictionary()
 
   private var database: OpaquePointer?
   private let statementCache = DictionaryStatementCache()
   private var pronunciationLookupAvailable = false
+  private var mixedAliasAvailable = false
+  private lazy var mixedAliasKeys: Set<String> = {
+    guard self.mixedAliasAvailable, let db = self.database else { return [] }
+    return self.statementCache.withStatement(db, sql: "SELECT DISTINCT alias FROM phonetic_aliases") { stmt in
+      var keys = Set<String>()
+      while sqlite3_step(stmt) == SQLITE_ROW, let text = sqlite3_column_text(stmt, 0) {
+        keys.insert(String(cString: text))
+      }
+      return keys
+    } ?? []
+  }()
   private var personalSpellingData: Data?
   private var personalSpellingSnapshot = CantonesePersonalSpelling.Snapshot.empty
   private var personalPhraseIndex = CantonesePersonalSpelling.PhraseIndex([])
@@ -78,8 +94,8 @@ final class JyutpingDictionary {
   private let memoryKey = CantoneseSchemePreference.candidateStorageKey
   private let schemeKey = CantoneseSchemePreference.preferenceStorageKey
 
-  private init() {
-    self.defaults?.set(false, forKey: "canto.ime.offlineDictionaryReady")
+  fileprivate init(reportsReadiness: Bool = true) {
+    if reportsReadiness { self.defaults?.set(false, forKey: "canto.ime.offlineDictionaryReady") }
     guard let url = Bundle.main.url(forResource: "jyutping", withExtension: "sqlite3") else {
       DiagnosticLog.write("jyutping: offline dictionary resource missing")
       FeatureDiagnostics.record(.cantonesePronunciation, .unavailable)
@@ -103,10 +119,13 @@ final class JyutpingDictionary {
         handle, Self.pronunciationLookup, -1, &pronunciationProbe, nil
       ) == SQLITE_OK
       _ = sqlite3_finalize(pronunciationProbe)
+      var aliasProbe: OpaquePointer?
+      self.mixedAliasAvailable = sqlite3_prepare_v2(handle, "SELECT 1 FROM phonetic_aliases LIMIT 1", -1, &aliasProbe, nil) == SQLITE_OK
+      _ = sqlite3_finalize(aliasProbe)
       FeatureDiagnostics.record(
         .cantonesePronunciation, self.pronunciationLookupAvailable ? .ready : .unavailable
       )
-      self.defaults?.set(true, forKey: "canto.ime.offlineDictionaryReady")
+      if reportsReadiness { self.defaults?.set(true, forKey: "canto.ime.offlineDictionaryReady") }
     } else {
       sqlite3_close_v2(handle)
       DiagnosticLog.write("jyutping: failed to open offline dictionary")
@@ -116,11 +135,26 @@ final class JyutpingDictionary {
 
   var isAvailable: Bool { self.database != nil }
 
+  private var storedRomanizationScheme: CantoneseRomanizationScheme {
+    CantoneseRomanizationScheme.stored(self.defaults?.string(forKey: SharedKey.keyboardRomanizationScheme))
+  }
+
   func candidates(
     for rawInput: String,
-    scheme: CantoneseRomanizationScheme = .jyutping,
-    limit: Int = 12
+    scheme: CantoneseRomanizationScheme? = nil,
+    limit: Int = 12,
+    recognizesLatin: (String) -> Bool = { _ in false }, includeMixed: Bool = true
   ) -> [JyutpingCandidate] {
+    let selectedScheme = scheme ?? self.storedRomanizationScheme
+    if includeMixed, rawInput.count > 96 {
+      return self.longSentenceCandidates(for: rawInput, limit: limit,
+        scheme: selectedScheme, recognizesLatin: recognizesLatin)
+    }
+    if includeMixed, let expressive = self.expressiveCandidates(for: rawInput, limit: limit,
+      scheme: selectedScheme, recognizesLatin: recognizesLatin) { return expressive }
+    if includeMixed, rawInput.contains(" "), self.mixedAliasAvailable {
+      return self.mixedSentenceCandidates(for: rawInput, limit: limit, scheme: selectedScheme, recognizesLatin: recognizesLatin)
+    }
     let input = rawInput.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
     guard self.database != nil, !input.isEmpty, input.count <= 96 else { return [] }
     let hasTone = input.contains(where: \.isNumber)
@@ -144,7 +178,6 @@ final class JyutpingDictionary {
       gatherCandidates(self.query(sql, argument: argument, limit: queryLimit), rank: rank)
     }
 
-    _ = scheme
     if hasTone {
       gather("SELECT word,romanization FROM entries WHERE compact=? ORDER BY priority LIMIT ?", input, rank: 0)
       gatherCandidates(self.prefixCandidates(for: input, column: "compact", limit: queryLimit), rank: 2)
@@ -285,6 +318,56 @@ final class JyutpingDictionary {
       let preferences = self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:]
       let promote = CantoneseSchemePreference.prefersColloquialNg(preferences)
       ordered.insert(negative, at: min(promote ? 0 : 1, ordered.count))
+    }
+    if includeMixed, !hasTone, self.mixedAliasAvailable, rawInput.allSatisfy({ $0.isASCII && $0.isLetter }),
+       !["ff", "gg"].contains(input), (2...60).contains(input.count),
+       ordered.count < boundedLimit || selectedScheme.prefersNewYaleAliases {
+      let preferNewYale = selectedScheme.prefersNewYaleAliases
+      let pieces = self.mixedChoices(input, preferNewYale: preferNewYale, confirmed: counts)
+      var imported = pieces.filter {
+        ($0.imported || (preferNewYale && $0.formalTier != nil)) && !$0.contextOnly
+      }.map { piece -> JyutpingCandidate in
+        var candidate = JyutpingCandidate(text: piece.text, romanization: piece.romanization)
+        candidate.requiresSelection = true
+        return candidate
+      }
+      let legacyExact = exactSyllables > 0
+      if !legacyExact, input.count >= 6 {
+        imported += self.mixedSentenceCandidates(for: input, limit: 12, scheme: selectedScheme)
+      }
+      var seen = Set(ordered.map(\.text))
+      imported = imported.filter { seen.insert($0.text).inserted }
+      // Hybrid preserves established candidates. Only the explicit preference
+      // can use the formal source prior; no other imported alias is promoted.
+      let insertion = min(12, ordered.count)
+      ordered.insert(contentsOf: imported.prefix(12), at: insertion)
+      if preferNewYale {
+        var tiers = [String: Int]()
+        var sourceOrder = [String: Int]()
+        for (index, piece) in pieces.enumerated() where !piece.contextOnly {
+          guard let tier = piece.formalTier else { continue }
+          let id = piece.text + "|" + piece.romanization
+          tiers[id] = min(tier, tiers[id] ?? tier)
+          if sourceOrder[id] == nil { sourceOrder[id] = index }
+        }
+        // Reorder only exact source-evidenced slots, not prefix/shape/
+        // pronunciation results. Keep explicit Japanese/negative compatibility.
+        let slots = ordered.indices.filter { index in
+          let candidate = ordered[index]
+          return !candidate.isPronunciationMatch && tiers[candidate.id] != nil
+            && !(["ji", "zi"].contains(input) && ["之", "の"].contains(candidate.text))
+            && !(input == "ng" && candidate.text == "唔")
+        }
+        let values = slots.map { ordered[$0] }.sorted {
+          (sourceOrder[$0.id] ?? Int.max) < (sourceOrder[$1.id] ?? Int.max)
+        }
+        let resorted = NewYalePreferencePolicy.preferredIndices(active: true, typed: input,
+          evidence: values.map { candidate in
+            (tier: tiers[candidate.id], confirmed: (counts[candidate.id] ?? 0) * 9
+              + ConfirmedChoiceLearning.chinesePreference(candidate.text, counts: sharedChoices))
+          })
+        for (slot, value) in zip(slots, resorted) { ordered[slot] = values[value] }
+      }
     }
     // Explicit aliases are always tappable only; a matching standard result is
     // retained as the same word rather than introducing a duplicate.
@@ -728,6 +811,224 @@ final class JyutpingDictionary {
     return decoded.map { JyutpingCandidate(text: $0.text, romanization: $0.romanization) }
   }
 
+  /// Exact alias lookups go through the existing read-only SQLite connection.
+  /// The compiler stores canonical readings and source penalties, not products
+  /// of every possible spelling combination.
+  private func mixedChoices(_ code: String, preferNewYale: Bool = false,
+                            confirmed: [String: Int] = [:], longContext: Bool = false) -> [CantoneseNgramDecoder.MixedPiece] {
+    guard self.mixedAliasAvailable, let database = self.database,
+          (1...14).contains(code.count), self.mixedAliasKeys.contains(code) else { return [] }
+    let sql = "SELECT word,romanization,penalty,source FROM phonetic_aliases WHERE alias=? ORDER BY priority,penalty,word,romanization LIMIT ?"
+    let rows: [CantoneseNgramDecoder.MixedPiece] = self.statementCache.withStatement(database, sql: sql) { statement in
+      let destructor = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+      _ = code.withCString { sqlite3_bind_text(statement, 1, $0, -1, destructor) }
+      sqlite3_bind_int(statement, 2, 24)
+      var values = [CantoneseNgramDecoder.MixedPiece]()
+      while sqlite3_step(statement) == SQLITE_ROW {
+        guard let word = sqlite3_column_text(statement, 0), let reading = sqlite3_column_text(statement, 1),
+              let source = sqlite3_column_text(statement, 3) else { continue }
+        let canonical = String(cString: reading)
+        let syllables = canonical.split(separator: " ").map(String.init)
+        let standard = [syllables.map { $0.filter(\.isLetter) }.joined(),
+                        syllables.map(CantoneseSyllableEditing.yaleAlias).joined(),
+                        syllables.map(CantoneseSyllableEditing.sidneyLauAlias).joined()]
+        let tag = String(cString: source)
+        let formalTier = preferNewYale
+          ? NewYalePreferencePolicy.sourceTier(source: tag, typed: code, canonical: canonical,
+            penalty: Int(sqlite3_column_int(statement, 2))) : nil
+        values.append(.init(text: String(cString: word), romanization: canonical,
+          penalty: Double(max(0, sqlite3_column_int(statement, 2))) * 0.035,
+          imported: !standard.contains(code) || tag.contains("shorthand") || tag.contains("context"),
+          contextOnly: tag == "kongish-context", shorthand: tag.contains("shorthand"),
+          reviewedPhrase: (tag == "kongish-owner" || (longContext && tag == "kongish-reviewed")) && String(cString: word).count >= 2, formalTier: formalTier))
+      }
+      return values
+    } ?? []
+    guard preferNewYale else { return rows }
+    // Preserve all rows and stable order within the same rank; imported
+    // Kongish reviewed phrase/context edges keep their existing priority slots.
+    let slots = rows.indices.filter { rows[$0].formalTier != nil }
+    let values = slots.map { rows[$0] }
+    let order = NewYalePreferencePolicy.preferredIndices(active: true, typed: code,
+      evidence: values.map { (tier: $0.formalTier, confirmed: confirmed[$0.text + "|" + $0.romanization] ?? 0) })
+    var ranked = rows
+    for (slot, value) in zip(slots, order) { ranked[slot] = values[value] }
+    return ranked
+  }
+
+  /// Expressive recognition is optional, bounded and never changes the
+  /// original Latin text unless a user explicitly chooses a Han candidate.
+  private func expressiveCandidates(for raw: String, limit: Int,
+    scheme: CantoneseRomanizationScheme, recognizesLatin: (String) -> Bool) -> [JyutpingCandidate]? {
+    guard self.mixedAliasAvailable, CantoneseExpressiveTyping.hasExpressiveShape(raw),
+          (4...96).contains(raw.count) else { return nil }
+    let punctuation = String(raw.reversed().prefix { "!?.,;:".contains($0) }.reversed())
+    let body = String(raw.dropLast(punctuation.count))
+    guard body.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == " ") }) else { return nil }
+    if CantoneseExpressiveTyping.isProtectedLatin(body, recognizesLatin: recognizesLatin) {
+      var literal = JyutpingCandidate(text: raw, romanization: "")
+      literal.requiresSelection = true; literal.isExpressive = true; literal.isLiteralPreservation = true
+      return [literal]
+    }
+    let prefer = scheme.prefersNewYaleAliases
+    let counts = prefer ? (self.defaults?.dictionary(forKey: self.memoryKey) as? [String: Int] ?? [:]) : [:]
+    let hidden = ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults)
+    func lookup(_ code: String) -> [CantoneseNgramDecoder.MixedPiece] {
+      self.mixedChoices(code, preferNewYale: prefer, confirmed: counts)
+    }
+    let pure = !body.contains(" ") ? CantoneseExpressiveTyping.expansions(
+      for: body, isAttested: { !lookup($0).isEmpty }, recognizesLatin: recognizesLatin) : []
+    if !pure.isEmpty {
+      var singles = [JyutpingCandidate]()
+      var alternatives = [JyutpingCandidate]()
+      var seen = Set<String>()
+      let preferred = ["diu":"屌","ha":"哈","hei":"嘻","wor":"喎","dak":"得","duck":"得","ma":"嘛","maa":"嘛",
+                       "wa":"嘩","waa":"嘩","gum":"咁","ho":"呵","hor":"呵"]
+      func make(_ value: String, _ reading: String) -> JyutpingCandidate? {
+        guard seen.insert(value).inserted, hidden.allows(value) else { return nil }
+        var c = JyutpingCandidate(text: value + punctuation, romanization: punctuation.isEmpty ? reading : "")
+        c.requiresSelection = true; c.isExpressive = true
+        return c
+      }
+      for expansion in pure {
+        let options = lookup(expansion.code).filter { $0.text.count == 1 }
+        let primary = preferred[expansion.code].flatMap { x in options.first { $0.text == x } }
+        for piece in ([primary].compactMap { $0 } + options.filter { $0.text != primary?.text }).prefix(5) {
+          let count = expansion.laughter || expansion.wholeUnit ? expansion.repetitions : 1
+          if let c = make(String(repeating: piece.text, count: count), Array(repeating: piece.romanization, count: count).joined(separator: " ")) { singles.append(c) }
+          if !expansion.laughter && !expansion.wholeUnit && !expansion.leftover.isEmpty {
+            let suffix = String(body.suffix(expansion.leftover.count))
+            if suffix.lowercased() == expansion.leftover,
+               let c = make(piece.text + suffix, "") { alternatives.append(c) }
+          }
+          if !expansion.laughter, expansion.repetitions > 1,
+             let c = make(String(repeating: piece.text,count: expansion.wholeUnit ? 1 : expansion.repetitions),
+                            Array(repeating: piece.romanization,count: expansion.wholeUnit ? 1 : expansion.repetitions).joined(separator: " ")) { alternatives.append(c) }
+        }
+      }
+      if let first = singles.first {
+        var literal = JyutpingCandidate(text: raw, romanization: "")
+        literal.requiresSelection = true; literal.isExpressive = true; literal.isLiteralPreservation = true
+        let preferredAlternatives = Array(alternatives.prefix(2))
+        return Array(([first] + preferredAlternatives + [literal] + singles.dropFirst() + alternatives.dropFirst(preferredAlternatives.count)).prefix(max(1, min(200,limit))))
+      }
+    }
+    func decode(repeated: Bool) -> [CantoneseNgramDecoder.MixedResult] {
+      CantoneseNgramDecoder.decodeMixed(body, limit: min(limit, 16),
+        choices: lookup,
+        frequency: { self.corpusFrequency($0, table: "corpus_ngrams") },
+        wordFrequency: { self.corpusFrequency($0, table: "corpus_words") },
+        isLexical: { word, canonical in
+          self.query("SELECT word,romanization FROM entries WHERE word=? ORDER BY priority LIMIT ?", argument: word, limit: 8)
+            .contains { $0.romanization == canonical }
+        }, recognizesLatin: recognizesLatin, expressive: true, repeatExpressive: repeated)
+    }
+    let singular = decode(repeated: false)
+    let repeated = decode(repeated: true)
+    var seen = Set<String>()
+    let results = (Array(singular.prefix(1)) + Array(repeated.prefix(1)) + singular.dropFirst() + repeated.dropFirst()).filter { seen.insert($0.text).inserted }
+    var candidates = results.compactMap { result -> JyutpingCandidate? in
+      guard hidden.allows(result.text) else { return nil }
+      var candidate = JyutpingCandidate(text: result.text + punctuation,
+        romanization: punctuation.isEmpty ? result.romanization : "")
+      candidate.requiresSelection = true
+      candidate.isExpressive = true
+      return candidate
+    }
+    guard !candidates.isEmpty else { return nil }
+    var literal = JyutpingCandidate(text: raw, romanization: "")
+    literal.requiresSelection = true
+    literal.isLiteralPreservation = true
+    literal.isExpressive = true
+    if let first = singular.first, first.leftoverText != first.text,
+       hidden.allows(first.leftoverText) {
+      var surplus = JyutpingCandidate(text: first.leftoverText + punctuation, romanization: "")
+      surplus.requiresSelection = true; surplus.isExpressive = true
+      candidates.insert(surplus, at: min(1,candidates.count))
+    }
+    candidates.insert(literal, at: min(3, candidates.count))
+    return Array(candidates.prefix(max(1, min(200, limit))))
+  }
+
+  // Same offline resource used by the existing English swipe keyboard;
+  // load only when the worker first encounters a long compact sentence.
+  // No network, no UIKit spell checker, no user text is persisted here.
+  private lazy var longLatinWords: Set<String> = {
+    guard let url = Bundle.main.url(forResource: "english-frequency", withExtension: "txt"),
+          let content = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+    var words = Set<String>()
+    for line in content.split(whereSeparator: \.isNewline) {
+      let fields = line.split(whereSeparator: \.isWhitespace)
+      guard fields.count == 2, let count = Int64(fields[1]), count >= 1000,
+            (3...12).contains(fields[0].count), fields[0].allSatisfy({ $0.isASCII && $0.isLetter }) else { continue }
+      words.insert(fields[0].lowercased())
+    }
+    return words
+  }()
+
+  private func longSentenceCandidates(for raw: String, limit: Int,
+    scheme: CantoneseRomanizationScheme, recognizesLatin: (String) -> Bool) -> [JyutpingCandidate] {
+    guard self.mixedAliasAvailable, (97...256).contains(raw.count), !Task.isCancelled else { return [] }
+    let punctuation = String(raw.reversed().prefix { "!?.,;:。！？、，；：".contains($0) }.reversed())
+    let body = String(raw.dropLast(punctuation.count))
+    guard body.allSatisfy({ $0.isASCII && ($0.isLetter || $0 == " ") }) else { return [] }
+    let prefer = scheme.prefersNewYaleAliases
+    let counts = prefer ? (self.defaults?.dictionary(forKey: self.memoryKey) as? [String: Int] ?? [:]) : [:]
+    let hidden = ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults)
+    func decode(allowUnknown: Bool) -> [CantoneseNgramDecoder.MixedResult] {
+      CantoneseNgramDecoder.decodeMixed(body, limit: min(limit, 5),
+      choices: { self.mixedChoices($0, preferNewYale: prefer, confirmed: counts, longContext: true) },
+      frequency: { self.corpusFrequency($0, table: "corpus_ngrams") },
+      wordFrequency: { self.corpusFrequency($0, table: "corpus_words") },
+      isLexical: { word, canonical in
+        self.query("SELECT word,romanization FROM entries WHERE word=? ORDER BY priority LIMIT ?", argument: word, limit: 8)
+          .contains { $0.romanization == canonical }
+      }, recognizesLatin: { recognizesLatin($0) || self.longLatinWords.contains($0.lowercased()) }, mayHaveChoice: { self.mixedAliasKeys.contains($0) }, allowUnknown: allowUnknown)
+    }
+    let strict = decode(allowUnknown: false)
+    let decoded = strict.isEmpty && !Task.isCancelled ? decode(allowUnknown: true) : strict
+    guard !Task.isCancelled else { return [] }
+    var candidates = decoded.compactMap { result -> JyutpingCandidate? in
+      guard hidden.allows(result.text) else { return nil }
+      var c = JyutpingCandidate(text: result.text + punctuation,
+        romanization: punctuation.isEmpty ? result.romanization : "")
+      c.requiresSelection = true; c.isLongPhrase = true; c.isPartialLongPhrase = result.unrecognizedCount > 0
+      return c
+    }
+    var literal = JyutpingCandidate(text: raw, romanization: "")
+    literal.requiresSelection = true; literal.isLiteralPreservation = true; literal.isLongPhrase = true
+    if candidates.first?.isPartialLongPhrase == true { candidates.insert(literal, at: 0) }
+    else { candidates.append(literal) }
+    return Array(candidates.prefix(max(1, min(6, limit))))
+  }
+
+  func mixedSentenceCandidates(for text: String, limit: Int = 12,
+                               scheme: CantoneseRomanizationScheme? = nil,
+                               recognizesLatin: (String) -> Bool = { _ in false }) -> [JyutpingCandidate] {
+    guard self.mixedAliasAvailable else { return [] }
+    if text.count > 96 {
+      return self.longSentenceCandidates(for: text, limit: limit, scheme: scheme ?? self.storedRomanizationScheme, recognizesLatin: recognizesLatin)
+    }
+    if let expressive = self.expressiveCandidates(for: text, limit: limit,
+      scheme: scheme ?? self.storedRomanizationScheme, recognizesLatin: recognizesLatin) { return expressive }
+    let hidden = ConfirmedChoiceLearning.HiddenWords(defaults: self.defaults)
+    let preferNewYale = (scheme ?? self.storedRomanizationScheme).prefersNewYaleAliases
+    let confirmed = preferNewYale ? (self.defaults?.dictionary(forKey: self.memoryKey) as? [String: Int] ?? [:]) : [:]
+    return CantoneseNgramDecoder.decodeMixed(text, limit: min(limit, 16),
+      choices: { self.mixedChoices($0, preferNewYale: preferNewYale, confirmed: confirmed) },
+      frequency: { self.corpusFrequency($0, table: "corpus_ngrams") },
+      wordFrequency: { self.corpusFrequency($0, table: "corpus_words") },
+      isLexical: { word, canonical in
+        self.query("SELECT word,romanization FROM entries WHERE word=? ORDER BY priority LIMIT ?", argument: word, limit: 8)
+          .contains { $0.romanization == canonical }
+      }, recognizesLatin: recognizesLatin).compactMap { result in
+        guard hidden.allows(result.text) else { return nil }
+        var candidate = JyutpingCandidate(text: result.text, romanization: result.romanization)
+        candidate.requiresSelection = true
+        return candidate
+      }
+  }
+
   func requiresExplicitSelection(for word: String) -> Bool {
     self.japaneseExplicitOnly.contains(word)
   }
@@ -884,5 +1185,41 @@ final class JyutpingDictionary {
       }
       return found
     } ?? []
+  }
+}
+
+
+// The actor owns its own SQLite connection, statement cache, and read-only
+// resource. Cancellation is checked before work and between lookup stages;
+// no UIKit, host proxy, raw telemetry, or mutable main reader crosses here.
+actor BackgroundCantoneseLookup {
+  static let shared = BackgroundCantoneseLookup()
+  private lazy var reader = JyutpingDictionary(reportsReadiness: false)
+
+  struct Result: Sendable {
+    let ranked: [JyutpingCandidate]
+    let sentence: [JyutpingCandidate]
+    let hasExactEntry: Bool
+  }
+
+  func sentenceCandidates(for text: String, recognizedLatin: Set<String>) -> [JyutpingCandidate]? {
+    guard !Task.isCancelled else { return nil }
+    let candidates = reader.mixedSentenceCandidates(for: text, limit: 12,
+      recognizesLatin: { recognizedLatin.contains($0.lowercased()) })
+    return Task.isCancelled ? nil : candidates
+  }
+
+  func lookup(prefix: String, sentence: String?, limit: Int,
+              recognizedLatin: Set<String>) -> Result? {
+    guard !Task.isCancelled else { return nil }
+    let known: (String) -> Bool = { recognizedLatin.contains($0.lowercased()) }
+    let ranked = self.reader.candidates(for: prefix, limit: limit, recognizesLatin: known)
+    guard !Task.isCancelled else { return nil }
+    let exact = self.reader.hasExactEntry(for: prefix)
+    let sentences = sentence.map {
+      self.reader.mixedSentenceCandidates(for: $0, limit: 12, recognizesLatin: known)
+    } ?? []
+    guard !Task.isCancelled else { return nil }
+    return Result(ranked: ranked, sentence: sentences, hasExactEntry: exact)
   }
 }

@@ -34,12 +34,24 @@ final class KeyboardViewController: UIInputViewController {
   var lastTouchDocumentID: UUID?
   var cursorPreferredColumn: Int?
   var cursorPreferredDocumentID: UUID?
+  // Do not store host context or send this receipt to any logger or learning store.
+  private var localLatinReceipt: LocalLatinPrefix?
+  private var localLatinMutationDepth = 0
+  private var receivedLocalLatinTextChange = false
+  private var localLatinTextChangeDeadline: TimeInterval?
   private var dictationFocus: DictationRequestPolicy.Focus?
+  private var liveDraft: LiveHostDraft?
   private var recoverableDictationID: UUID?
   private var recoverableDictationFieldAllowed = false
   var liveTranscriptionRevision = 0
 
   let keyboardState = KeyboardState()
+  #if !APPSTORE
+  private var fieldCapture: FieldCaptureSession?
+  private var fieldCaptureEpoch: UUID?
+  private var fieldCaptureDocumentID: UUID?
+  private var fieldCaptureTimeout: Task<Void, Never>?
+  #endif
   private let keyboardTraceSession = String(UUID().uuidString.prefix(8))
   private var lastTracedLayoutKey = ""
   private var renderProbeGeneration = 0
@@ -93,6 +105,9 @@ final class KeyboardViewController: UIInputViewController {
     super.viewDidLoad()
     self.hasDictationKey = true
     self.keyboardState.bootstrapLayoutSettings()
+    self.keyboardState.canReviewRecoverableDictation = { [weak self] in
+      self?.canOfferSavedDictationInCurrentField == true
+    }
     self.keyboardState.insertRecoverableDictation = { [weak self] in
       self?.insertSavedDictationByUser()
     }
@@ -120,6 +135,7 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    self.clearLocalLatinPrefix()
     Self.activeInstance = self
     SharedSettings().defaults.set(true, forKey: "canto.keyboardOpenedAtLeastOnce")
     SharedSettings().synchronize()
@@ -162,6 +178,10 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    #if !APPSTORE
+    self.finishFieldCapture(.hidden)
+    #endif
+    self.clearLocalLatinPrefix()
     self.dictationStartupVisible = false
     self.pauseDictationStartup()
     self.stopVoiceSessionActivity()
@@ -389,14 +409,19 @@ final class KeyboardViewController: UIInputViewController {
     guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil else { return false }
     let proxy = self.textDocumentProxy
     let contentType = proxy.textContentType
+    guard self.suggestionContextAllowed(in: proxy, requireManual: true) else { return false }
     return DictationRecoveryPolicy.canInsertInField(
-      isSecure: proxy.isSecureTextEntry == true,
+      isSecure: proxy.isSecureTextEntry != false,
       isPasswordField: contentType == .password || contentType == .newPassword,
       hasSelection: proxy.selectedText?.isEmpty == false
     )
   }
 
   private func refreshRecoverableDictationOnFieldEligibilityChange() {
+    if !self.canOfferSavedDictationInCurrentField {
+      self.keyboardState.liveSourcePreview = nil
+      self.keyboardState.showsRecoverableDictationReview = false
+    }
     guard self.canOfferSavedDictationInCurrentField != self.recoverableDictationFieldAllowed
     else { return }
     self.refreshRecoverableDictation()
@@ -407,11 +432,15 @@ final class KeyboardViewController: UIInputViewController {
     let pending = self.recoverableDictationFieldAllowed ? TranscriptionBridge.readRecoverableDelivery(
       maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery
     ) : nil
+    if self.recoverableDictationID != pending?.resultID {
+      self.keyboardState.showsRecoverableDictationReview = false
+    }
     self.recoverableDictationID = pending?.resultID
     let excerpt = pending?.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    self.keyboardState.recoverableDictationPreview = excerpt.flatMap {
-      $0.isEmpty ? nil : String($0.prefix(64))
-    }
+    self.keyboardState.recoverableDictationPreview = excerpt.flatMap { $0.isEmpty ? nil : $0 }
+    self.keyboardState.recoverableDictationMayContainLiveText = pending.map {
+      ExperimentalLiveTranscription.hasHostInsertionStarted(for: $0.sessionToken)
+    } ?? false
   }
 
   private func insertSavedDictationByUser() {
@@ -437,19 +466,107 @@ final class KeyboardViewController: UIInputViewController {
     self.insertSpacedText(delivery.text)
     FeatureDiagnostics.record(.bridge, .resumed,
       operationID: delivery.sessionToken, phase: .completed)
-    self.keyboardState.showFinalOutputPreview(delivery.text)
+    self.keyboardState.dismissFinalOutputPreview()
+    self.keyboardState.showsRecoverableDictationReview = false
     self.refreshRecoverableDictation()
   }
 
   private func currentDictationFocus() -> DictationRequestPolicy.Focus? {
     let proxy = self.textDocumentProxy
     guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil,
-          proxy.isSecureTextEntry != true, proxy.selectedText?.isEmpty != false,
+          self.suggestionContextAllowed(in: proxy, requireManual: true),
+          proxy.isSecureTextEntry == false, proxy.selectedText?.isEmpty != false,
           let document = self.availableDocumentIdentifier() else { return nil }
+    let before = proxy.documentContextBeforeInput, after = proxy.documentContextAfterInput
+    guard before != nil || after != nil || !proxy.hasText else { return nil }
     return DictationRequestPolicy.Focus(
       document: document, epoch: self.keyboardState.documentEpoch,
-      before: proxy.documentContextBeforeInput, after: proxy.documentContextAfterInput
+      before: before, after: after
     )
+  }
+
+  /// Only completed non-overlapping recognition segments, never provisional
+  /// rewrite/translation output. One in-memory owner plus a durable receipt
+  /// prevents duplicate text after an uncertain host mutation or process death.
+  func appendVerifiedLiveSegment(_ cumulative: String, token: String) {
+    let settings = SharedSettings()
+    guard !settings.voiceOutputConfiguration.needsLLM,
+          !self.keyboardState.defaultLLMActionSelection.isSet,
+          self.dictationRequestToken == token, settings.dictationSessionToken == token,
+          settings.isRecording, !settings.dictationCancellationRequested,
+          TranscriptionBridge.cancellationToken() != token,
+          let current = self.currentDictationFocus(),
+          self.dictationFocus?.matches(current) == true,
+          self.dictationDocumentID == current.document,
+          settings.dictationDestinationEpoch == current.epoch,
+          DictationRequestPolicy.isSameDestination(
+            sessionToken: token, document: current.document,
+            fingerprint: settings.dictationDestinationFingerprint
+          ) else { return }
+    let proxy = self.textDocumentProxy
+    let first = self.liveDraft == nil
+    // An initially empty verified composer or a positively known trailing
+    // caret may accept live text. Missing context in a nonempty field is not
+    // proof that the caret is at its end. Subsequent owned appends still
+    // require the exact verified focus receipt.
+    let before = proxy.documentContextBeforeInput
+    let after = proxy.documentContextAfterInput
+    guard before != nil || !proxy.hasText,
+          after?.isEmpty == true || (after == nil && (!first || !proxy.hasText)) else { return }
+    var draft = self.liveDraft ?? LiveHostDraft(token: token)
+    guard let suffix = draft.suffix(for: cumulative, token: token), !suffix.isEmpty else { return }
+    let leading = first ? DictationSpacing.separators(
+      for: suffix, before: proxy.documentContextBeforeInput,
+      after: proxy.documentContextAfterInput, isAddressField: false
+    ).leading : ""
+    let payload = leading + suffix
+    let expected = current.appending(payload)
+    if first {
+      guard ExperimentalLiveTranscription.claimHostInsertion(for: token) else { return }
+    }
+    // Reserve in memory before invoking UIKit (callbacks may synchronously fire).
+    self.liveDraft = draft
+    self.dictationFocus = expected
+    proxy.insertText(payload)
+    self.refreshHostInputTraits()
+    guard expected.matches(self.currentDictationFocus()) else {
+      self.dictationFocus = nil
+      return
+    }
+    self.dictationFocus = expected
+    draft.confirm(cumulative, token: token)
+    self.liveDraft = draft
+    if first { LiveDictationLatency.mark(.firstHostInsert, token: token) }
+  }
+
+  private func finishVerifiedLiveDraft(_ delivery: DictationDelivery) -> Bool {
+    guard var draft = self.liveDraft, !draft.source.isEmpty,
+          let suffix = draft.suffix(for: delivery.text, token: delivery.sessionToken),
+          let current = self.currentDictationFocus(),
+          self.dictationFocus?.matches(current) == true else { return false }
+    // Retain a divergent or uncertain final transcript for explicit recovery.
+    // The existing durable live-insert claim already prevents automatic replay
+    // after interruption; do not remove the final delivery before verifying
+    // its owned suffix actually reached this caret.
+    if !suffix.isEmpty {
+      let expected = current.appending(suffix)
+      self.dictationFocus = expected
+      self.textDocumentProxy.insertText(suffix)
+      self.refreshHostInputTraits()
+      guard expected.matches(self.currentDictationFocus()) else {
+        self.dictationFocus = nil
+        return false
+      }
+      draft.confirm(delivery.text, token: delivery.sessionToken)
+      self.liveDraft = draft
+      self.dictationFocus = expected
+    }
+    guard TranscriptionBridge.acknowledgeDelivery(delivery.resultID) else { return false }
+    self.dictationFocus = nil
+    self.liveDraft = nil
+    self.keyboardState.dismissFinalOutputPreview()
+    FeatureDiagnostics.record(.bridge, .completed, operationID: delivery.sessionToken, phase: .completed)
+    return true
   }
 
   private func invalidateChangedDictationFocus() {
@@ -510,6 +627,7 @@ final class KeyboardViewController: UIInputViewController {
       return true
     }
     if ExperimentalLiveTranscription.hasHostInsertionStarted(for: delivery.sessionToken) {
+      if self.finishVerifiedLiveDraft(delivery) { return true }
       FeatureDiagnostics.record(.bridge, .fallback,
         failureReason: .awaitingUserInsertion, operationID: delivery.sessionToken)
       return true
@@ -536,7 +654,7 @@ final class KeyboardViewController: UIInputViewController {
     LiveDictationLatency.mark(.firstHostInsert, token: delivery.sessionToken)
     FeatureDiagnostics.record(.bridge, .completed,
       operationID: delivery.sessionToken, phase: .completed)
-    self.keyboardState.showFinalOutputPreview(text)
+    self.keyboardState.dismissFinalOutputPreview()
     return true
   }
 
@@ -799,7 +917,9 @@ final class KeyboardViewController: UIInputViewController {
 
   private func deletePreviousWord() {
     self.previousSpaceTap = nil
-    let context = self.textDocumentProxy.documentContextBeforeInput ?? ""
+    let proxy = self.textDocumentProxy
+    guard self.suggestionContextAllowed(in: proxy, requireManual: true) else { proxy.deleteBackward(); return }
+    let context = proxy.documentContextBeforeInput ?? ""
     guard !context.isEmpty else {
       self.textDocumentProxy.deleteBackward()
       return
@@ -820,6 +940,7 @@ final class KeyboardViewController: UIInputViewController {
 
   private func deleteAllText() {
     let proxy = self.textDocumentProxy
+    guard self.suggestionContextAllowed(in: proxy, requireManual: true) else { return }
     for _ in 0..<4_096 {
       guard let before = proxy.documentContextBeforeInput, !before.isEmpty else { break }
       proxy.deleteBackward()
@@ -834,6 +955,8 @@ final class KeyboardViewController: UIInputViewController {
   func prepareDictationDestination() {
     let settings = SharedSettings()
     self.dictationRequestToken = settings.dictationSessionToken
+    self.liveDraft = nil
+    self.refreshHostInputTraits()
     self.dictationFocus = self.currentDictationFocus()
     self.dictationDocumentID = self.dictationFocus?.document
     settings.dictationDestinationEpoch = self.dictationDocumentID == nil
@@ -882,6 +1005,7 @@ final class KeyboardViewController: UIInputViewController {
       return
     }
     if self.dictationRequestToken != token {
+      self.liveDraft = nil
       self.liveTranscriptionRevision = 0
       self.keyboardState.liveSourcePreview = nil
     }
@@ -1091,6 +1215,7 @@ extension KeyboardViewController {
     if self.dictationRequestToken == nil { self.recoverActiveDictationAfterReentry() }
     self.finishDictationStartup(for: self.dictationRequestToken)
     self.dictationFocus = nil
+    self.liveDraft = nil
     self.keyboardState.liveSourcePreview = nil
     self.keyboardState.voiceProcessingProgress = nil
     self.staleFallbackTimer?.invalidate()
@@ -1276,8 +1401,9 @@ extension KeyboardViewController {
     let contentType = proxy.textContentType
     guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil,
           self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          self.suggestionContextAllowed(in: proxy, requireManual: true),
           proxy.isSecureTextEntry != true, contentType != .password, contentType != .newPassword,
-          proxy.selectedText?.isEmpty != false,
+          contentType != .oneTimeCode, proxy.selectedText?.isEmpty != false,
           let document = self.availableDocumentIdentifier() else { return nil }
     let before = proxy.documentContextBeforeInput
     let after = proxy.documentContextAfterInput
@@ -1291,6 +1417,7 @@ extension KeyboardViewController {
     // A render snapshot is read-only and does not depend on the microphone
     // lifecycle. Actual commit still revalidates the live keyboard window.
     guard self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
+          self.suggestionContextAllowed(in: document),
           document.isSecureTextEntry != true, contentType != .password, contentType != .newPassword,
           contentType != .oneTimeCode,
           let before = document.documentContextBeforeInput else { return nil }
@@ -1302,36 +1429,159 @@ extension KeyboardViewController {
                  epoch: self.keyboardState.documentEpoch, before: before, after: after)
   }
 
+  private func localLatinOwner() -> LocalLatinOwner? {
+    let proxy = self.textDocumentProxy
+    let snapshot = self.snapshotHostInputTraits(proxy)
+    let cached = self.keyboardState.hostInputTraits
+    guard self.viewIfLoaded?.window != nil, snapshot.secure == false,
+          proxy.keyboardType != nil, proxy.returnKeyType != nil,
+          cached.allowsLocalLatinCompletion, snapshot.traits.allowsLocalLatinCompletion,
+          cached.suggestionAccess == snapshot.traits.suggestionAccess,
+          let document = KeyboardDocumentIdentifier.read(from: proxy) else { return nil }
+    return .init(document: document, epoch: self.keyboardState.documentEpoch)
+  }
+
+  private func clearLocalLatinPrefix() {
+    self.localLatinReceipt = nil
+    self.localLatinTextChangeDeadline = nil
+  }
+
+  private func localLatinPrefix() -> LocalLatinPrefix? {
+    guard let receipt = self.localLatinReceipt,
+          let owner = self.localLatinOwner(), receipt.owner == owner else {
+      self.clearLocalLatinPrefix()
+      return nil
+    }
+    return receipt
+  }
+
+  private func insertLocalLatinCharacter(_ character: String) {
+    self.refreshHostInputTraits()
+    let owner = self.localLatinOwner()
+    let previous = self.localLatinPrefix()
+    self.previousSpaceTap = nil
+    // A synchronous host callback during our own explicit insertion is not
+    // a caret move. At most one delayed text callback is accepted within a
+    // short bound; independent selection/cursor callbacks always invalidate.
+    self.receivedLocalLatinTextChange = false
+    self.localLatinMutationDepth += 1
+    #if !APPSTORE
+    self.captureFieldEvent(.insertRequested)
+    #endif
+    self.textDocumentProxy.insertText(character)
+    self.localLatinMutationDepth -= 1
+    self.refreshHostInputTraits()
+    #if !APPSTORE
+    self.captureFieldEvent(.insertReturned)
+    #endif
+    guard let owner, owner == self.localLatinOwner(),
+          let next = LocalLatinPrefix.appending(character, to: previous, owner: owner) else {
+      self.clearLocalLatinPrefix()
+      return
+    }
+    self.localLatinReceipt = next
+    self.localLatinTextChangeDeadline = self.receivedLocalLatinTextChange ? nil
+      : ProcessInfo.processInfo.systemUptime + 0.25
+  }
+
+  private func commitLocalLatinSuffix(_ candidate: String, expected: LocalLatinPrefix) -> Bool {
+    self.refreshHostInputTraits()
+    guard let current = self.localLatinPrefix(), current == expected,
+          let owner = self.localLatinOwner(), let suffix = expected.suffix(for: candidate, currentOwner: owner) else {
+      self.clearLocalLatinPrefix()
+      return false
+    }
+    self.clearLocalLatinPrefix()
+    self.previousSpaceTap = nil
+    // This is an explicit append, never a host replacement or learning action.
+    #if !APPSTORE
+    self.captureFieldEvent(.insertRequested)
+    #endif
+    self.textDocumentProxy.insertText(suffix)
+    self.refreshHostInputTraits()
+    #if !APPSTORE
+    self.captureFieldEvent(.insertReturned)
+    #endif
+    return true
+  }
+
   private func makeKeyboardProxy() -> KeyboardProxy {
     let baseProxy = KeyboardProxy(
       insertText: { [weak self] text in
+        self?.clearLocalLatinPrefix()
         self?.previousSpaceTap = nil
+        #if !APPSTORE
+        self?.captureFieldEvent(.insertRequested)
+        #endif
         self?.textDocumentProxy.insertText(text)
         self?.refreshHostInputTraits()
+        #if !APPSTORE
+        self?.captureFieldEvent(.insertReturned)
+        #endif
       },
       documentContextBeforeInput: { [weak self] in
-        self?.textDocumentProxy.documentContextBeforeInput
+        guard let self else { return nil }
+        let document = self.textDocumentProxy
+        guard self.suggestionContextAllowed(in: document) else { return nil }
+        return document.documentContextBeforeInput
+      },
+      allowsLiveSuggestionContext: { [weak self] requireManual in
+        guard let self else { return false }
+        return self.suggestionContextAllowed(in: self.textDocumentProxy, requireManual: requireManual)
+      },
+      shouldUseAutomaticShift: { [weak self] in
+        guard let self else { return false }
+        return self.shouldUseHostAutomaticShift(in: self.textDocumentProxy)
       },
       insertSpace: { [weak self] in
+        self?.clearLocalLatinPrefix()
+        #if !APPSTORE
+        self?.captureFieldEvent(.insertRequested)
+        #endif
         self?.insertSpace()
         self?.refreshHostInputTraits()
+        #if !APPSTORE
+        self?.captureFieldEvent(.insertReturned)
+        #endif
       },
       deleteBackward: { [weak self] in
+        self?.clearLocalLatinPrefix()
         self?.previousSpaceTap = nil
+        #if !APPSTORE
+        self?.captureFieldEvent(.deleteRequested)
+        #endif
         self?.textDocumentProxy.deleteBackward()
         self?.refreshHostInputTraits()
+        #if !APPSTORE
+        self?.captureFieldEvent(.deleteReturned)
+        #endif
       },
       deleteWordBackward: { [weak self] in
+        self?.clearLocalLatinPrefix()
         KeyboardTouchLearning.shared.invalidate()
+        #if !APPSTORE
+        self?.captureFieldEvent(.deleteRequested)
+        #endif
         self?.deletePreviousWord()
         self?.refreshHostInputTraits()
+        #if !APPSTORE
+        self?.captureFieldEvent(.deleteReturned)
+        #endif
       },
       deleteAll: { [weak self] in
+        self?.clearLocalLatinPrefix()
         self?.previousSpaceTap = nil
+        #if !APPSTORE
+        self?.captureFieldEvent(.deleteRequested)
+        #endif
         self?.deleteAllText()
         self?.refreshHostInputTraits()
+        #if !APPSTORE
+        self?.captureFieldEvent(.deleteReturned)
+        #endif
       },
       advanceToNextInputMode: { [weak self] in
+        self?.clearLocalLatinPrefix()
         self?.advanceToNextInputMode()
       },
       openURL: { [weak self] url in
@@ -1355,16 +1605,24 @@ extension KeyboardViewController {
       requestLLMClipboard: { [weak self] in
         self?.requestLLMClipboardProcessing()
       },
+      dismissPendingClipboardPrompt: { [weak self] in
+        self?.pendingManualLLMAction = nil
+      },
+      allowsClipboardPresentation: { [weak self] in
+        self?.allowsCurrentClipboardPresentation() == true
+      },
       copyRecoverableLLMResult: { [weak self] in
         self?.copyRecoverableLLMResult()
       },
       adjustTextPosition: { [weak self] offset in
+        self?.clearLocalLatinPrefix()
         KeyboardTouchLearning.shared.invalidate()
         self?.previousSpaceTap = nil
         self?.resetCursorVerticalState()
         self?.textDocumentProxy.adjustTextPosition(byCharacterOffset: offset)
       },
       moveCursorVertically: { [weak self] steps in
+        self?.clearLocalLatinPrefix()
         self?.moveCursorVertically(steps)
       },
       resetCursorVerticalState: { [weak self] in
@@ -1378,35 +1636,68 @@ extension KeyboardViewController {
       replaceTrailingLatinWord: { [weak self] typed, replacement, expectedContext in
         guard let self, !self.keyboardState.hostInputTraits.disallowsAutoCorrection else { return false }
         let document = self.textDocumentProxy
+        guard self.suggestionContextAllowed(in: document, requireManual: true),
+              document.autocorrectionType != .no else { return false }
         let before = document.documentContextBeforeInput
         let after = document.documentContextAfterInput
         let selection = document.selectedText
         guard before == expectedContext else { return false }
-        let permittedWord = LatinWordSuggestionPolicy.canAutomaticallyReplace(
+        guard LatinWordSuggestionPolicy.canAutomaticallyReplace(
           typed, before: before, after: after, selection: selection
-        )
-        if !permittedWord {
-          let approvedEmoji = EmojiCatalog.canReplaceTypingMatch(
-            EmojiTypingIndex.Match(source: typed, emoji: replacement),
-            before: before, after: after, selection: selection
-          )
-          if !approvedEmoji {
-            guard LatinPhraseSuggestionPolicy.canReplace(
-              typed, before: before, after: after, selection: selection
-            ) else { return false }
-            let allowsEnglish = LatinWordSuggestionPolicy.preferredCodes(
-              SharedSettings().preferredTypingLanguages
-            ).contains("en")
-            let approvedPhrase = LatinPhraseSuggestionPolicy.suggestion(
-              before: before, allowsEnglishPhrases: allowsEnglish
-            ) == LatinPhraseSuggestionPolicy.Match(source: typed, replacement: replacement)
-            let contextualPhrase = LatinPhraseSuggestionPolicy.isContextualReplacement(
-              typed, with: replacement
-            )
-            guard approvedPhrase || contextualPhrase else { return false }
-          }
-        }
+        ) else { return false }
+        #if !APPSTORE
+        self.captureFieldEvent(.insertRequested)
+        #endif
         self.applyTrailingTextReplacement(typed, with: replacement, in: document)
+        #if !APPSTORE
+        self.captureFieldEvent(.insertReturned)
+        #endif
+        return true
+      },
+      replaceExplicitSuggestion: { [weak self] typed, replacement, expected, kind in
+        guard let self else { return false }
+        self.refreshHostInputTraits()
+        guard let current = self.currentShapeLiteralCaret(), current == expected,
+              self.keyboardState.documentEpoch == expected.epoch else { return false }
+        let document = self.textDocumentProxy
+        // Explicit tap is distinct from automatic correction. Revalidate exact
+        // catalog match/range, selection, and full caret; never train on denial.
+        let selection = document.selectedText
+        switch kind {
+        case .emoji:
+          guard EmojiCatalog.canReplaceTypingMatch(
+            EmojiTypingIndex.Match(source: typed, emoji: replacement),
+            before: current.before, after: current.after, selection: selection
+          ) else { return false }
+        case .phrase:
+          guard LatinPhraseSuggestionPolicy.canReplace(
+            typed, before: current.before, after: current.after, selection: selection
+          ) else { return false }
+          let allowsEnglish = LatinWordSuggestionPolicy.preferredCodes(
+            SharedSettings().preferredTypingLanguages
+          ).contains("en")
+          let approvedPhrase = LatinPhraseSuggestionPolicy.suggestion(
+            before: current.before, allowsEnglishPhrases: allowsEnglish
+          ) == LatinPhraseSuggestionPolicy.Match(source: typed, replacement: replacement)
+          let contextualPhrase = LatinPhraseSuggestionPolicy.isContextualReplacement(
+            typed, with: replacement
+          )
+          guard approvedPhrase || contextualPhrase else { return false }
+        case .cantonesePhrase:
+          guard CantonesePhraseReplacementPolicy.canReplace(
+            typed, with: replacement, before: current.before, after: current.after,
+            selection: selection) else { return false }
+        case .cantoneseComposition:
+          guard LiveCantoneseSafety.canReplaceComposition(typed: typed, replacement: replacement,
+            before: current.before, selection: selection) else { return false }
+        }
+        #if !APPSTORE
+        self.captureFieldEvent(.insertRequested)
+        #endif
+        self.applyTrailingTextReplacement(typed, with: replacement, in: document)
+        #if !APPSTORE
+        self.captureFieldEvent(.insertReturned)
+        #endif
         return true
       },
       explicitLatinAnchor: { [weak self] typed in
@@ -1429,9 +1720,21 @@ extension KeyboardViewController {
           FeatureDiagnostics.record(.wordSuggestions, .rejected)
           return false
         }
+        #if !APPSTORE
+        self.captureFieldEvent(.insertRequested)
+        #endif
         self.applyTrailingTextReplacement(typed, with: replacement, in: document)
+        #if !APPSTORE
+        self.captureFieldEvent(.insertReturned)
+        #endif
         return true
       },
+      insertLocalLatinCharacter: { [weak self] character in self?.insertLocalLatinCharacter(character) },
+      localLatinPrefix: { [weak self] in self?.localLatinPrefix() },
+      commitLocalLatinSuffix: { [weak self] candidate, expected in
+        self?.commitLocalLatinSuffix(candidate, expected: expected) == true
+      },
+      clearLocalLatinPrefix: { [weak self] in self?.clearLocalLatinPrefix() },
       hongKongShorthand: { [weak self] request, intent in
         guard let self,
               request.epoch == self.keyboardState.documentEpoch,
@@ -1439,6 +1742,7 @@ extension KeyboardViewController {
               AppGroup.sharedDefaults?.bool(forKey: HongKongShorthand.enabledKey) == true,
               SharedSettings().preferredTypingLanguages.contains("yue") else { return false }
         let document = self.textDocumentProxy
+        guard self.suggestionContextAllowed(in: document, requireManual: true) else { return false }
         let includeAmbiguous = AppGroup.sharedDefaults?.bool(
           forKey: HongKongShorthand.ambiguousEnabledKey
         ) == true
@@ -1456,6 +1760,7 @@ extension KeyboardViewController {
       canDeleteBackward: { [weak self] in
         guard let self else { return false }
         let document = self.textDocumentProxy
+        guard self.suggestionContextAllowed(in: document) else { return document.hasText }
         if document.selectedText?.isEmpty == false { return true }
         if let before = document.documentContextBeforeInput { return !before.isEmpty }
         return document.hasText
@@ -1464,20 +1769,39 @@ extension KeyboardViewController {
     )
     #if !APPSTORE
     var proxy = baseProxy
+    proxy.toggleFieldCapture = { [weak self] in self?.toggleFieldCapture() }
+    proxy.endFieldCapture = { [weak self] in self?.finishFieldCapture(.hidden) }
+    proxy.recordFieldCapture = { [weak self] event, count, rank, duration in
+      self?.captureFieldEvent(event, count: count, rank: rank, durationMs: duration)
+    }
     proxy.fieldDiagnosticContext = { [weak self] in
-      guard let self, self.keyboardState.hostInputTraits.fieldDiagnosticsAllowed else { return nil }
+      guard let self else { return .unavailable }
+      let cached = self.keyboardState.hostInputTraits
       let document = self.textDocumentProxy
       let content: UITextContentType? = document.textContentType ?? nil
-      var live = self.keyboardState.hostInputTraits
+      let secure = document.isSecureTextEntry
+      var live = cached
       live.contentType = content?.rawValue
-      live.isSecureTextEntry = document.isSecureTextEntry == true
+      live.isSecureTextEntry = secure == true
       live.keyboardType = document.keyboardType ?? .default
       live.returnKeyType = document.returnKeyType ?? .default
-      guard live.fieldDiagnosticsAllowed, document.isSecureTextEntry != true,
-            content != .password, content != .newPassword, content != .oneTimeCode else { return nil }
-      return (document.documentContextBeforeInput != nil,
-              document.documentContextAfterInput != nil,
-              document.selectedText?.isEmpty == false)
+      let liveAllowed = live.fieldDiagnosticsAllowed && live.suggestionAccess.canProbeContext && secure == false
+        && content != .password && content != .newPassword && content != .oneTimeCode
+      if secure == false && live.fieldDiagnosticsNonSensitiveHint && cached.fieldDiagnosticsNonSensitiveHint {
+        return .hintContextHidden
+      }
+      if secure == false && !live.suggestionAccess.canProbeContext && !cached.suggestionAccess.canProbeContext {
+        return .restrictedPolicy
+      }
+      return KeyboardFieldDiagnosticContext.capture(
+        cachedAllowed: cached.fieldDiagnosticsAllowed && cached.suggestionAccess.canProbeContext, cachedHint: cached.fieldDiagnosticsNonSensitiveHint,
+        liveAllowed: liveAllowed, liveHint: live.fieldDiagnosticsNonSensitiveHint,
+        verifiedNonSecure: secure == false, securityKnown: secure != nil
+      ) {
+        (document.documentContextBeforeInput != nil,
+         document.documentContextAfterInput != nil,
+         document.selectedText?.isEmpty == false)
+      }
     }
     return proxy
     #else
@@ -1520,7 +1844,12 @@ extension KeyboardViewController {
 
   override func selectionDidChange(_ textInput: (any UITextInput)?) {
     super.selectionDidChange(textInput)
+    if self.localLatinMutationDepth == 0 { self.clearLocalLatinPrefix() }
     self.invalidateChangedDictationFocus()
+    self.refreshHostDocumentContext()
+    #if !APPSTORE
+    self.captureFieldEvent(.selectionChanged)
+    #endif
     self.refreshRecoverableDictationOnFieldEligibilityChange()
   }
 
@@ -1531,6 +1860,17 @@ extension KeyboardViewController {
 
   override func textDidChange(_ textInput: (any UITextInput)?) {
     super.textDidChange(textInput)
+    if self.localLatinMutationDepth > 0 {
+      self.receivedLocalLatinTextChange = true
+    } else {
+      if let deadline = self.localLatinTextChangeDeadline,
+         ProcessInfo.processInfo.systemUptime <= deadline,
+         self.localLatinPrefix() != nil {
+        self.localLatinTextChangeDeadline = nil
+      } else {
+        self.clearLocalLatinPrefix()
+      }
+    }
     self.invalidateChangedDictationFocus()
     #if !APPSTORE
     let modeLanguage = self.textDocumentProxy.documentInputMode?.primaryLanguage
@@ -1539,7 +1879,20 @@ extension KeyboardViewController {
       self.recordKeyboardTrace(.inputModeChanged)
     }
     #endif
+    self.refreshHostDocumentContext()
+    #if !APPSTORE
+    self.captureFieldEvent(.hostChanged)
+    #endif
+    self.syncInputModeSwitchKey()
+    self.insertDeferredAppearanceText()
+  }
+
+  /// A selection/focus callback can be the only event a host delivers when its
+  /// document proxy moves to a different field. Reuse text-change reconciliation.
+  private func refreshHostDocumentContext() {
+    let epochBefore = self.keyboardState.documentEpoch
     let currentDocument = self.availableDocumentIdentifier()
+    if currentDocument == nil || currentDocument != self.lastTouchDocumentID { self.clearLocalLatinPrefix() }
     let sameDocument = KeyboardDocumentIdentifier.isSameOrUnavailable(
       current: currentDocument, previous: self.lastTouchDocumentID
     )
@@ -1565,7 +1918,8 @@ extension KeyboardViewController {
     let currentHostHasText = self.textDocumentProxy.hasText
     self.lastObservedHostHasText = currentHostHasText
     let hadHostText = self.keyboardState.hostInputTraits.hasText
-    self.refreshHostInputTraits()
+    self.refreshHostInputTraits(publishContextRevision: false,
+      epochAlreadyInvalidated: epochBefore != self.keyboardState.documentEpoch)
     if sameDocument && ((previousHostHasText == true && !currentHostHasText)
         || (hadHostText && !self.keyboardState.hostInputTraits.hasText)) {
       self.keyboardState.keyboardAppearanceRevision &+= 1
@@ -1574,8 +1928,6 @@ extension KeyboardViewController {
       self.scheduleRenderCheckpoint(checkpoint: "afterHostTextCleared")
     }
     self.keyboardState.textContextRevision &+= 1
-    self.syncInputModeSwitchKey()
-    self.insertDeferredAppearanceText()
   }
 
   override func viewDidAppear(_ animated: Bool) {
@@ -1584,6 +1936,7 @@ extension KeyboardViewController {
       KeyboardHaptics.prepare(owner: self.keyboardState, visible: true)
     }
     self.dictationStartupVisible = true
+    self.refreshHostDocumentContext()
     self.applyExperimentalLiveUpdate()
     self.startVoiceSessionActivity()
     self.insertDeferredAppearanceText()
@@ -1628,9 +1981,15 @@ extension KeyboardViewController {
     return identifier
   }
 
-  private func refreshHostInputTraits() {
-    let proxy = self.textDocumentProxy
-    var traits = KeyboardHostInputTraits(
+  private struct HostInputSnapshot {
+    let traits: KeyboardHostInputTraits
+    let secure: Bool?
+  }
+
+  /// Only sample UIKit traits here. Never read field contents while resolving access.
+  private func snapshotHostInputTraits(_ proxy: any UITextDocumentProxy) -> HostInputSnapshot {
+    let secure = proxy.isSecureTextEntry
+    let traits = KeyboardHostInputTraits(
       keyboardType: proxy.keyboardType ?? .default,
       returnKeyType: proxy.returnKeyType ?? .default,
       contentType: proxy.textContentType?.rawValue,
@@ -1638,23 +1997,91 @@ extension KeyboardViewController {
       autocorrectionType: proxy.autocorrectionType ?? .default,
       enablesReturnKeyAutomatically: proxy.enablesReturnKeyAutomatically ?? false,
       hasText: proxy.hasText,
-      isSecureTextEntry: proxy.isSecureTextEntry == true
+      isSecureTextEntry: secure == true
     )
-    if !traits.hasText && !traits.supportsSystemAutoFill {
+    return .init(traits: traits, secure: secure)
+  }
+
+  private func shouldUseHostAutomaticShift(in proxy: any UITextDocumentProxy) -> Bool {
+    let cached = self.keyboardState.hostInputTraits.suggestionAccess
+    let live = self.snapshotHostInputTraits(proxy)
+    let contextAllowed = live.secure == false
+      && cached == live.traits.suggestionAccess && cached.canProbeContext
+      && !cached.taggedField && !live.traits.prefersLowercase
+    // Use the same live snapshot as the access check. UIKit documents
+    // .sentences as the default when the optional autocapitalization trait is absent.
+    let mode: SentenceCapitalization.HostMode
+    switch live.traits.autocapitalizationType {
+    case .none: mode = .none
+    case .words: mode = .words
+    case .sentences: mode = .sentences
+    case .allCharacters: mode = .allCharacters
+    @unknown default: mode = .none
+    }
+    return SentenceCapitalization.shouldUseHostUppercase(
+      mode: mode, contextAllowed: contextAllowed,
+      hostHasText: live.traits.hasText,
+      otherContextHasText: {
+        proxy.documentContextAfterInput?.isEmpty == false || proxy.selectedText?.isEmpty == false
+      },
+      context: { proxy.documentContextBeforeInput }
+    )
+  }
+
+  /// The AI route uses the exact same live/cached verification policy as typing.
+  /// This gate samples traits only and requires a currently visible keyboard.
+  func allowsCurrentAIHostContext() -> Bool {
+    self.viewIfLoaded?.window != nil && self.suggestionContextAllowed(in: self.textDocumentProxy)
+  }
+
+  private func suggestionContextAllowed(in proxy: any UITextDocumentProxy,
+                                        requireManual: Bool = false) -> Bool {
+    let cached = self.keyboardState.hostInputTraits.suggestionAccess
+    let live = self.snapshotHostInputTraits(proxy)
+    guard live.secure == false, cached == live.traits.suggestionAccess,
+          cached.canProbeContext else { return false }
+    return !requireManual || cached.manual
+  }
+
+  private func refreshHostInputTraits(publishContextRevision: Bool = true,
+                                      epochAlreadyInvalidated: Bool = false) {
+    let proxy = self.textDocumentProxy
+    let previous = self.keyboardState.hostInputTraits
+    let snapshot = self.snapshotHostInputTraits(proxy)
+    var traits = snapshot.traits
+    #if !APPSTORE
+    if self.fieldCapture != nil && (snapshot.secure != false || !self.captureTraitsEligible(traits)) {
+      self.finishFieldCapture(.restricted)
+    }
+    #endif
+    guard previous.suggestionAccess.canAdopt(traits.suggestionAccess,
+      verifiedNonSecure: snapshot.secure == false) else { return }
+
+    if snapshot.secure == false && !traits.hasText && !traits.supportsSystemAutoFill &&
+       previous.suggestionAccess == traits.suggestionAccess &&
+       previous.suggestionAccess.canProbeContext {
       traits.hasText = !(proxy.documentContextBeforeInput ?? "").isEmpty
         || !(proxy.documentContextAfterInput ?? "").isEmpty
         || !(proxy.selectedText ?? "").isEmpty
     }
-    if traits != self.keyboardState.hostInputTraits {
-      let previous = self.keyboardState.hostInputTraits
-      if traits.showsAutoFillBar != previous.showsAutoFillBar ||
-         traits.supportsSystemAutoFill != previous.supportsSystemAutoFill {
-        FeatureDiagnostics.record(.keyboardRender, traits.showsAutoFillBar ? .fallback : .resumed)
-      }
-      self.keyboardState.hostInputTraits = traits
-      if traits.isSecureTextEntry != previous.isSecureTextEntry || traits.contentType != previous.contentType {
-        self.refreshRecoverableDictationOnFieldEligibilityChange()
-      }
+    guard traits != previous else { return }
+    let accessChanged = previous.suggestionAccess != traits.suggestionAccess
+    if accessChanged { self.clearLocalLatinPrefix() }
+    if accessChanged && !epochAlreadyInvalidated {
+      self.keyboardState.documentEpoch = UUID()
+      KeyboardTouchLearning.shared.invalidate()
+      self.resetCursorVerticalState()
+    }
+    if traits.showsAutoFillBar != previous.showsAutoFillBar ||
+       traits.supportsSystemAutoFill != previous.supportsSystemAutoFill {
+      FeatureDiagnostics.record(.keyboardRender, traits.showsAutoFillBar ? .fallback : .resumed)
+    }
+    self.keyboardState.hostInputTraits = traits
+    if accessChanged && publishContextRevision {
+      self.keyboardState.textContextRevision &+= 1
+    }
+    if traits.isSecureTextEntry != previous.isSecureTextEntry || traits.contentType != previous.contentType {
+      self.refreshRecoverableDictationOnFieldEligibilityChange()
     }
   }
 
@@ -1679,3 +2106,127 @@ extension KeyboardViewController {
 
 
 
+
+#if !APPSTORE
+extension KeyboardViewController {
+  private func captureTraitsEligible(_ traits: KeyboardHostInputTraits) -> Bool {
+    // Restricted and specialized fields never enter the recorder. A verified
+    // non-secure weak username hint can report only a generic gate reason;
+    // it must never probe the host document context.
+    (traits.fieldDiagnosticsAllowed || traits.fieldDiagnosticsNonSensitiveHint)
+      && !traits.isSecureTextEntry
+      && (traits.contentType == nil || traits.contentType == UITextContentType.username.rawValue)
+      && (traits.keyboardType == .default || traits.keyboardType == .asciiCapable)
+      && !traits.showsAutoFillBar
+  }
+
+  private func captureFieldSnapshot() -> FieldCaptureSession.Snapshot? {
+    let document = self.textDocumentProxy
+    let live = self.snapshotHostInputTraits(document)
+    let traits = live.traits
+    // #356's explicit verification matters: nil is not a verified non-secure proxy.
+    let cached = self.keyboardState.hostInputTraits.suggestionAccess
+    guard let gate = FieldCaptureSession.ContextGate.resolve(
+      verifiedNonSecure: live.secure == false, eligible: self.captureTraitsEligible(traits),
+      taggedHint: traits.supportsSystemAutoFill, cachedMatches: cached == traits.suggestionAccess,
+      cachedCanProbe: cached.canProbeContext
+    ) else { return nil }
+    func presence(_ value: String?) -> FieldCaptureSession.Context {
+      guard let value else { return .unavailable }
+      return value.isEmpty ? .empty : .nonempty
+    }
+    let before: FieldCaptureSession.Context
+    let after: FieldCaptureSession.Context
+    let selection: FieldCaptureSession.Context
+    if gate == .available {
+      before = presence(document.documentContextBeforeInput)
+      after = presence(document.documentContextAfterInput)
+      selection = presence(document.selectedText)
+    } else {
+      before = .unavailable; after = .unavailable; selection = .unavailable
+    }
+    return .init(traits: traits.fieldDiagnosticTraits ?? "restricted hint", contextGate: gate,
+      before: before, after: after, selection: selection,
+      hasText: traits.hasText, manualSuggestions: traits.allowsManualTextSuggestions,
+      explicitLatinSuggestions: traits.allowsExplicitLatinTextSuggestions, autoFillBar: traits.showsAutoFillBar,
+      autoCorrectionDisabled: traits.disallowsAutoCorrection,
+      capitalization: traits.autocapitalizationType.rawValue,
+      typingLayout: self.keyboardState.effectiveTypingKind.rawValue, fullAccess: self.hasFullAccess)
+  }
+
+  private func toggleFieldCapture() {
+    if self.fieldCapture != nil { self.finishFieldCapture(.user); return }
+    if self.keyboardState.fieldCaptureStatus == .saved {
+      // Let the user review and actively share the local file from the containing app.
+      // If the host refuses the existing opening mechanism, the manual Settings route remains available.
+      self.keyboardState.fieldCaptureStatus = .idle
+      if let url = DeepLink.fieldDiagnosticsURL { self.openURL(url) }
+      return
+    }
+    guard AppGroup.sharedDefaults?.bool(forKey: SharedKey.keyboardFieldCapture) == true,
+          let directory = AppGroup.containerURL, self.viewIfLoaded?.window != nil else {
+      self.keyboardState.fieldCaptureStatus = .unavailable
+      return
+    }
+    guard self.captureFieldSnapshot() != nil else {
+      // A refused start in an unverified ordinary host is useful evidence,
+      // but never read its context or serialize field traits to manufacture a sample.
+      let live = self.snapshotHostInputTraits(self.textDocumentProxy)
+      if let report = FieldCaptureSession.deniedStartReport(
+        verificationUnknown: live.secure == nil,
+        untaggedOrdinary: live.traits.contentType == nil &&
+          (live.traits.keyboardType == .default || live.traits.keyboardType == .asciiCapable),
+        date: Date()) {
+        do {
+          try FieldCaptureSession.save(report, in: directory)
+          self.keyboardState.fieldCaptureStatus = .saved
+        } catch { self.keyboardState.fieldCaptureStatus = .failed }
+      } else {
+        self.keyboardState.fieldCaptureStatus = .unavailable
+      }
+      return
+    }
+    self.fieldCaptureEpoch = self.keyboardState.documentEpoch
+    self.fieldCaptureDocumentID = KeyboardDocumentIdentifier.read(from: self.textDocumentProxy)
+    self.fieldCapture = FieldCaptureSession(uptime: ProcessInfo.processInfo.systemUptime, date: Date())
+    self.keyboardState.fieldCaptureStatus = .recording
+    self.captureFieldEvent(.started)
+    guard self.fieldCapture != nil else { return }
+    self.fieldCaptureTimeout = Task { @MainActor [weak self] in
+      do { try await Task.sleep(for: .seconds(FieldCaptureSession.durationLimit)) } catch { return }
+      self?.finishFieldCapture(.timeout)
+    }
+  }
+
+  private func captureFieldEvent(_ event: FieldCaptureSession.Event, count: Int? = nil,
+                                 rank: Int? = nil, durationMs: Int? = nil) {
+    guard self.fieldCapture != nil else { return }
+    guard AppGroup.sharedDefaults?.bool(forKey: SharedKey.keyboardFieldCapture) == true else {
+      self.finishFieldCapture(.disabled); return
+    }
+    guard self.fieldCaptureEpoch == self.keyboardState.documentEpoch,
+          self.fieldCaptureDocumentID == KeyboardDocumentIdentifier.read(from: self.textDocumentProxy) else {
+      self.finishFieldCapture(.fieldChanged); return
+    }
+    guard let snapshot = self.captureFieldSnapshot() else { self.finishFieldCapture(.restricted); return }
+    if let reason = self.fieldCapture?.record(event, snapshot: snapshot,
+      uptime: ProcessInfo.processInfo.systemUptime, count: count, rank: rank, durationMs: durationMs) {
+      self.finishFieldCapture(reason)
+    }
+  }
+
+  private func finishFieldCapture(_ reason: FieldCaptureSession.StopReason) {
+    guard let session = self.fieldCapture else { return }
+    self.fieldCapture = nil
+    self.fieldCaptureEpoch = nil
+    self.fieldCaptureDocumentID = nil
+    self.fieldCaptureTimeout?.cancel()
+    self.fieldCaptureTimeout = nil
+    guard let directory = AppGroup.containerURL else { self.keyboardState.fieldCaptureStatus = .failed; return }
+    do {
+      try FieldCaptureSession.save(session.report(reason: reason), in: directory)
+      self.keyboardState.fieldCaptureStatus = .saved
+    } catch { self.keyboardState.fieldCaptureStatus = .failed }
+  }
+}
+#endif

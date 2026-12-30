@@ -137,6 +137,13 @@ struct SharedSettingsDefaultsTests {
     #expect(SharedSettings(defaults: defaults).keyboardRomanizationScheme == .yale)
     settings.keyboardRomanizationScheme = .yuetyam
     #expect(SharedSettings(defaults: defaults).keyboardRomanizationScheme == .yuetyam)
+    #expect(settings.keyboardRomanizationScheme.visibleInputPreference == .jyutping)
+    settings.keyboardRomanizationScheme = .newYale
+    #expect(SharedSettings(defaults: defaults).keyboardRomanizationScheme == .newYale)
+    #expect(SharedSettings(defaults: defaults).keyboardRomanizationScheme.prefersNewYaleAliases)
+    defaults.set("unknown-future-mode", forKey: SharedKey.keyboardRomanizationScheme)
+    #expect(SharedSettings(defaults: defaults).keyboardRomanizationScheme == .jyutping)
+    #expect(defaults.string(forKey: SharedKey.keyboardRomanizationScheme) == "unknown-future-mode")
     #expect(settings.keyboardKind == .standard)
   }
 

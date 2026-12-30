@@ -204,9 +204,12 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
         update = layout.split("private func updateCandidates()", 1)[1].split(
             "private func beginCursorTracking()", 1
         )[0]
-        self.assertIn("let ranked = JyutpingDictionary.shared.candidates(", update)
-        self.assertIn("for: prefix, limit: gridVisible ? 200 : 12", update)
-        self.assertNotIn("for: prefix, limit: 200", update)
+        self.assertEqual(update.count("await BackgroundCantoneseLookup.shared.lookup("), 1)
+        self.assertIn("prefix: prefix, sentence: nil, limit: gridVisible ? 200 : 12", update)
+        self.assertNotIn("JyutpingDictionary.shared.candidates(", update)
+        self.assertIn("!Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch", update)
+        self.assertIn("owner == self.proxy.shapeLiteralCaret()", update)
+        self.assertIn("await BackgroundCantoneseLookup.shared.sentenceCandidates(", update)
 
     def test_keyboard_lifecycle_trace_is_private_and_bounded(self):
         trace = (ROOT / "Shared/KeyboardLifecycleTrace.swift").read_text()

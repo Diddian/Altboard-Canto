@@ -197,8 +197,9 @@ class SettingsContractTests(unittest.TestCase):
         traits = read("Shared/KeyboardHostInputTraits.swift")
         self.assertIn("self.returnKeyType == .send", traits)
         self.assertIn("self.isSecureTextEntry", traits)
-        self.assertIn("isSecureTextEntry: proxy.isSecureTextEntry == true",
-                      read("SayboardKeyboard/KeyboardViewController.swift"))
+        owner = read("SayboardKeyboard/KeyboardViewController.swift")
+        self.assertIn("let secure = proxy.isSecureTextEntry", owner)
+        self.assertIn("isSecureTextEntry: secure == true", owner)
         self.assertNotIn("Use the Apple keyboard for AutoFill",
                          read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift"))
 
@@ -503,7 +504,7 @@ class SettingsContractTests(unittest.TestCase):
         chrome = read("SayboardKeyboard/Views/Layouts/KeyboardChrome.swift")
         speech = read("Sayboard/Services/SpeechRecognitionService+ExperimentalLive.swift")
         self.assertNotIn("guard settings.voiceOutputTarget == .original else { return }", extension)
-        self.assertIn("liveSourcePreview = String(update.text.suffix(240))", extension)
+        self.assertIn("liveSourcePreview = update.text", extension)
         self.assertNotIn("insertText(", extension)
         self.assertNotIn("deleteBackward(", extension)
         self.assertIn('Text(verbatim: source)', chrome)
@@ -1396,7 +1397,8 @@ class SettingsContractTests(unittest.TestCase):
                            actions.index('Picker("Long Press Action"'))
         self.assertIn('Label("Per-App Style"', formatting)
         self.assertNotIn('Auto-Copy to Clipboard', formatting)
-        self.assertIn('Label("Include Punctuation"', output)
+        self.assertIn('Text("Include punctuation by language")', output)
+        self.assertIn("keepsPunctuation(code)", output)
         self.assertIn('Text(verbatim: self.currentOutputAbbreviation)', output)
         self.assertIn('WordCorrectionsView()', dictation)
         self.assertNotIn('Enable Meeting Recording', dictation)
@@ -1586,11 +1588,12 @@ class SettingsContractTests(unittest.TestCase):
 
     def test_typing_dictionaries_are_independent_of_voice_models(self):
         setup = read("Sayboard/Views/Onboarding/OnboardingInputMethodView.swift")
-        settings = read("Shared/SharedSettings.swift").split("var preferredTypingLanguages:", 1)[1]
+        settings = read("Shared/SharedSettings.swift").split("var preferredTypingLanguageIdentifiers:", 1)[1]
         self.assertIn("UITextChecker.availableLanguages", setup)
-        self.assertIn("LanguagePriority.typingCodes(stored)", settings)
-        self.assertIn("LanguagePriority.typingCodes(newValue)", settings)
-        self.assertIn("else { return LanguagePriority.typingCodes(self.preferredSpokenLanguages) }", settings)
+        self.assertIn("LanguagePriority.typingIdentifiers(stored)", settings)
+        self.assertIn("LanguagePriority.typingIdentifiers(newValue)", settings)
+        self.assertIn("?? self.preferredSpokenLanguages", settings)
+        self.assertIn("LanguagePriority.typingCodes(self.preferredTypingLanguageIdentifiers)", settings)
 
 
 if __name__ == "__main__":

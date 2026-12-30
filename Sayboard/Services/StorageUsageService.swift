@@ -47,6 +47,7 @@ enum StorageUsageService {
           ("meetings", .meetings), ("conversation-draft", .conversationDraft),
           ("Library/Preferences", .settings), ("Library/Caches", .cache),
           ("feature-diagnostics-v1.jsonl", .diagnostics),
+          ("keyboard-field-capture-v1.json", .diagnostics),
         ]
         for (path, category) in sharedRoutes {
           routes.append(StorageUsageRoute(url: group.appendingPathComponent(path), category: category))

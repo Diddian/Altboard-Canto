@@ -175,7 +175,7 @@ class EmojiNavigationTests(unittest.TestCase):
         self.assertIn("private func removeRecent(", self.emoji)
         remove = function(self.emoji, "removeRecent")
         self.assertIn("EmojiCatalog.removeRecent(emoji)", remove)
-        self.assertIn("self.recent.removeAll { $0 == emoji }", remove)
+        self.assertIn("self.recent.remove(emoji)", remove)
         self.assertNotRegex(remove, r"insert|onChoose|preferredTone")
         self.assertIn('.accessibilityAddTraits(.isModal)', self.emoji)
         self.assertIn('.allowsHitTesting(self.pendingRecentRemoval == nil)', self.emoji)
@@ -210,16 +210,21 @@ class EmojiNavigationTests(unittest.TestCase):
         catalog = json.loads(source("SayboardKeyboard/EmojiRecents.xcstrings"))
         self.assertTrue({"de", "yue", "zh-Hans", "zh-Hant"}.issubset(catalog["strings"][hint]["localizations"]))
 
-    def test_tapping_an_emoji_refreshes_recents_without_dismissing(self):
+    def test_tapping_an_emoji_persists_recents_without_reordering_mounted_grid(self):
         pick = function(self.emoji, "selectEmoji")
-        self.assertIn("self.recent = EmojiCatalog.remember(choice)", pick)
+        self.assertIn("_ = EmojiCatalog.remember(choice)", pick)
+        self.assertNotIn("self.recent =", pick)
+        self.assertNotIn(".onAppear { self.recent =", self.emoji)
+        self.assertIn("EmojiRecentsStore.MountedPage(EmojiCatalog.recent())", self.emoji)
+        self.assertIn("id: \\.element.id", self.emoji)
+        self.assertIn("!self.recent.contains(entry.emoji)", self.emoji)
         self.assertIn("self.onInsertEmoji(choice)", pick)
         self.assertNotIn("self.removeRecent(", pick)
         self.assertNotIn("self.onClose(", pick)
 
     def test_tone_picker_releases_scroll_on_end_cancel_and_disappearance(self):
         self.assertIn("tonePickerCells = Set<String>()", self.emoji)
-        self.assertIn('let id = "\\(index):\\(column)"', self.emoji)
+        self.assertIn('let id = "\\(index):\\(entry.id)"', self.emoji)
         self.assertIn("self.tonePickerCells.insert(id)", self.emoji)
         self.assertIn("self.tonePickerCells.remove(id)", self.emoji)
         self.assertIn(".scrollDisabled(!self.tonePickerCells.isEmpty)", self.emoji)

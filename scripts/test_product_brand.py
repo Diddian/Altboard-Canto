@@ -65,6 +65,18 @@ class ProductBrandTests(unittest.TestCase):
         self.assertIn(REPO, settings)
         self.assertIn(f"# {NAME}\n", read("README.md"))
 
+    def test_development_feedback_routes_to_own_repo_not_upstream(self):
+        support = read("Sayboard/Helpers/SupportLinks.swift")
+        feedback = read("Sayboard/Views/FeedbackSection.swift")
+        self.assertIn('#else\n    var components = URLComponents(string: "https://github.com/Diddian/Altboard-Canto/issues/new")', support)
+        self.assertIn('#if APPSTORE\n  static let supportAddress = "support@altboard.app"', support)
+        self.assertIn('#else\n      ShareLink(item: SupportLinks.reportText)', feedback)
+        readme = read("README.md")
+        self.assertIn("Cantonese-first", readme)
+        self.assertIn("upstream only", readme)
+        self.assertNotIn("support@altboard.app", readme)
+        self.assertNotIn("assets/app-store-badge.svg", readme)
+
     def test_new_build_has_new_label_and_keeps_stable_release_tags(self):
         ci = read(".github/workflows/build-unsigned-ipa.yml")
         self.assertIn(f"--expected-display-name '{NAME}'", ci)

@@ -246,9 +246,6 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
     totalBytesWritten: Int64,
     totalBytesExpectedToWrite: Int64,
   ) {
-    guard totalBytesExpectedToWrite > 0 else { return }
-    let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-
     self.lock.lock()
     guard
       let (key, metadata) = self.findMetadata(
@@ -259,6 +256,10 @@ final class BackgroundDownloadManager: NSObject, URLSessionDownloadDelegate, @un
       self.lock.unlock()
       return
     }
+    let fraction = ASRDownloadSources.transferFraction(
+      received: totalBytesWritten, serverExpected: totalBytesExpectedToWrite,
+      verifiedExpected: metadata.sizeBytes
+    )
     let shouldEmit = self.shouldEmitProgress(fraction, forKey: key)
     self.lock.unlock()
 

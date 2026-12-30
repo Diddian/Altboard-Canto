@@ -13,7 +13,7 @@ struct EmojiKeyboardView: View {
   @State private var searchResults = [EmojiCatalogEntry]()
   @State private var searchShift = false
   @State private var selectedGroup = "Recent"
-  @State private var recent = Array(EmojiCatalog.common.prefix(EmojiRecentsStore.pageSize))
+  @State private var recent = EmojiRecentsStore.MountedPage(EmojiCatalog.recent())
   @State private var pageIndex: Int? = 0
   @State private var tonePickerCells = Set<String>()
   @State private var pendingRecentRemoval: EmojiCatalogEntry?
@@ -34,7 +34,7 @@ struct EmojiKeyboardView: View {
         ("Search", Array(values[start..<min(start + 24, values.count)]))
       }
     }
-    let recentEntries = self.recent.map {
+    let recentEntries = self.recent.entries.map {
       EmojiCatalogEntry(group: "Recent", name: $0, emoji: $0)
     }
     var entries: [(group: String, entries: [EmojiCatalogEntry])] = [("Recent", recentEntries)]
@@ -72,7 +72,6 @@ struct EmojiKeyboardView: View {
         .padding(.top, KeyboardLayoutGeometry.alphabetRowSpacing.kbScaled)
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-    .onAppear { self.recent = EmojiCatalog.recent() }
     .onDisappear {
       self.tonePickerCells.removeAll()
       self.pendingRecentRemoval = nil
@@ -140,31 +139,37 @@ struct EmojiKeyboardView: View {
     return LazyVGrid(columns: self.columns,
               spacing: KeyboardLayoutGeometry.alphabetRowSpacing.kbScaled) {
       ForEach(Array(page.entries.enumerated()),
-              id: \.offset) { column, entry in
-        EmojiTouchCell(
-          entry: entry,
-          column: column % 8,
-          row: column / 8,
-          cellWidth: max(1, (size.width - 10.kbScaled) / 8),
-          pagerSize: size,
-          onChoosingChanged: { choosing in
-            let id = "\(index):\(column)"
-            if choosing { self.tonePickerCells.insert(id) }
-            else { self.tonePickerCells.remove(id) }
-          },
-          onChoose: { choice, tone in
-            self.selectEmoji(choice, tone: tone)
-          },
-          onHoldRecent: isRecentPage ? { self.showRecentRemoval(entry) } : nil,
-        )
-        .id(entry.emoji)
+              id: \.element.id) { column, entry in
+        if isRecentPage && !self.recent.contains(entry.emoji) {
+          Color.clear
+            .frame(height: KeyboardChromeMetrics.keyHeight)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else {
+          EmojiTouchCell(
+            entry: entry,
+            column: column % 8,
+            row: column / 8,
+            cellWidth: max(1, (size.width - 10.kbScaled) / 8),
+            pagerSize: size,
+            onChoosingChanged: { choosing in
+              let id = "\(index):\(entry.id)"
+              if choosing { self.tonePickerCells.insert(id) }
+              else { self.tonePickerCells.remove(id) }
+            },
+            onChoose: { choice, tone in
+              self.selectEmoji(choice, tone: tone)
+            },
+            onHoldRecent: isRecentPage ? { self.showRecentRemoval(entry) } : nil,
+          )
+        }
       }
     }
     .padding(.horizontal, 5.kbScaled)
     .frame(width: size.width, height: size.height,
            alignment: .top)
     .overlay {
-      if isRecentPage, page.entries.isEmpty {
+      if isRecentPage, self.recent.isEmpty {
         Text("No recent emoji", tableName: "EmojiRecents")
           .font(.callout)
           .foregroundStyle(.secondary)
@@ -181,7 +186,7 @@ struct EmojiKeyboardView: View {
   private func removeRecent(_ emoji: String) {
     self.pendingRecentRemoval = nil
     EmojiCatalog.removeRecent(emoji)
-    self.recent.removeAll { $0 == emoji }
+    self.recent.remove(emoji)
   }
 
   private func recentRemovalPrompt(_ entry: EmojiCatalogEntry) -> some View {
@@ -228,7 +233,7 @@ struct EmojiKeyboardView: View {
     if let tone { EmojiCatalog.preferredTone = tone }
     self.onInsertEmoji(choice)
     FeatureDiagnostics.record(.keyboardEmoji, .selected)
-    self.recent = EmojiCatalog.remember(choice)
+    _ = EmojiCatalog.remember(choice)
   }
 
   private var searchToolbar: some View {

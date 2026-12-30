@@ -13,12 +13,14 @@ struct LLMModelCardView: View, Equatable {
   let onCancel: () -> Void
   let onRetry: () -> Void
   let onRemove: () -> Void
+  var updateAvailable = false
+  var onUpdate: () -> Void = {}
 
   var body: some View {
     ZStack {
       VStack(alignment: .leading, spacing: 8) {
         self.headerRow
-        if self.variant == .hereticLarge {
+        if self.variant == .hereticLarge || self.variant.isLiquid {
           Text(LocalizedStringKey(self.variant.descriptionKey))
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -27,6 +29,11 @@ struct LLMModelCardView: View, Equatable {
           ModelNoticeRow(text: Text(failure))
         }
         self.bottomRow
+        if self.updateAvailable {
+          Button("Update", action: self.onUpdate)
+            .buttonStyle(.bordered)
+            .accessibilityHint("Downloads the new model without replacing or selecting your current model.")
+        }
       }
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,6 +57,7 @@ struct LLMModelCardView: View, Equatable {
       && lhs.recommended == rhs.recommended
       && lhs.isActive == rhs.isActive
       && lhs.downloadState == rhs.downloadState
+      && lhs.updateAvailable == rhs.updateAvailable
   }
 
   @Environment(\.locale) private var locale
@@ -90,20 +98,27 @@ struct LLMModelCardView: View, Equatable {
 
   private var statBars: some View {
     Group {
-      if self.variant.hereticTier != nil {
+      if self.variant.hereticTier != nil || self.variant.isLiquid {
         VStack(alignment: .trailing, spacing: 3) {
           Text("Quality: Unrated")
           Text("Speed: Unrated")
+          if self.variant.isLiquid {
+            Text("LFM Open License v1.0")
+          }
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .combine)
         .accessibilityHint("No comparable iPhone benchmark is available for this model")
       } else {
-        ModelStatBars(stats: [
-          ModelStat(labelKey: "quality", value: self.variant.quality),
-          ModelStat(labelKey: "speed", value: self.variant.speed),
-        ])
+        VStack(alignment: .trailing, spacing: 2) {
+          ModelStatBars(stats: [
+            ModelStat(labelKey: "quality", value: self.variant.quality),
+            ModelStat(labelKey: "speed", value: self.variant.speed),
+          ])
+          Text("Relative estimates, not measured on your iPhone")
+            .font(.caption2).foregroundStyle(.secondary)
+        }
       }
     }
   }

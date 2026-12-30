@@ -407,18 +407,24 @@ private struct SayboardRootView: View {
     }
   }
 
-  private func handleSelectedVariantChange(oldVariant _: ModelVariant, newVariant: ModelVariant) async {
+  private func handleSelectedVariantChange(oldVariant: ModelVariant, newVariant: ModelVariant) async {
+    guard self.downloadService.selectedVariant == newVariant else { return }
     if self.speechService.isRecording {
       await self.speechService.stopRecording()
     }
 
+    guard self.downloadService.selectedVariant == newVariant else { return }
     guard self.downloadService.isDownloaded(newVariant) else {
       await self.speechService.deactivateCompletely()
       return
     }
 
     let folderURL = self.downloadService.modelFolderURL(for: newVariant)
-    await self.speechService.reloadModel(variant: newVariant, folderURL: folderURL)
+    let ready = await self.speechService.reloadModel(variant: newVariant, folderURL: folderURL)
+    guard self.downloadService.selectedVariant == newVariant else { return }
+    if !ready {
+      self.downloadService.restoreSelectionAfterFailedLoad(attempted: newVariant, previous: oldVariant)
+    }
   }
 
   private func handleVariantStatesChange() {
@@ -649,6 +655,17 @@ private struct SayboardRootView: View {
   }
 
   private func finishOnboarding() {
+    // Established installs are marked complete before presenting onboarding.
+    // Only a genuinely new setup with no saved punctuation choice gets the
+    // Cantonese-only default; legacy users keep their current behavior.
+    let settings = SharedSettings()
+    if !UserDefaults.standard.bool(forKey: SharedKey.hasCompletedOnboarding),
+       settings.defaults.object(forKey: SharedKey.voicePunctuationEnabled) == nil,
+       settings.defaults.object(forKey: SharedKey.voicePunctuationOverrides) == nil {
+      settings.defaults.set(VoicePunctuationPolicy.encodeOverrides(["yue"]),
+                            forKey: SharedKey.voicePunctuationOverrides)
+      settings.synchronize()
+    }
     UserDefaults.standard.set(true, forKey: SharedKey.hasCompletedOnboarding)
     withAnimation(.easeInOut(duration: Self.onboardingFadeDuration)) { self.isOnboardingPresented = false }
   }

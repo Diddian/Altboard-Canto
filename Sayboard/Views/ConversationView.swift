@@ -397,7 +397,8 @@ struct ConversationView: View {
       cleanupEnabled: self.cleanupEnabled,
       target: receiver.target,
       register: .faithful,
-      customLanguage: receiver.target == .custom ? receiver.languageCode : ""
+      customLanguage: receiver.target == .custom ? receiver.languageCode : "",
+      punctuationLanguagesWithoutMarks: SharedSettings().voiceOutputConfiguration.punctuationLanguagesWithoutMarks
     )
   }
 }

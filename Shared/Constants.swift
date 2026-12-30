@@ -45,6 +45,10 @@ enum DeepLink {
   static let dictateHost = "dictate"
   static let stopHost = "stop"
   static let settingsHost = "settings"
+  #if !APPSTORE
+  static let fieldDiagnosticsHost = "field-diagnostics"
+  static var fieldDiagnosticsURL: URL? { URL(string: "\(scheme)://\(fieldDiagnosticsHost)") }
+  #endif
   static let modelsHost = "models"
   static let setupMicHost = "setup-mic"
   static let unlockHost = "unlock"
@@ -72,6 +76,7 @@ enum DeepLink {
 }
 
 enum SharedKey {
+  static let keyboardFieldCapture = "canto.keyboard.fieldCapture.v1"
   static let keyboardFieldDiagnostics = "canto.keyboard.fieldDiagnostics.v1"
   static let transcribedText = "transcribedText"
   static let lastDictationOutcome = "lastDictationOutcome"
@@ -125,6 +130,7 @@ enum SharedKey {
   static let voiceCleanupEnabled = "voiceCleanupEnabled"
   static let voiceOutputTarget = "voiceOutputTarget"
   static let voicePunctuationEnabled = "voicePunctuationEnabled"
+  static let voicePunctuationOverrides = "voicePunctuationOverrides.v1"
   static let voiceOutputRegister = "voiceOutputRegister"
   static let voiceCustomLanguage = "voiceCustomLanguage"
   static let savedOutputLanguage = "voice.savedOutputLanguage"

@@ -211,3 +211,58 @@ enum ChineseShapeRanking {
     return five > three + 2 ? 5 : 3
   }
 }
+
+// Ephemeral owner-bound Cantonese literal sequence, deliberately not persistent.
+struct SpacedCantonesePrefix {
+  let literal: String
+  let caret: ChineseShapeBoundaryPolicy.Caret
+
+  func fullInput(_ current: String, at now: ChineseShapeBoundaryPolicy.Caret?) -> String? {
+    guard !current.isEmpty, let now, now.document == caret.document, now.epoch == caret.epoch,
+          now.after == caret.after, let before = now.before,
+          let originalBefore = caret.before, before.hasPrefix(originalBefore),
+          before.count == originalBefore.count + current.count,
+          String(before.suffix(current.count)).caseInsensitiveCompare(current) == .orderedSame,
+          (3...256).contains((literal + current).count),
+          current.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+    return literal + String(before.suffix(current.count))
+  }
+}
+
+// Shared policy for explicit phonetic phrase candidates; the controller owns
+// the only host replacement and rechecks the full caret immediately before it.
+enum CantonesePhraseReplacementPolicy {
+  static func canReplace(_ typed: String, with replacement: String,
+                         before: String?, after: String?, selection: String?) -> Bool {
+    let punctuation = "!?.,;:。！？、，；："
+    guard (2...256).contains(typed.count), (1...192).contains(replacement.count),
+          selection?.isEmpty != false, let before, before.hasSuffix(typed),
+          typed.allSatisfy({ ($0.isASCII && ($0.isLetter || $0 == " ")) || punctuation.contains($0) }),
+          typed.contains(where: { $0.isASCII && $0.isLetter }),
+          typed.filter({ punctuation.contains($0) }) == replacement.filter({ punctuation.contains($0) })
+    else { return false }
+    if let previous = before.dropLast(typed.count).last, previous.isASCII && (previous.isLetter || previous.isNumber) {
+      return false
+    }
+    if let next = after?.first, next.isASCII && (next.isLetter || next.isNumber) { return false }
+    func han(_ character: Character) -> Bool {
+      character.unicodeScalars.allSatisfy { scalar in
+        (0x3400...0x9fff).contains(scalar.value) || (0x20000...0x323af).contains(scalar.value)
+      }
+    }
+    guard replacement.contains(where: han), replacement.allSatisfy({
+      han($0) || ($0.isASCII && ($0.isLetter || $0 == " ")) || punctuation.contains($0)
+    }) else { return false }
+    // Literal remnants and genuine English words may survive, never be
+    // fabricated. Every contiguous Latin run must occur in the owned input.
+    var latin = ""
+    for character in replacement + " " {
+      if character.isASCII && character.isLetter { latin.append(character) }
+      else if !latin.isEmpty {
+        guard typed.contains(latin) else { return false }
+        latin = ""
+      }
+    }
+    return true
+  }
+}

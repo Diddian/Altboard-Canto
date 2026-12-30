@@ -15,9 +15,9 @@ class PhraseSuggestionsTest(unittest.TestCase):
         strip = layout.split("private func candidateStrip(", 1)[1].split(
             "private var expandedLatinCandidateGrid:", 1
         )[0]
-        self.assertIn("prioritizesChinese ? nil : self.currentLatinPhrase", strip)
+        self.assertIn("!prioritizesChinese || isCanonicalCase ? proposedPhrase : nil", strip)
         self.assertIn("self.suggestionCell(phrase.replacement", strip)
-        self.assertIn("self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)", strip)
+        self.assertIn("self.chooseLatinPhrase(phrase, context: phraseContext, owner: suggestionOwner)", strip)
         self.assertIn("LatinPhraseSuggestionPolicy.isDistinctCompletion(", strip)
         self.assertIn("[visiblePhrase?.replacement, visibleCase].compactMap", strip)
         self.assertNotIn("LatinPhraseSuggestionPolicy", layout.split(
@@ -35,8 +35,8 @@ class PhraseSuggestionsTest(unittest.TestCase):
                         strip.index("self.typingEmojiCell(emoji, context: typedContext"))
         self.assertLess(strip.index("self.typingEmojiCell(emoji, context: typedContext"),
                         strip.index("self.suggestionCell(visibleCase"))
-        self.assertIn("if index == 0, prioritizesChinese, let emoji, let typedContext", strip)
-        self.assertIn("!prioritizesChinese || self.candidates.isEmpty", strip)
+        self.assertIn("if index == 0, prioritizesChinese, !isCanonicalCase, let emoji, let typedContext", strip)
+        self.assertIn("!prioritizesChinese || self.candidates.isEmpty || isCanonicalCase", strip)
         self.assertIn("distinctCaseCorrection(", strip)
 
     def test_candidate_context_is_only_requested_for_an_eligible_proposal(self):
@@ -48,8 +48,9 @@ class PhraseSuggestionsTest(unittest.TestCase):
         gate = strip.split("let canOfferExactEmoji =", 1)[1].split("let typedContext", 1)[0]
         self.assertIn("!self.usesShapeMode", gate)
         self.assertIn("!self.isCursorTracking", gate)
-        self.assertIn("!self.keyboardState.hostInputTraits.disallowsAutoCorrection", gate)
-        self.assertIn("? self.proxy.documentContextBeforeInput() : nil", strip)
+        self.assertIn("self.keyboardState.hostInputTraits.allowsManualTextSuggestions", gate)
+        self.assertNotIn("disallowsAutoCorrection", gate)
+        self.assertIn("? self.proxy.shapeLiteralCaret() : nil", strip)
 
     def test_stale_host_cursor_and_selection_are_checked_before_writes(self):
         layout = source("SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift")
@@ -59,12 +60,12 @@ class PhraseSuggestionsTest(unittest.TestCase):
         self.assertIn("epoch == self.keyboardState.documentEpoch", chooser)
         self.assertIn("self.currentLatinPhrase == match", chooser)
         self.assertIn("self.canSelectSuggestion(match.replacement)", chooser)
-        self.assertIn("self.proxy.replaceTrailingLatinWord(match.source, match.replacement, context)", chooser)
+        self.assertIn("self.proxy.replaceExplicitSuggestion(match.source, match.replacement, owner, .phrase)", chooser)
         controller = source("SayboardKeyboard/KeyboardViewController.swift").split(
-            "replaceTrailingLatinWord:", 1
+            "replaceExplicitSuggestion:", 1
         )[1].split("canDeleteBackward:", 1)[0]
-        self.assertIn("guard before == expectedContext", controller)
-        self.assertIn("before: before, after: after, selection: selection", controller)
+        self.assertIn("current == expected", controller)
+        self.assertIn("before: current.before, after: current.after, selection: selection", controller)
         self.assertLess(controller.index("LatinPhraseSuggestionPolicy.canReplace"),
                         controller.index("self.applyTrailingTextReplacement"))
 
@@ -74,6 +75,8 @@ class PhraseSuggestionsTest(unittest.TestCase):
             "private func candidateStrip(", 1
         )[0]
         self.assertIn("self.contextualPhraseAnchor == context", chooser)
+        self.assertIn("suggestion(before: context, caseOnly: true)", chooser)
+        self.assertIn("hostInputTraits.allowsManualTextSuggestions", chooser)
         self.assertIn("self.contextualPhraseEpoch == self.keyboardState.documentEpoch", chooser)
         self.assertNotIn(".contextualPhrase(before:", chooser)
         self.assertIn("contextualPhrase(before: context, preferred: preferred)", layout)
@@ -115,5 +118,5 @@ class PhraseSuggestionsTest(unittest.TestCase):
         choose_emoji = layout.split("private func chooseTypingEmoji", 1)[1].split(
             "private func choose(_ candidate:", 1
         )[0]
-        self.assertIn("self.keyboardState.documentEpoch == expectedEpoch", choose_emoji)
-        self.assertIn("self.proxy.replaceTrailingLatinWord(word, emoji, context)", choose_emoji)
+        self.assertIn("self.keyboardState.documentEpoch == owner.epoch", choose_emoji)
+        self.assertIn("self.proxy.replaceExplicitSuggestion(word, emoji, owner, .emoji)", choose_emoji)

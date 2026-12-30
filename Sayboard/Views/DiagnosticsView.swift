@@ -3,6 +3,9 @@ import UIKit
 import CoreHaptics
 
 struct DiagnosticsView: View {
+  let openFieldCapture: Bool
+
+  init(openFieldCapture: Bool = false) { self.openFieldCapture = openFieldCapture }
   @EnvironmentObject private var permissions: PermissionService
   @EnvironmentObject private var speech: SpeechRecognitionService
   @EnvironmentObject private var models: ModelDownloadService
@@ -20,13 +23,25 @@ struct DiagnosticsView: View {
   #if !APPSTORE
   @AppStorage(SharedKey.keyboardFieldDiagnostics, store: AppGroup.sharedDefaults ?? .standard)
   private var keyboardFieldDiagnostics = false
+  @AppStorage(SharedKey.keyboardFieldCapture, store: AppGroup.sharedDefaults ?? .standard)
+  private var keyboardFieldCapture = false
+  @State private var fieldCaptureReport: FieldCaptureSession.Report?
+  @State private var fieldCapturePreview = false
+  @State private var fieldCaptureError = false
+  @State private var confirmFieldCaptureDelete = false
   #endif
   @AppStorage(SharedKey.liveFirstWindowSamples,
               store: AppGroup.sharedDefaults ?? .standard)
   private var liveFirstWindowSamples = LiveDictationChunkPolicy.deviceDefaultFirstWindowSamples
   var body: some View {
     Form {
+      #if !APPSTORE
+      if self.openFieldCapture { self.fieldCaptureSection }
+      #endif
       self.permissionsSection
+      #if !APPSTORE
+      self.fieldDiagnosticsSection
+      #endif
       self.modelsSection
       self.audioSection
       self.liveDictationSection
@@ -34,6 +49,7 @@ struct DiagnosticsView: View {
       self.crashSection
       #if !APPSTORE
       self.developmentTraceSection
+      if !self.openFieldCapture { self.fieldCaptureSection }
       #endif
       self.exportSection
     }
@@ -55,6 +71,20 @@ struct DiagnosticsView: View {
         KeyboardTraceShareSheet(url: url)
       }
     }
+    #if !APPSTORE
+    .confirmationDialog("Delete recorded field diagnostics?", isPresented: self.$confirmFieldCaptureDelete) {
+      Button("Delete Recording", role: .destructive) {
+        do {
+          guard let directory = AppGroup.containerURL else { self.fieldCaptureError = true; return }
+          try FieldCaptureSession.delete(from: directory)
+          self.fieldCaptureReport = nil
+        } catch { self.fieldCaptureError = true }
+      }
+    }
+    .alert("Field diagnostics unavailable", isPresented: self.$fieldCaptureError) {
+      Button("OK", role: .cancel) {}
+    }
+    #endif
     .alert("Development diagnostics export failed", isPresented: self.$traceExportFailed) {
       Button("OK", role: .cancel) {}
     }
@@ -196,15 +226,22 @@ struct DiagnosticsView: View {
   }
 
   #if !APPSTORE
+  private var fieldDiagnosticsSection: some View {
+    Section {
+      Toggle("Keyboard field diagnostic strip", isOn: self.$keyboardFieldDiagnostics)
+      NavigationLink("Input Field Tester") {
+        KeyboardInputFieldTesterView()
+      }
+    } header: {
+      Text("Field Diagnostics (Test Build)")
+    } footer: {
+      Text("Off by default. Shows generic access reasons on the spacebar, never typed text, credential values or app identity. Turn off when done.")
+    }
+  }
+
   private var developmentTraceSection: some View {
     Section {
       DisclosureGroup("Development Traces", isExpanded: self.$showsDevelopmentTraces) {
-        Toggle("Keyboard field diagnostic strip", isOn: self.$keyboardFieldDiagnostics)
-        Text("Shows safe field categories and suggestion gates on the spacebar. Off by default; no text or app identity is collected. Turn off after recording.")
-          .font(.footnote).foregroundStyle(.secondary)
-        NavigationLink("Input Field Tester") {
-          KeyboardInputFieldTesterView()
-        }
         LabeledContent("Keyboard lifecycle", value: "\(self.keyboardTraceCount)")
         LabeledContent("Feature milestones", value: "\(self.featureTraceCount)")
         Button("Share Development Diagnostics JSON") {
@@ -228,6 +265,50 @@ struct DiagnosticsView: View {
     } footer: {
       Text("Local metadata only. Export after a failure. Nothing uploads automatically.")
     }
+  }
+  private var fieldCaptureSection: some View {
+    Section {
+      Toggle("Field recording button", isOn: self.$keyboardFieldCapture)
+      Text("Tap the upper-left ladybug to start; tap Stop to save. Tap the saved checkmark to open this report. Stops after two minutes, 240 events, a restricted field, or leaving the keyboard. A new recording replaces the previous local recording.")
+        .font(.footnote).foregroundStyle(.secondary)
+      Button("Refresh Recording", action: self.refreshFieldCapture)
+      if let report = self.fieldCaptureReport {
+        LabeledContent("Events", value: "\(report.events.count)")
+        LabeledContent("Stopped", value: report.reason.rawValue)
+        if report.reason == .verificationUnavailable {
+          Text("The host could not verify a non-secure field. No context or typing data was recorded.")
+            .font(.footnote).foregroundStyle(.secondary)
+        }
+        DisclosureGroup("Preview recorded JSON", isExpanded: self.$fieldCapturePreview) {
+          if let data = try? FieldCaptureSession.encoded(report) {
+            Text(String(decoding: data, as: UTF8.self))
+              .font(.system(.caption2, design: .monospaced))
+              .textSelection(.enabled)
+          }
+        }
+        Button("Share Field Recording JSON") {
+          let path = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "AltCanto-Field-Recording-\(UUID().uuidString).json")
+          do {
+            try FieldCaptureSession.encoded(report).write(to: path, options: [.atomic, .completeFileProtection])
+            self.keyboardTraceExportURL = path
+          } catch { self.fieldCaptureError = true }
+        }
+        Button("Delete Field Recording", role: .destructive) { self.confirmFieldCaptureDelete = true }
+      } else {
+        Text("No saved recording").foregroundStyle(.secondary)
+      }
+    } header: {
+      Text("Field Diagnostics Recording")
+    } footer: {
+      Text("Records only host field traits, available context (not text), candidate counts/rank and event timing. No host screen, app identity, typed text or private vocabulary. Nothing uploads automatically.")
+    }
+  }
+
+  private func refreshFieldCapture() {
+    guard let directory = AppGroup.containerURL else { self.fieldCaptureReport = nil; return }
+    do { self.fieldCaptureReport = try FieldCaptureSession.load(from: directory) }
+    catch { self.fieldCaptureReport = nil; self.fieldCaptureError = true }
   }
   #endif
 
@@ -289,6 +370,9 @@ struct DiagnosticsView: View {
     self.refreshBreadcrumbs()
     self.keyboardTraceCount = KeyboardLifecycleTrace.eventCount
     self.featureTraceCount = FeatureDiagnostics.eventCount
+    #if !APPSTORE
+    self.refreshFieldCapture()
+    #endif
   }
 
   private func refreshBreadcrumbs() {

@@ -19,6 +19,17 @@ enum LLMModelStorageManager {
   static func modelFileURL(for variant: LLMModelVariant) -> URL? {
     let dir = self.directory(for: variant)
     let ggufURL = dir.appendingPathComponent(variant.ggufFileName)
+    if variant.isLiquid {
+      // New pinned variants have no arbitrary-file fallback. Existing #354
+      // installations are recognized by exact publisher filename and byte count.
+      guard let entry = HereticModelCatalog.entry(for: variant),
+            let info = try? FileManager.default.attributesOfItem(atPath: ggufURL.path),
+            (info[.size] as? NSNumber)?.int64Value == entry.sizeBytes,
+            let handle = try? FileHandle(forReadingFrom: ggufURL) else { return nil }
+      defer { try? handle.close() }
+      guard (try? handle.read(upToCount: 4)) == Data("GGUF".utf8) else { return nil }
+      return ggufURL
+    }
     if FileManager.default.fileExists(atPath: ggufURL.path) {
       return ggufURL
     }

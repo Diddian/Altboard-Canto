@@ -1,0 +1,7 @@
+# Combined AltCanto acceptance contract
+
+User's vision: 我手寫我心, heritage Cantonese users can type naturally (mixed romanization, aliases and shorthand) with minimal friction; genuine English stays English. Existing tested behavior stays. This is a staged exploratory update, not proof of device acceptance.
+
+`owner-acceptance.tsv`: synthetic public examples and verified shorthand requests; private acceptance cases run separately and are never committed. Target is visible selectable candidate, not auto insertion. The mixed English cases preserve literal English tokens. Space-delimited and compact forms both matter; test full composition and actual host workflow independently. Unverified `uen`: no blanket mapping to 人.
+
+`negative-acceptance.tsv`: invalid global alias, user-protected Latin, literal input. Regression not only dictionary containment: actual insertion/state/choice. Require 105 baseline paired cases from `../cases.tsv` SmartCantonese, preserving every legacy top12 positive and preferably prior top1 before expansion; record intentionally changed ranking only when reviewed evidence. Native UI must separately verify composition, space commits, language switching, touch targets, candidate display, privacy, logs, actual secure hosts, and on-device latency memory. No real user-host field content should enter report without explicit user review. New imported aliases only if provenance/rights verified; no wholesale copy from unlicensed Kongnui. Validate Blood gate against actual Swift outputs, not standalone oracle alone.

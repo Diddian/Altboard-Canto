@@ -40,7 +40,7 @@ enum ASRDownloadSources {
 
   static func withFallback<T>(
     report: @escaping @MainActor @Sendable (Event) -> Void = { _ in },
-    attempt: (String) async throws -> T
+    attempt: @MainActor (String) async throws -> T
   ) async throws -> T {
     var errors: [String] = []
     for (index, host) in hosts.enumerated() {
@@ -78,6 +78,7 @@ enum ASRDownloadSources {
   static func download(
     relativePath: String,
     session: URLSession? = nil,
+    expectedBytes: Int64? = nil,
     report: @escaping @MainActor @Sendable (Event) -> Void = { _ in },
     progress: @escaping @MainActor @Sendable (Double) -> Void,
     verify: @escaping @Sendable (URL) async throws -> Void
@@ -88,6 +89,7 @@ enum ASRDownloadSources {
       request.timeoutInterval = transferIdleTimeout
       request.cachePolicy = .reloadIgnoringLocalCacheData
       let observer = ASRDownloadProgressObserver(
+        expectedBytes: expectedBytes,
         reportProgress: progress,
         reportFirstByte: { ms in report(.firstByte(milliseconds: ms)) }
       )
@@ -102,6 +104,12 @@ enum ASRDownloadSources {
     }
   }
 
+  nonisolated static func transferFraction(received: Int64, serverExpected: Int64, verifiedExpected: Int64?) -> Double {
+    let denominator = verifiedExpected.flatMap { $0 > 0 ? $0 : nil } ?? serverExpected
+    guard denominator > 0 else { return 0 }
+    return min(1, max(0, Double(received) / Double(denominator)))
+  }
+
   private static func url(host: String, relativePath: String) throws -> URL {
     guard !relativePath.isEmpty, !relativePath.hasPrefix("/"),
           !relativePath.contains(".."), !relativePath.contains("://"),
@@ -112,6 +120,7 @@ enum ASRDownloadSources {
 }
 
 private final class ASRDownloadProgressObserver: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+  private let expectedBytes: Int64?
   private let reportProgress: @MainActor @Sendable (Double) -> Void
   private let reportFirstByte: @MainActor @Sendable (Int) -> Void
   private let began = Date()
@@ -119,9 +128,11 @@ private final class ASRDownloadProgressObserver: NSObject, URLSessionDownloadDel
   private var reportedFirstByte = false
 
   init(
+    expectedBytes: Int64?,
     reportProgress: @escaping @MainActor @Sendable (Double) -> Void,
     reportFirstByte: @escaping @MainActor @Sendable (Int) -> Void
   ) {
+    self.expectedBytes = expectedBytes
     self.reportProgress = reportProgress
     self.reportFirstByte = reportFirstByte
   }
@@ -136,8 +147,8 @@ private final class ASRDownloadProgressObserver: NSObject, URLSessionDownloadDel
     if first { reportedFirstByte = true }
     lock.unlock()
     let elapsedMs = Int(Date().timeIntervalSince(began) * 1_000)
-    let fraction = totalBytesExpectedToWrite > 0
-      ? min(1, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)) : 0
+    let fraction = ASRDownloadSources.transferFraction(received: totalBytesWritten,
+      serverExpected: totalBytesExpectedToWrite, verifiedExpected: self.expectedBytes)
     Task { @MainActor in
       if first { reportFirstByte(elapsedMs) }
       reportProgress(fraction)

@@ -9,6 +9,8 @@ struct ModelCardView: View, Equatable {
   let preferredLanguages: Set<String>
   var isRecommendedForLanguages = false
   var allowsLanguageEditing = true
+  var readinessLabel: LocalizedStringResource? = nil
+  var hasInstalledFiles = false
   let onSelect: () -> Void
   let onDownload: () -> Void
   let onCancel: () -> Void
@@ -20,6 +22,11 @@ struct ModelCardView: View, Equatable {
     ZStack {
       VStack(alignment: .leading, spacing: 8) {
         self.headerRow
+        if let readinessLabel = self.readinessLabel {
+          Text(readinessLabel)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+        }
         if let failure = self.downloadState.errorMessage {
           ModelNoticeRow(text: Text(failure))
         } else if self.showsUpdateNotice {
@@ -56,6 +63,8 @@ struct ModelCardView: View, Equatable {
       && lhs.preferredLanguages == rhs.preferredLanguages
       && lhs.isRecommendedForLanguages == rhs.isRecommendedForLanguages
       && lhs.allowsLanguageEditing == rhs.allowsLanguageEditing
+      && lhs.readinessLabel == rhs.readinessLabel
+      && lhs.hasInstalledFiles == rhs.hasInstalledFiles
   }
 
   @Environment(\.locale) private var locale
@@ -117,10 +126,14 @@ struct ModelCardView: View, Equatable {
       .accessibilityElement(children: .combine)
       .accessibilityHint("No comparable iPhone benchmark is available yet")
     } else {
-      ModelStatBars(stats: [
-        ModelStat(labelKey: "accuracy", value: self.variant.accuracy),
-        ModelStat(labelKey: "speed", value: self.variant.speed),
-      ])
+      VStack(alignment: .trailing, spacing: 2) {
+        ModelStatBars(stats: [
+          ModelStat(labelKey: "accuracy", value: self.variant.accuracy),
+          ModelStat(labelKey: "speed", value: self.variant.speed),
+        ])
+        Text("Estimated relative indicators, not measured on your iPhone")
+          .font(.caption2).foregroundStyle(.secondary)
+      }
     }
   }
 
@@ -156,6 +169,7 @@ struct ModelCardView: View, Equatable {
       onCancel: self.onCancel,
       onRetry: self.onRetry,
       onRemove: self.onRemove,
+      hasInstalledFiles: self.hasInstalledFiles
     )
     .disabled(!self.variant.isSupportedOnCurrentDevice && self.downloadState != .downloaded)
   }

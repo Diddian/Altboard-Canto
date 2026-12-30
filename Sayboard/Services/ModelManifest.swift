@@ -43,6 +43,14 @@ struct LLMModelEntry: Decodable, Sendable {
   let minLlamaBuild: Int?
   let expandedBytes: Int64?
 
+  var isValidatedDownloadMetadata: Bool {
+    self.url.scheme == "https" && self.url.host != nil &&
+      self.sha256.count == 64 && self.sha256.allSatisfy(\.isHexDigit) &&
+      self.sizeBytes > 0 && self.sizeBytes <= Int64.max / 4 &&
+      (self.expandedBytes ?? 0) >= 0 &&
+      (self.expandedBytes ?? 0) <= Int64.max / 4
+  }
+
   var isLoadableByThisBuild: Bool {
     guard let minLlamaBuild else { return true }
     return LlamaRuntime.buildNumber >= minLlamaBuild

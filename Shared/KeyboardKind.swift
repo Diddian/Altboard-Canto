@@ -53,12 +53,23 @@ enum CantoneseRomanizationScheme: String, CaseIterable, Sendable {
   case jyutping
   case yale
   case yuetyam
+  case newYale
+
+  /// Existing Jyutping/Yale/Yuetyam persisted values all used the same
+  /// adaptive hybrid decoder. Keep their meaning and raw values unchanged.
+  static func stored(_ value: String?) -> Self {
+    value.flatMap(Self.init(rawValue:)) ?? .jyutping
+  }
+  var prefersNewYaleAliases: Bool { self == .newYale }
+  static let selectablePreferences: [Self] = [.jyutping, .newYale]
+  var visibleInputPreference: Self { self.prefersNewYaleAliases ? .newYale : .jyutping }
 
   var displayName: String {
     switch self {
     case .jyutping: "Jyutping"
     case .yale: "Yale"
     case .yuetyam: "Yuetyam"
+    case .newYale: "NewYale · 新耶魯"
     }
   }
 }

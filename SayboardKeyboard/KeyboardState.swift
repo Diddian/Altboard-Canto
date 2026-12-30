@@ -4,6 +4,12 @@ import UIKit
 import QuartzCore
 import SwiftUI
 
+struct KeyboardOutputPreview: Equatable {
+  enum Kind: Equatable { case inserted, clipboard, notice }
+  let text: String
+  let kind: Kind
+}
+
 @MainActor
 final class KeyboardState: ObservableObject {
 
@@ -44,9 +50,12 @@ final class KeyboardState: ObservableObject {
   @Published var hasRecoverableLLMResult = false
   @Published var llmError: LLMError?
   @Published var dictationOutcome: DictationOutcome?
-  @Published var finalOutputPreview: String?
+  @Published private(set) var outputPreview: KeyboardOutputPreview?
   @Published var recoverableDictationPreview: String?
+  @Published var showsRecoverableDictationReview = false
+  @Published var recoverableDictationMayContainLiveText = false
   var insertRecoverableDictation: (() -> Void)?
+  var canReviewRecoverableDictation: () -> Bool = { false }
   @Published var liveSourcePreview: String?
   private var finalPreviewGeneration = UUID()
   @Published var voiceProcessingProgress: VoiceProcessingProgress?
@@ -58,6 +67,14 @@ final class KeyboardState: ObservableObject {
   @Published var keyboardTouchRowsRecoveryRevision = 0
   var expectsAlphabeticTouchRows = false
   @Published var hostInputTraits = KeyboardHostInputTraits()
+  #if !APPSTORE
+  @Published var fieldCaptureStatus = FieldCaptureSession.Status.idle
+  @Published private(set) var fieldCaptureEnabled = false
+  var showsFieldCaptureControl: Bool {
+    (self.fieldCaptureEnabled || self.fieldCaptureStatus == .recording)
+      && !self.hostInputTraits.showsAutoFillBar
+  }
+  #endif
   @Published var keyboardKind = KeyboardKind.standard
   @Published var isDictationLocked = false
   @Published var showsMicHint = false
@@ -111,22 +128,29 @@ final class KeyboardState: ObservableObject {
     self.llmTextHistory.count > 1
   }
 
-  func showFinalOutputPreview(_ text: String) {
+  func showFinalOutputPreview(_ text: String, kind: KeyboardOutputPreview.Kind = .notice) {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return }
     let generation = UUID()
     self.finalPreviewGeneration = generation
-    self.finalOutputPreview = String(trimmed.prefix(100))
+    self.outputPreview = .init(text: String(trimmed.prefix(100)), kind: kind)
     Task { @MainActor [weak self] in
       do { try await Task.sleep(for: .seconds(5)) } catch { return }
       guard let self, self.finalPreviewGeneration == generation else { return }
-      self.finalOutputPreview = nil
+      self.outputPreview = nil
     }
   }
 
-  func clearFinalOutputPreview() {
+  // Dismissing an output notice must not clear live transcription, clipboard,
+  // pending results or review history. Invalidating its generation also keeps
+  // the old five-second timer from dismissing a subsequently shown notice.
+  func dismissFinalOutputPreview() {
     self.finalPreviewGeneration = UUID()
-    self.finalOutputPreview = nil
+    self.outputPreview = nil
+  }
+
+  func clearFinalOutputPreview() {
+    self.dismissFinalOutputPreview()
     self.liveSourcePreview = nil
   }
 
@@ -160,6 +184,10 @@ final class KeyboardState: ObservableObject {
   // dictation, actions already running, typing composition, or saved output.
   func syncChromePreferences(synchronize: Bool = true) {
     if synchronize { self.settings.synchronize() }
+    #if !APPSTORE
+    let fieldCaptureEnabled = AppGroup.sharedDefaults?.bool(forKey: SharedKey.keyboardFieldCapture) == true
+    if self.fieldCaptureEnabled != fieldCaptureEnabled { self.fieldCaptureEnabled = fieldCaptureEnabled }
+    #endif
     let showsSettings = self.settings.keyboardShowSettingsKey
     let showsGlobe = self.settings.keyboardShowGlobeKey
     let showsOutput = self.settings.keyboardShowOutputLanguageButton

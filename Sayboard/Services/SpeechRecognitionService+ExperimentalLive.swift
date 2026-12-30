@@ -64,9 +64,24 @@ extension SpeechRecognitionService {
           ).previewText
           if !cleaned.isEmpty {
             if revision == 0 { LiveDictationLatency.mark(.firstDecoded, token: token) }
-            let updated = String(ExperimentalSpeechSegments.append(cleaned, to: combined).suffix(240))
+            let updated = ExperimentalSpeechSegments.append(cleaned, to: combined)
+            let options = self.settings.voiceOutputConfiguration
+            // Only confirmed original-language output uses per-language
+            // punctuation during live delivery; translated raw speech remains
+            // a source preview. Keep the cumulative unrendered segments.
+            let rendered: String
+            if options.target == .original, let overrides = options.punctuationLanguagesWithoutMarks {
+              let source = CantoneseOutput.sourceForDictation(updated,
+                preferredLanguages: self.recordingSpokenLanguages, target: .original)
+              rendered = VoicePunctuationPolicy.render(updated, enabled: options.punctuationEnabled,
+                overrides: overrides, language: VoicePunctuationPolicy.originalLanguage(
+                  preferred: self.recordingSpokenLanguages, knownCantonese: source.knownCantonese == true,
+                  hint: source.languageHint))
+            } else {
+              rendered = updated
+            }
             if ExperimentalLiveTranscription.write(
-              sessionToken: token, revision: revision + 1, text: updated
+              sessionToken: token, revision: revision + 1, text: rendered, stableSegmentPrefix: true
             ) {
               combined = updated
               revision += 1

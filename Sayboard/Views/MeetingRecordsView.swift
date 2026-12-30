@@ -418,7 +418,8 @@ private struct MeetingRecordDetailView: View {
       target: self.selectedTarget,
       register: options.register,
       customLanguage: self.selectedTarget == .custom ? self.selectedChoice.languageCode : "",
-      punctuationEnabled: options.punctuationEnabled
+      punctuationEnabled: options.punctuationEnabled,
+      punctuationLanguagesWithoutMarks: options.punctuationLanguagesWithoutMarks
     )
   }
 

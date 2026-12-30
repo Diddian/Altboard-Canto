@@ -17,6 +17,10 @@ extension KeyboardViewController {
   func applyExperimentalLiveUpdate() {
     let settings = SharedSettings()
     settings.synchronize()
+    guard self.keyboardState.canReviewRecoverableDictation() else {
+      self.keyboardState.liveSourcePreview = nil
+      return
+    }
     guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil,
           settings.experimentalLiveDictationEnabled, settings.isRecording,
           !settings.dictationCancellationRequested,
@@ -32,7 +36,12 @@ extension KeyboardViewController {
     let firstUpdate = self.liveTranscriptionRevision == 0
     let restoring = update.revision == self.liveTranscriptionRevision
     self.liveTranscriptionRevision = update.revision
-    self.keyboardState.liveSourcePreview = String(update.text.suffix(240))
+    self.keyboardState.liveSourcePreview = update.text
+    if !restoring, update.stableSegmentPrefix == true,
+       update.updatedAt.isFinite,
+       (-5...30).contains(Date().timeIntervalSince1970 - update.updatedAt) {
+      self.appendVerifiedLiveSegment(update.text, token: update.sessionToken)
+    }
     if firstUpdate || restoring {
       FeatureDiagnostics.record(.bridge, firstUpdate ? .firstUpdate : .resumed,
         operationID: update.sessionToken)

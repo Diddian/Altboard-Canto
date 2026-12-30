@@ -28,7 +28,17 @@ enum SpeechModelRecommendation {
     if wanted.isSubset(of: SpeechLanguages.parakeetV3), isSupported(.parakeetV3) {
       return .parakeetV3
     }
-    return self.whisperFallbacks.first(where: isSupported) ?? .whisperTiny
+    if let full = self.whisperFallbacks.first(where: { wanted.isSubset(of: $0.supportedLanguages) && isSupported($0) }) {
+      return full
+    }
+    let coverage = ModelLanguageCoverage(requested: languages)
+    return ModelVariant.allCases.filter(isSupported).sorted {
+      let left = coverage.score(supported: $0.supportedLanguages)
+      let right = coverage.score(supported: $1.supportedLanguages)
+      if left != right { return left > right }
+      if $0.catalogRank != $1.catalogRank { return $0.catalogRank > $1.catalogRank }
+      return $0.rawValue < $1.rawValue
+    }.first ?? .whisperTiny
   }
 
   static func alternatives(
@@ -45,7 +55,7 @@ enum SpeechModelRecommendation {
 
   static func preferredLanguages(for variant: ModelVariant, from languages: [String]) -> Set<String> {
     guard variant.supportsLanguageSelection else { return [] }
-    return Set(languages.map(SpeechLanguages.recognitionCode(for:))).intersection(variant.supportedLanguages)
+    return Set(languages.map(SpeechLanguages.recognitionCode(for:)).map(LanguagePriority.code)).intersection(variant.supportedLanguages)
   }
 
   private static let whisperAliases = ["nb": "no", "jv": "jw", "fil": "tl"]
@@ -53,6 +63,28 @@ enum SpeechModelRecommendation {
   private static let alternativesLimit = 3
 
   private static func wanted(_ languages: [String]) -> Set<String> {
-    languages.isEmpty ? SpeechLanguages.all : Set(languages.map(SpeechLanguages.recognitionCode(for:)))
+    languages.isEmpty ? SpeechLanguages.all : Set(ModelLanguageCoverage(requested: languages).codes)
+  }
+}
+
+/// Compare real supported-language sets, not invented cross-model benchmark scores.
+/// Full coverage wins, then coverage count and the caller's ordered preferences.
+struct ModelLanguageCoverage {
+  let codes: [String]
+  init(requested: [String]) {
+    self.codes = LanguagePriority.ordered(requested.map(SpeechLanguages.recognitionCode(for:)))
+  }
+
+  func count(supported: Set<String>) -> Int {
+    self.codes.filter(supported.contains).count
+  }
+
+  func score(supported: Set<String>) -> Int {
+    let count = self.count(supported: supported)
+    // Bounded weighted order tiebreaker; never outweigh one additional language.
+    let priority = self.codes.prefix(16).enumerated().reduce(0) { total, pair in
+      total + (supported.contains(pair.element) ? (16 - pair.offset) : 0)
+    }
+    return count * 137 + priority
   }
 }

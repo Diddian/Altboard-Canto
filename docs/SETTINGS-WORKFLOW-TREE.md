@@ -49,6 +49,7 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
       - Output Key
       - AI Key (runtime toolbar also needs a usable text model)
     - Interactive keyboard preview (tap keys for haptics; extra Globe when enabled) (visible inline; selected layout)
+    - Cantonese spelling preference: Hybrid (adaptive) / NewYale (Cantonese phonetic method enabled; default Hybrid; both accept loose phonetic aliases)
   - Speech & AI
     - Language Priority (initially expanded)
       - Preferred Languages: numbered, draggable ordering
@@ -60,14 +61,15 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
       - Advanced: Change Qwen model source
     - Text Model
       - Text Models: language filter, recommendation, selected/download states
-      - Model update notice / Switch back / Remove
+      - Check for model updates: official publisher discovery, pinned-only download
+      - Explicit vetted model Update / existing model stays selected / legacy notice
     - Dictation (initially collapsed)
       - Auto-Stop
       - Live Dictation
       - Output (initially collapsed)
         - Transcript Cleanup
         - Output Language
-        - Include Punctuation
+        - Include punctuation by language (Separate per-language overrides, previous preference preserved until changed)
         - Tone
         - Language Code (Custom output target; valid code required before Apply; Cancel preserves previous choice)
       - Word Corrections
@@ -117,13 +119,17 @@ of dynamic lists describe repeated rows, not extra navigation destinations.
         - Cantonese Learning & JSON Export
           - Aggregate Cantonese learning and vocabulary JSON export
         - Copy complete diagnostics
-      - Development Traces (non-APPSTORE builds; initially collapsed)
+      - Field Diagnostics (Test Build): generic access reasons, no typed text (non-APPSTORE builds; strip off by default)
+        - Keyboard field diagnostic strip
         - Input Field Tester
+      - Development Traces (non-APPSTORE builds; initially collapsed)
         - Keyboard lifecycle / Feature milestones counts
         - Share Development Diagnostics JSON
         - Copy Development Diagnostics JSON
         - Refresh Diagnostic Counts
         - Clear Development Traces (confirmation)
+      - Field Diagnostics Recording (Opt-in, bounded metadata-only recording; upper-left keyboard control; no raw host text)
+        - Preview recorded JSON
     - Help
       - Report a problem: GitHub / email
     - Version

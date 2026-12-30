@@ -29,10 +29,10 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertNotIn("SharedSettings().preferredSpokenLanguages", layout)
         self.assertIn("InputMethodCatalog.isAvailable(", layout)
         self.assertIn("for: SharedSettings().preferredTypingLanguages", layout)
-        self.assertIn("let preferred = SharedSettings().preferredTypingLanguages", layout)
-        self.assertIn(".onChange(of: SharedSettings().preferredTypingLanguages)", layout)
+        self.assertIn("let preferred = SharedSettings().preferredTypingLanguageIdentifiers", layout)
+        self.assertIn(".onChange(of: SharedSettings().preferredTypingLanguageIdentifiers)", layout)
         swipe = (ROOT / "SayboardKeyboard/Views/AlphabeticTouchRow.swift").read_text()
-        self.assertIn("SharedSettings().preferredTypingLanguages", swipe)
+        self.assertIn("SharedSettings().preferredTypingLanguageIdentifiers", swipe)
         self.assertNotIn("SharedSettings().preferredSpokenLanguages", swipe)
         voice = (ROOT / "Sayboard/Views/Onboarding/OnboardingLanguagesView.swift").read_text()
         self.assertIn("settings.preferredSpokenLanguages = self.draft.languages", voice)
@@ -47,7 +47,11 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn("private var chineseModeLocked = false", layout)
         self.assertIn("self.chineseModeLocked.toggle()", layout)
         cycle = layout.split("private func cycleChineseMode()", 1)[1].split("private func", 1)[0]
-        self.assertLess(cycle.index("guard !self.chineseModeLocked"), cycle.index("self.clearComposition()"))
+        locked = cycle.split("if self.chineseModeLocked {", 1)[1].split("}", 1)[0]
+        self.assertIn("self.chineseModeLocked = false", locked)
+        self.assertIn("return", locked)
+        self.assertNotIn("self.clearComposition()", locked)
+        self.assertLess(cycle.index("if self.chineseModeLocked"), cycle.index("self.clearComposition()"))
         self.assertIn("self.chineseModeRaw = next.rawValue", cycle)
         owner, mode_key = keys.split("struct ChineseInputModeKey", 1)
         shared = owner.split("func keyboardTapOrHold(", 1)[1]
@@ -80,7 +84,7 @@ class KeyboardSetupTests(unittest.TestCase):
 
     def test_unrelated_typing_preferences_refresh_candidates_without_abandoning_preedit(self):
         layout = (ROOT / "SayboardKeyboard/Views/Layouts/AlphabeticKeyboardLayout.swift").read_text()
-        changed = layout.split(".onChange(of: SharedSettings().preferredTypingLanguages)", 1)[1].split(
+        changed = layout.split(".onChange(of: SharedSettings().preferredTypingLanguageIdentifiers)", 1)[1].split(
             ".onChange(of:", 1
         )[0]
         self.assertIn("{ previous, current in", changed)
@@ -115,9 +119,13 @@ class KeyboardSetupTests(unittest.TestCase):
         helper = layout.split("private var idleCantoneseModeKey:", 1)[1].split(
             "private func toggleCandidateGrid", 1
         )[0]
-        for gate in ("self.hasActiveLetterComposition", "self.showsCandidateGrid",
-                     "self.isCursorTracking", "self.keyboardState.showsVoiceStatus"):
+        for gate in ("self.isCursorTracking", "self.keyboardState.showsVoiceStatus"):
             self.assertIn(gate, helper)
+        # Reconstruct the verified #354 contract: composing must not hide the
+        # only Cantonese input method toggle; voice/cursor interaction still gates it.
+        self.assertNotIn("self.hasActiveLetterComposition", helper)
+        self.assertNotIn("self.showsCandidateGrid", helper)
+        self.assertIn("self.cantoneseModeKey }\n        self.candidateStrip", toolbar)
         self.assertIn("self.cantoneseModeKey", helper)
         self.assertIn("onTap: self.cycleChineseMode, onToggleLock: self.toggleChineseModeLock", layout)
         self.assertIn("self.swipeAlternatives.prefix(3)", layout)
@@ -140,7 +148,8 @@ class KeyboardSetupTests(unittest.TestCase):
         capture = layout.split("private func appendShapeCode(", 1)[1].split(
             "private func deleteShapeStroke()", 1
         )[0]
-        self.assertIn("self.chineseMode == .stroke ? nil : self.proxy.shapeLiteralCaret()", capture)
+        self.assertIn("let caret = self.proxy.shapeLiteralCaret()", capture)
+        self.assertIn("self.unmatchedShapeLiteralCaret = caret", capture)
         commit = layout.split("private func commitShapeLatin(", 1)[1].split(
             "private func insertShapePunctuation(", 1
         )[0]
@@ -217,7 +226,7 @@ class KeyboardSetupTests(unittest.TestCase):
         self.assertIn('case .phonetic: "粵語拼音（Jyutping）"', names)
         self.assertIn('case .phonetic: "Jyutping · 粵語拼音"', setup)
         self.assertIn("self.mode.title", keyboard)
-        self.assertIn("InputMethodCatalog.available(for: self.selection.languages)", setup)
+        self.assertIn("InputMethodCatalog.available(for: LanguagePriority.typingCodes(self.selection.languages))", setup)
         for key in ("Jyutping · 粵語拼音", "Lock Cantonese input method",
                     "Hold the input method key on the keyboard to unlock it."):
             self.assertTrue({"en", "de", "yue", "zh-Hant", "zh-Hans"}.issubset(catalog[key]["localizations"]))

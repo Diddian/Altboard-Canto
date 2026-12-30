@@ -38,6 +38,10 @@ struct VerifyASRDownloadSources {
     precondition(ASRDownloadSources.metadataTimeout <= 15)
     precondition(ASRDownloadSources.transferIdleTimeout <= 30)
 
+    precondition(ASRDownloadSources.transferFraction(received: 40, serverExpected: -1, verifiedExpected: 100) == 0.4)
+    precondition(ASRDownloadSources.transferFraction(received: 40, serverExpected: 0, verifiedExpected: nil) == 0)
+    precondition(ASRDownloadSources.transferFraction(received: 150, serverExpected: 100, verifiedExpected: nil) == 1)
+    precondition(ASRDownloadSources.transferFraction(received: -5, serverExpected: 100, verifiedExpected: nil) == 0)
     var fallbackCount = 0
     MockURLProtocol.response = { request in
       if request.url?.host == "huggingface.co" {
@@ -80,6 +84,6 @@ struct VerifyASRDownloadSources {
       precondition(cancelFallbackCount == 0)
     }
 
-    print("ASR source fallback: metadata, invalid file, and cancellation PASS")
+    print("ASR source fallback: metadata, invalid file, cancellation and 4 byte progress cases PASS")
   }
 }

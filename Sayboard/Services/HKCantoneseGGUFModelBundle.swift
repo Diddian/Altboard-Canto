@@ -79,7 +79,6 @@ enum HKCantoneseGGUFDownloader {
       progress(1)
       return
     }
-    progress(0.01)
     let repo = HKCantoneseGGUFModelBundle.repository
     let revision = try await ASRDownloadSources.metadata(
       Revision.self, relativePath: "api/models/\(repo)",
@@ -111,14 +110,14 @@ enum HKCantoneseGGUFDownloader {
       name: HKCantoneseGGUFModelBundle.modelName, revision: revision,
       expected: model, into: staging
     ) { fraction in
-      progress(0.94 * Double(model.bytes) / Double(required) * fraction)
+      progress(Double(model.bytes) / Double(required) * fraction)
     }
     try Task.checkCancellation()
     let audioURL = try await self.fetch(
       name: HKCantoneseGGUFModelBundle.audioName, revision: revision,
       expected: audio, into: staging
     ) { fraction in
-      progress(0.94 * (Double(model.bytes) + Double(audio.bytes) * fraction) / Double(required))
+      progress((Double(model.bytes) + Double(audio.bytes) * fraction) / Double(required))
     }
     try Task.checkCancellation()
 
@@ -173,6 +172,7 @@ enum HKCantoneseGGUFDownloader {
   ) async throws -> URL {
     let temporary = try await ASRDownloadSources.download(
       relativePath: "\(HKCantoneseGGUFModelBundle.repository)/resolve/\(revision)/\(name)?download=true",
+      expectedBytes: expected.bytes,
       report: self.recordSourceEvent,
       progress: progress,
       verify: { file in

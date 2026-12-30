@@ -23,7 +23,9 @@ enum SenseVoiceModelDownloader {
     if let available = ModelDiskReserve.availableBytes(), available < required {
       throw DownloadError.storage
     }
-    progress(0.01)
+    let modelBytes = Double(SenseVoiceModelBundle.modelBytes)
+    let tokenBytes = Double(SenseVoiceModelBundle.tokenBytes)
+    let totalBytes = modelBytes + tokenBytes
     try ModelStorageManager.ensureRootExists()
     let staging = ModelStorageManager.modelsRoot
       .appendingPathComponent(".sensevoice-" + UUID().uuidString, isDirectory: true)
@@ -32,12 +34,11 @@ enum SenseVoiceModelDownloader {
     do {
       _ = try await self.fetch(
         name: "model.int8.onnx", into: staging,
-        progress: { value in progress(value * 0.94) }
+        progress: { value in progress(value * modelBytes / totalBytes) }
       )
       try Task.checkCancellation()
-      progress(0.95)
       _ = try await self.fetch(
-        name: "tokens.txt", into: staging, progress: { value in progress(0.95 + value * 0.02) }
+        name: "tokens.txt", into: staging, progress: { value in progress((modelBytes + value * tokenBytes) / totalBytes) }
       )
       try Task.checkCancellation()
       try SenseVoiceModelBundle.modelSHA256.write(
@@ -73,7 +74,8 @@ enum SenseVoiceModelDownloader {
     progress: @escaping @MainActor @Sendable (Double) -> Void
   ) async throws -> URL {
     let temporary = try await ASRDownloadSources.download(
-      relativePath: "\(SenseVoiceModelBundle.repository)/resolve/main/\(name)?download=true",
+      relativePath: "\(SenseVoiceModelBundle.repository)/resolve/\(SenseVoiceModelBundle.revision)/\(name)?download=true",
+      expectedBytes: name == "model.int8.onnx" ? SenseVoiceModelBundle.modelBytes : SenseVoiceModelBundle.tokenBytes,
       report: self.recordSourceEvent,
       progress: progress,
       verify: { file in
@@ -87,7 +89,7 @@ enum SenseVoiceModelDownloader {
           }
         case "tokens.txt":
           let bytes = try Data(contentsOf: file)
-          guard (100_000...1_000_000).contains(bytes.count),
+          guard Int64(bytes.count) == SenseVoiceModelBundle.tokenBytes,
                 bytes.starts(with: Data("<unk> 0".utf8))
           else { throw DownloadError.invalidTokenizer }
         default:

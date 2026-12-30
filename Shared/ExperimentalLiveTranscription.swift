@@ -8,6 +8,7 @@ struct ExperimentalLiveTranscript: Codable, Sendable {
   let revision: Int
   let text: String
   let updatedAt: TimeInterval
+  var stableSegmentPrefix: Bool? = nil
 }
 
 enum ExperimentalLiveTranscription {
@@ -47,12 +48,12 @@ enum ExperimentalLiveTranscription {
   }
 
   @discardableResult
-  static func write(sessionToken: String, revision: Int, text: String) -> Bool {
+  static func write(sessionToken: String, revision: Int, text: String, stableSegmentPrefix: Bool = false) -> Bool {
     guard let url = AppGroup.containerURL?.appendingPathComponent(fileName),
           !sessionToken.isEmpty, revision > 0, !text.isEmpty else { return false }
     let update = ExperimentalLiveTranscript(sessionToken: sessionToken,
-      revision: revision, text: String(text.suffix(240)),
-      updatedAt: Date().timeIntervalSinceReferenceDate)
+      revision: revision, text: text,
+      updatedAt: Date().timeIntervalSinceReferenceDate, stableSegmentPrefix: stableSegmentPrefix)
     guard let payload = try? JSONEncoder().encode(update),
           payload.count <= 128 * 1_024 else { return false }
     do {
@@ -76,7 +77,10 @@ enum ExperimentalLiveTranscription {
       for file in files where file.lastPathComponent.hasPrefix(hostReceiptPrefix)
         && file.lastPathComponent.hasSuffix(".receipt")
         && file.lastPathComponent != keepName {
-        try? FileManager.default.removeItem(at: file)
+        let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        if let modified, Date().timeIntervalSince(modified) > 24 * 60 * 60 {
+          try? FileManager.default.removeItem(at: file)
+        }
       }
     }
   }

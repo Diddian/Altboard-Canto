@@ -13,10 +13,13 @@ final class ModelDownloadService: ObservableObject {
 
   static let downloadProgressCeiling = 0.95
 
-  static let loadingAnimationStep = 0.001
-  static let loadingAnimationIntervalMs = 200
 
   @Published var variantStates = [ModelVariant: ModelDownloadState]()
+  // Disk availability remains usable for on-demand microphone initialization;
+  // an operation failure must not make verified installed files disappear.
+  @Published private(set) var installedVariants = Set<ModelVariant>()
+  @Published private(set) var selectionNotice: LocalizedStringResource?
+  private var selectionFallbackTarget: ModelVariant?
   @Published var selectedVariant: ModelVariant = SharedSettings().selectedVariant
 
   weak var modelLoader: (any ModelLoading)?
@@ -37,7 +40,7 @@ final class ModelDownloadService: ObservableObject {
   }
 
   var downloadedVariants: Set<ModelVariant> {
-    Set(ModelVariant.allCases.filter { self.isDownloaded($0) })
+    self.installedVariants
   }
 
   func state(for variant: ModelVariant) -> ModelDownloadState {
@@ -45,10 +48,11 @@ final class ModelDownloadService: ObservableObject {
   }
 
   func isDownloaded(_ variant: ModelVariant) -> Bool {
-    self.state(for: variant) == .downloaded
+    self.installedVariants.contains(variant)
   }
 
-  func selectVariant(_ variant: ModelVariant) {
+  @discardableResult
+  func selectVariant(_ variant: ModelVariant) -> Bool {
     guard self.modelLoader?.isModelInUse != true,
           !SharedSettings().isLLMProcessing,
           !MeetingRecordingCoordinator.shared.isRecording,
@@ -57,8 +61,15 @@ final class ModelDownloadService: ObservableObject {
           !ConversationCoordinator.shared.processing,
           !SharedSettings().isRecording else {
       FeatureDiagnostics.record(.speechModel, .blocked)
-      return
+      self.selectionNotice = "Finish your current voice or text operation before switching models."
+      return false
     }
+    guard self.isDownloaded(variant) else {
+      self.selectionNotice = "Install the speech model before selecting it."
+      return false
+    }
+    self.selectionFallbackTarget = nil
+    self.selectionNotice = nil
     FeatureDiagnostics.record(.speechModel, .selected)
     let settings = SharedSettings()
     settings.selectedVariant = variant
@@ -67,6 +78,45 @@ final class ModelDownloadService: ObservableObject {
       for: variant
     )
     if self.selectedVariant != variant { self.selectedVariant = variant }
+    self.syncHasUsableModel()
+    return true
+  }
+
+  func setInstalled(_ variant: ModelVariant, present: Bool) {
+    var next = self.installedVariants
+    if present { next.insert(variant) } else { next.remove(variant) }
+    if next != self.installedVariants { self.installedVariants = next }
+    self.syncHasUsableModel()
+  }
+
+  func recognizerDidLoad(_ variant: ModelVariant) {
+    // Successful ordinary on-demand use clears an earlier initialization
+    // notice, but never completes a separate download generation.
+    if self.isDownloaded(variant), case .error = self.state(for: variant) {
+      self.variantStates[variant] = .downloaded
+      self.selectionNotice = nil
+    }
+  }
+
+  /// Roll back once to the previous verified installation. The app observer
+  /// owns engine reload, not this presentation/storage owner.
+  func restoreSelectionAfterFailedLoad(attempted: ModelVariant, previous: ModelVariant) {
+    guard self.selectedVariant == attempted else { return }
+    let present = ModelStorageManager.isDownloaded(attempted)
+    self.setInstalled(attempted, present: present)
+    self.variantStates[attempted] = .error(message: present
+      ? "Model installed but failed to initialize. Tap Retry." : "Model files are missing or invalid. Tap Retry.")
+    self.selectionNotice = "Could not initialize the selected speech model."
+    guard previous != attempted, self.isDownloaded(previous),
+          self.selectionFallbackTarget != attempted else { return }
+    self.selectionFallbackTarget = previous
+    let settings = SharedSettings()
+    settings.selectedVariant = previous
+    settings.setPreferredLanguages(
+      SpeechModelRecommendation.preferredLanguages(for: previous, from: settings.preferredSpokenLanguages),
+      for: previous
+    )
+    self.selectedVariant = previous
     self.syncHasUsableModel()
   }
 
@@ -80,6 +130,9 @@ final class ModelDownloadService: ObservableObject {
     }
     if variant.engine == .qwen3 {
       return Qwen3ModelBundle.locate(in: dir)
+    }
+    if variant.engine == .senseVoice {
+      return SenseVoiceModelBundle.locate(in: dir)
     }
     let targetExtension = variant.engine == .moonshine ? "ort" : "mlmodelc"
 
@@ -116,6 +169,8 @@ final class ModelDownloadService: ObservableObject {
 
   func verifyExistingModels() {
     var states = self.variantStates
+    let installed = Set(ModelVariant.allCases.filter { ModelStorageManager.isDownloaded($0) })
+    if self.installedVariants != installed { self.installedVariants = installed }
     for variant in ModelVariant.allCases {
       switch states[variant] {
       case .downloading, .error:
@@ -124,7 +179,7 @@ final class ModelDownloadService: ObservableObject {
         break
       }
 
-      if ModelStorageManager.isDownloaded(variant) {
+      if installed.contains(variant) {
         states[variant] = .downloaded
       } else if BackgroundDownloadManager.shared.hasActiveDownload(variantRawValue: variant.rawValue, downloadType: .stt) {
         states[variant] = .downloading(progress: 0)
@@ -167,9 +222,7 @@ final class ModelDownloadService: ObservableObject {
       self.variantStates[variant] = .error(message: "Stop recording before downloading a speech model.")
       return
     }
-    if variant.engine == .qwen3 {
-      guard self.enqueueTasks[variant] == nil else { return }
-    }
+    guard self.enqueueTasks[variant] == nil else { return }
     guard
       !BackgroundDownloadManager.shared.hasActiveDownload(
         variantRawValue: variant.rawValue,
@@ -189,7 +242,19 @@ final class ModelDownloadService: ObservableObject {
     let generation = UUID()
     self.enqueueGenerations[variant] = generation
     self.enqueueTasks[variant] = Task {
-      await self.enqueueDownload(variant: variant, generation: generation)
+      if ModelStorageManager.isDownloaded(variant) {
+        let modelReady = await self.loadModelAfterDownload(variant: variant)
+        guard !Task.isCancelled, self.enqueueGenerations[variant] == generation else { return }
+        self.enqueueTasks[variant] = nil
+        self.enqueueGenerations[variant] = nil
+        self.removeVariantFromPersistence(variant)
+        if modelReady {
+          self.variantStates[variant] = .downloaded
+          self.autoSelectIfNeeded(variant: variant)
+        }
+      } else {
+        await self.enqueueDownload(variant: variant, generation: generation)
+      }
     }
   }
 
@@ -205,6 +270,7 @@ final class ModelDownloadService: ObservableObject {
     )
 
     let retained = ModelStorageManager.isDownloaded(variant)
+    self.setInstalled(variant, present: retained)
     if !retained { try? ModelStorageManager.delete(variant) }
 
     self.variantStates[variant] = retained ? .downloaded : .notDownloaded
@@ -229,8 +295,15 @@ final class ModelDownloadService: ObservableObject {
       FeatureDiagnostics.record(.speechModel, .failed)
       let name = variant.rawValue
       DiagnosticLog.write("models: DELETE FAILED \(name): \(error)")
+      let retained = ModelStorageManager.isDownloaded(variant)
+      self.setInstalled(variant, present: retained)
+      if retained {
+        self.selectionNotice = "Could not remove the speech model. Try again."
+        return
+      }
     }
 
+    self.setInstalled(variant, present: false)
     self.variantStates[variant] = .notDownloaded
 
     let settings = SharedSettings()

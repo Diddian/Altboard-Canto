@@ -20,6 +20,9 @@ struct ModelsView: View, Equatable {
           self.downloadRecoveryNotice
         }
 
+        if let notice = self.downloadService.selectionNotice {
+          ModelNoticeRow(text: Text(notice))
+        }
         self.sttContent
       }
       .padding()
@@ -33,9 +36,6 @@ struct ModelsView: View, Equatable {
       )
     }
     .sensoryFeedback(.selection, trigger: self.selectionHapticTrigger)
-    .onChange(of: self.downloadService.selectedVariant) {
-      self.syncSelectedVariant()
-    }
   }
 
   nonisolated static func ==(_: Self, _: Self) -> Bool {
@@ -43,17 +43,17 @@ struct ModelsView: View, Equatable {
   }
 
   @EnvironmentObject private var downloadService: ModelDownloadService
+  @EnvironmentObject private var speechService: SpeechRecognitionService
   @AppStorage(BackgroundDownloadManager.recoveryNoticeKey,
               store: UserDefaults(suiteName: AppGroup.identifier))
   private var needsDownloadRecovery = false
-  @State private var selectedVariant: ModelVariant?
   @State private var selectedLanguageFilter: String?
   @State private var showLanguagePicker = false
   @State private var selectionHapticTrigger = false
   @Environment(\.locale) private var locale
 
   private var effectiveSelectedVariant: ModelVariant {
-    self.selectedVariant ?? self.downloadService.selectedVariant
+    self.downloadService.selectedVariant
   }
 
   private var hasAnyDownloadedModel: Bool {
@@ -203,13 +203,6 @@ struct ModelsView: View, Equatable {
     }
   }
 
-  private func syncSelectedVariant() {
-    let current = SharedSettings().selectedVariant
-    if self.selectedVariant != current {
-      self.selectedVariant = current
-    }
-  }
-
   private var recommendedVariant: ModelVariant {
     let languages = self.selectedLanguageFilter.map { [$0] }
       ?? SharedSettings().preferredSpokenLanguages
@@ -224,7 +217,21 @@ struct ModelsView: View, Equatable {
       isSupported: variant.isSupportedOnCurrentDevice,
       isRecommended: variant == recommended,
       catalogRank: variant.catalogRank,
+      languageCoverage: ModelLanguageCoverage(requested: self.selectedLanguageFilter.map { [$0] }
+        ?? SharedSettings().preferredSpokenLanguages).score(supported: variant.supportedLanguages)
     )
+  }
+
+  private func readinessLabel(for variant: ModelVariant) -> LocalizedStringResource? {
+    guard self.downloadService.isDownloaded(variant) else { return nil }
+    if case .error = self.downloadService.state(for: variant) { return "Installed · retry load" }
+    guard variant == self.effectiveSelectedVariant else { return "Installed" }
+    switch self.speechService.activeLoadState {
+    case .loaded: return "Ready"
+    case .loading: return "Preparing…"
+    case .error: return "Installed · retry load"
+    case .unloaded: return "Installed · loads on use"
+    }
   }
 
   private func modelCard(for variant: ModelVariant) -> some View {
@@ -240,10 +247,10 @@ struct ModelsView: View, Equatable {
       ),
       isRecommendedForLanguages: variant == self.recommendedVariant,
       allowsLanguageEditing: false,
+      readinessLabel: self.readinessLabel(for: variant),
+      hasInstalledFiles: self.downloadService.isDownloaded(variant),
       onSelect: {
-        self.selectionHapticTrigger.toggle()
-        self.selectedVariant = variant
-        self.downloadService.selectVariant(variant)
+        if self.downloadService.selectVariant(variant) { self.selectionHapticTrigger.toggle() }
       },
       onDownload: {
         self.downloadService.startDownload(variant: variant)
@@ -257,7 +264,6 @@ struct ModelsView: View, Equatable {
       },
       onRemove: {
         self.downloadService.deleteModel(variant: variant)
-        self.syncSelectedVariant()
       },
       onEditLanguages: {},
     )

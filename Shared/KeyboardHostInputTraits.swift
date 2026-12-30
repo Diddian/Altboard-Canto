@@ -94,6 +94,26 @@ struct KeyboardHostInputTraits: Equatable {
   }
 
 
+  /// The controller independently requires an explicitly non-secure live proxy.
+  /// This cached trait only classifies the field; it grants no access itself.
+  var allowsLocalLatinCompletion: Bool {
+    KeyboardInteractionPolicy.allowsLocalLatinCompletion(
+      verifiedNonSecure: !self.isSecureTextEntry,
+      ordinaryKeyboard: self.keyboardType == .default || self.keyboardType == .asciiCapable,
+      ordinaryContent: self.contentType == nil || self.contentType == UITextContentType.username.rawValue,
+      composerReturn: self.returnKeyType == .default || self.returnKeyType == .send,
+      sendsMessage: self.returnKeyType == .send,
+      autoFillBar: self.showsAutoFillBar, hint: self.fieldHint
+    )
+  }
+
+  var suggestionAccess: KeyboardInteractionPolicy.HostSuggestionAccess {
+    .init(manual: self.allowsManualTextSuggestions,
+          explicitLatin: self.allowsExplicitLatinTextSuggestions,
+          autoFillBar: self.showsAutoFillBar,
+          taggedField: self.supportsSystemAutoFill)
+  }
+
   var disallowsAutoCorrection: Bool {
     self.autocorrectionType == .no || !self.allowsManualTextSuggestions
   }
@@ -151,6 +171,12 @@ struct KeyboardHostInputTraits: Equatable {
     case .username: return self.allowsExplicitLatinTextSuggestions && !self.showsAutoFillBar && !self.isSecureTextEntry
     case .none: return !self.isSecureTextEntry
     }
+  }
+
+  // The actual hint is never printed. A generic hint reason is permitted only
+  // after the live proxy independently confirms a non-secure field.
+  var fieldDiagnosticsNonSensitiveHint: Bool {
+    self.fieldHint == .username && !self.isSecureTextEntry
   }
 
   var fieldDiagnosticTraits: String? {

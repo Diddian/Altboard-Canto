@@ -1,200 +1,82 @@
-<div align="center">
-<br>
-<img src="assets/app-icon.svg" width="160" />
-</div>
-
-<div align="center">
-
 # AltCanto Board
 
-</div>
+**A universal multilingual keyboard for iOS. Cantonese-first, privacy-first.**
 
-## Test every successful IPA on iPhone
+我手寫我心 · Type the way you think.
 
-A green Action confirms compilation and packaging, not iPhone input behavior.
+AltCanto Board brings multilingual typing, offline speech recognition, and optional on-device AI into one keyboard. Cantonese is the first deeply optimized language, not the limit of the project. The goal is to support the way people actually communicate: mixed languages, different romanization habits, and everyday expressions, without forcing a single spelling system.
 
-1. Install with SideStore. Enable AltCanto Board and Apple's Emoji keyboard under
-   Settings > General > Keyboard > Keyboards. Hold the Globe key to choose
-   system Emoji if you prefer the Apple picker.
-2. **Numbers/Symbols P0 regression:** open 123 and #+= in both Alphabet and
-   Symbols layouts. Confirm every key caption is visible: 0–9, - / : ; ( ),
-   《》【】「」『』, . , ? ! ', £ € ¥ •. Type at least one character from
-   every row. No empty keycaps or misplaced touch zones.
-3. Enable Swipe Typing (Beta), test **to, become, evermore, hello, world** in
-   QWERTZ and QWERTY. Check tapered brush ink, returning to an earlier key,
-   and finger-up cleanup.
-4. Test Cantonese **kui/keui/keoi**, **gui/geui/geoi**, **jui/jeui/zeoi**.
-   Explicitly choose candidates repeatedly to test gradual scheme preference.
-5. Test EN/DE corrections, Haptic Reset, Delete hold,
-   trackpad cursor, mic cancel and manual AI Rewrite.
-6. Log build SHA, iOS version, expected vs actual, and screenshot in
-   `docs/IPA-DEVICE-TEST-REPORT.md`.
+[Download development builds](https://github.com/Diddian/Altboard-Canto/releases) · [#357 source preview](https://github.com/Diddian/Altboard-Canto/tree/preview/altcanto-357-mixed-cantonese) · [Report an issue](https://github.com/Diddian/Altboard-Canto/issues/new)
 
-In an ordinary text field, try `guitar`, `Gitarre`, `結他` or `吉他` for 🎸.
-Try `black heart` or `blackheart` for 🖤. With spelling suggestions on,
-`blackheart` can also offer **black heart**, and `Hong Keng` can offer **Hong Kong**.
-Contextual corrections use the selected offline Latin-language spelling dictionaries.
-Suggestions only replace text when tapped.
-With the AI key off in Keyboard Customization, reopening the keyboard should
-show no AI key even if an AI result was saved.
+> Independent, GPL-licensed fork of [Altboard](https://github.com/Altboard/Altboard). This project's IPA is not the upstream App Store application. #357 is an unpublished source preview; native iPhone acceptance remains pending.
 
-The system input-mode switch does not guarantee jumping directly to Emoji;
-choose it from the native keyboard menu.
+## What the keyboard can do
 
-## AltCanto Board: direct iPhone IPA
+| Area | Capability |
+| --- | --- |
+| Multilingual typing | QWERTY/QWERTZ, language preferences, Latin spelling and contextual suggestions, swipe typing (beta) |
+| Cantonese input | Jyutping, Yale, Sidney Lau, Hong Kong spelling conventions, colloquial Cantonese, shorthand, personal spelling; Quick, Cangjie and Stroke |
+| Writing tools | Selectable corrections, local rewriting/translation with a compatible downloaded model; separate language settings and punctuation |
+| Voice | On-device dictation, compatible speech models for multiple languages, live transcription, history and optional voice processing |
+| Emoji | Local multilingual search, flag and skin-tone variants, recents and explicit selection |
+| Privacy | Local keyboard dictionary and model inference; no account or ad tracking required. Model downloads and explicitly opened network links require internet. iOS host limitations still apply. |
 
-**[Find the latest AltCanto Board development IPA](https://github.com/Diddian/Altboard-Canto/releases)**
+Speech recognition, translation, interface localization and typing dictionaries are separate capabilities. A language supported by one is not automatically supported by every other capability.
 
-This fork's development IPA is an unsigned build for SideStore. It contains the iPhone app and the custom keyboard extension. SideStore must re-sign it before installation; it is not an App Store-signed IPA. GitHub Actions uses `actions/upload-artifact@v7` with `archive: false`, so the run's artifact is also a direct `.ipa`, not another ZIP wrapper.
+## In development: #357 preview
 
-The **Alphabet** keyboard always accepts Latin typing. If Cantonese appears in Preferred Languages, it additionally suggests traditional Chinese candidates using offline **Jyutping / Yale / Sidney Lau** lookup without a separate EN/粵 key. The History tab contains a keyboard testing field; Settings > Diagnostics records privacy-safe haptic request traces.
+- **Hybrid Cantonese:** add source-backed NewYale preference, mixed schemes, Kongish-style aliases, 219k+ additive phonetic mappings and Hong Kong shorthand; keep existing Swift input engine and formal readings.
+- **Natural expression:** `hahaha` → 哈哈哈; elongated spelling can suggest a single character, repeated characters or retained Latin letters. Genuine English and literal input remain available.
+- **Longer sentences:** bounded rolling composition and background graph lookup, preserving English spacing. Experimental: approximate results are marked; arbitrary compact long-text accuracy is not solved.
+- **Manual diagnostics:** opt-in, bounded local diagnostic recording and preview/export without collecting raw host text. Real iPhone testing is required.
+- **Regression discipline:** exact historical candidate preservation, visible selection, stable emoji layout, host-field safety and explicit recovery. Portable cases and source checks are not a substitute for testing the installed keyboard.
 
-[Build workflow](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml) · [Development releases](https://github.com/Diddian/Altboard-Canto/releases) · [Development task tracker](docs/TASKS.md)
+See the [preview acceptance notes](https://github.com/Diddian/Altboard-Canto/blob/preview/altcanto-357-mixed-cantonese/docs/qa/altcanto-357-preview.md). No #357 IPA is advertised until its exact artifact is built and checked. Workflow configuration is unchanged while the build is paused.
 
+## Install on iPhone
 
-<p align="center">
-  This repository contains the source code for AltCanto Board, a Cantonese-focused fork of the Altboard keyboard — privacy-first voice keyboard for iPhone and iPad. All speech recognition runs on-device with no servers, no accounts, and no tracking.
-</p>
+1. Download an actual `.ipa` from this repository's [development releases](https://github.com/Diddian/Altboard-Canto/releases) or successful [build artifacts](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml).
+2. Re-sign and install with SideStore or your authorized signing workflow. These are unsigned development artifacts, not App Store-signed builds.
+3. Enable AltCanto Board under Settings → General → Keyboard → Keyboards, and select your preferred languages and input methods.
+4. Test in an ordinary text field first. Some secure or restricted fields are deliberately handled by the system keyboard or offer reduced functionality.
 
-<p align="center">
-  <a href="https://apps.apple.com/app/id6760622185">
-    <img src="assets/app-store-badge.svg" alt="Download on the App Store" width="180" />
-  </a>
-</p>
+## Build and contribute
 
-## Features
+The project targets iOS 17+; current CI uses pinned Xcode 26.2. The internal `Sayboard` and `SayboardKeyboard` target names, bundle identifiers and App Group are retained for existing-user compatibility. See [the build workflow](.github/workflows/build-unsigned-ipa.yml) for pinned packages and complete resource generation, signing and verification steps.
 
-| Dark Mode                                                          | Light Mode                                                           |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| <img src="assets/keyboard-dark.png" alt="Dark Mode" width="400" /> | <img src="assets/keyboard-light.png" alt="Light Mode" width="400" /> |
+```sh
+brew install xcodegen
+bash scripts/bootstrap-llama.sh
+python3 scripts/build-jyutping-lexicon.py
+python3 scripts/build-cantonese-ngrams.py
+python3 scripts/build-informal-ngrams.py
+python3 scripts/build-chinese-shapes.py
+python3 scripts/build-emoji-catalog.py
+xcodegen generate
+open 'AltCanto Board.xcodeproj'
+```
 
-- On-device speech recognition with multiple engines (WhisperKit, Moonshine, Parakeet)
-- On-device LLM text processing: grammar correction, tone adjustment, rewriting
-- Works as a system keyboard for voice dictation in any app
-- 90+ languages with automatic language detection
-- Fully offline — no internet required
-- No analytics, no tracking, no accounts, no data collection
+Open `AltCanto Board.xcodeproj`, choose the `Sayboard` scheme and your own development team. Use Release (not AppStore) for a self-built development archive. The workflow includes additional staging for offline swipe lexicons, sounds and source/build stamps.
 
-| <img src="assets/screenshot-1.png" alt="Text Processing" width="200" /> | <img src="assets/screenshot-2.png" alt="Privacy & Pricing" width="200" /> | <img src="assets/screenshot-3.png" alt="Writing Style" width="200" /> | <img src="assets/screenshot-4.png" alt="Local AI Models" width="200" /> |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+Environment-independent checks: `python3 -m unittest discover -s scripts -p 'test_*.py'`. Report the exact source SHA/build number, iOS version, what you expected and observed, and whether the failure occurs in other hosts. Please avoid pasting private chat text or credentials into public issues.
 
-## Supported Languages
+## Credits and open-source provenance
 
-Compatible speech models can recognize 90+ spoken languages with automatic language detection. This is dictation coverage, not a count of translated interfaces or typing engines:
+Thank you to the people who make multilingual input possible.
 
-🇦🇫 🇦🇱 🇦🇩 🇦🇲 🇦🇿 🇧🇩 🇧🇾 🇧🇦 🇧🇬 🇰🇭 <br />
-🇨🇳 🇨🇩 🇭🇷 🇨🇿 🇩🇰 🇪🇪 🇪🇹 🇫🇴 🇫🇮 🇫🇷 <br />
-🇬🇪 🇩🇪 🇬🇷 🇭🇹 🇭🇰 🇭🇺 🇮🇸 🇮🇳 🇮🇩 🇮🇷 <br />
-🇮🇱 🇮🇹 🇯🇵 🇰🇿 🇰🇷 🇱🇦 🇱🇻 🇱🇹 🇱🇺 🇲🇰 <br />
-🇲🇬 🇲🇾 🇲🇹 🇲🇳 🇲🇲 🇳🇵 🇳🇱 🇳🇿 🇳🇬 🇳🇴 <br />
-🇵🇰 🇵🇭 🇵🇱 🇵🇹 🇷🇴 🇷🇺 🇸🇦 🇷🇸 🇸🇰 🇸🇮 <br />
-🇸🇴 🇿🇦 🇪🇸 🇱🇰 🇸🇪 🇹🇯 🇹🇿 🇹🇭 🇹🇲 🇹🇷 <br />
-🇺🇦 🇺🇸 🇺🇿 🇻🇦 🇻🇳 🏴󠁧󠁢󠁷󠁬󠁳󠁿 🇿🇼 🏳️ <br />
+| Project / contributors | Contribution |
+| --- | --- |
+| [Altboard / Sayboard](https://github.com/Altboard/Altboard) | Original keyboard and on-device voice/AI foundation (GPL-3.0). Their original [App Store listing](https://apps.apple.com/app/id6760622185) is **upstream only**, not an AltCanto Board download. |
+| [Keith Li — NewYale](https://github.com/keithligh/NewYale), [KeyKeyLinux](https://github.com/keithligh/KeyKeyLinux), [KeyKeyMac](https://github.com/keithligh/KeyKeyMac), [KeyKeyWin](https://github.com/keithligh/KeyKeyWin) | Romanization renderers and verified Cantonese abbreviation/phrase evidence. Special thanks for making the NewYale/KeyKey work available. |
+| [YuetYam/Jyutping](https://github.com/yuetyam/jyutping), [Rime Cantonese / CanCLID](https://github.com/rime/rime-cantonese) | Canonical Cantonese lexicon and readings; upstream CC0 and CC BY 4.0 data notices preserved. |
+| Hong Kong Cantonese Corpus (HKCanCor), [PyCantonese](https://github.com/jacksonllee/pycantonese) | Aggregate Cantonese word and n-gram frequencies; Luke & Wong (2015), CC BY 4.0, no source dialogues included. |
+| [Peter Pang — HK Cantonese Dated Usage Lexicon](https://huggingface.co/datasets/chessy795/yue-slang-lexicon) | Individually reviewed colloquial usage additions, CC BY 4.0. |
+| [Rime Stroke](https://github.com/rime/rime-stroke), [Fcitx5 Table Extra](https://github.com/fcitx/fcitx5-table-extra) | Licensed Stroke and public-domain shape-input tables. |
+| [Unicode emoji](https://www.unicode.org/emoji/), [CLDR](https://github.com/unicode-org/cldr) | Emoji sequences, region names and multilingual search annotations. |
+| [WhisperKit / Argmax](https://github.com/argmaxinc/argmax-oss-swift), [FluidAudio](https://github.com/FluidInference/FluidAudio), [llama.cpp](https://github.com/ggml-org/llama.cpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | On-device speech and model infrastructure; source code and model licenses apply separately. |
 
-## Building
-
-To get started, you need a [Mac](https://www.apple.com/mac/), [Xcode](https://developer.apple.com/xcode/) 16.4+ (iOS 17.0+ deployment target), and a (free) [Apple Developer Account](https://developer.apple.com/programs/).
-
-### 1. Install Dependencies
-
-1. If your Xcode installation is fresh, make sure that command line tools are selected:
-
-   ```sh
-   sudo xcode-select --switch /Applications/Xcode.app
-   ```
-
-2. Install the tools needed to build the project:
-
-   ```sh
-   brew install xcodegen swiftformat swiftlint
-   ```
-
-   (If you don't have [Homebrew](https://brew.sh), see their [official install instructions](https://brew.sh).)
-
-3. Download the llama.cpp XCFramework (required for on-device LLM features):
-
-   ```sh
-   ./scripts/bootstrap-llama.sh
-   ```
-
-### 2. Setup Project
-
-1. Generate the Xcode project from `project.yml`:
-
-   ```sh
-   xcodegen generate
-   ```
-
-2. Open `AltCanto Board.xcodeproj` in Xcode
-
-3. For both the `Sayboard` and `SayboardKeyboard` targets:
-   1. Set "Team" to the team of your developer account under Signing & Capabilities
-
-4. Choose `Sayboard` as scheme and a simulator
-
-### 3. Build and Run
-
-1. Build and Run (Cmd+R)
-
-The App Store badge above points to upstream Altboard, not this fork. A build you make yourself is the full app: Run, Test and the Release configuration have no purchase screen and no limit on dictation. The App Store version gives 3,000 free words of dictation and then asks for a one-time purchase. That purchase is a way to support Altboard's development, and if you can't or would rather not pay, building it yourself is free and always will be.
-
-In the `Sayboard` scheme, only Product › Archive uses the `AppStore` configuration, which compiles the purchase code. To archive a build for your own devices, set `config: Release` under `schemes` › `Sayboard` › `archive` in `project.yml` and run `xcodegen generate` again; a change made in Xcode's scheme editor is lost on the next generate. Otherwise the archive treats your install as a free App Store download, and your own bundle ID has no purchase that could unlock it. The `Sayboard StoreKit` scheme builds that App Store version for Run, Profile, Analyze and Archive, and runs the purchase flow locally against `StoreKit/Sayboard.storekit`.
-
-## Bug Reports and Questions
-
-Settings has a Report a Problem section that opens either a prefilled GitHub issue or a prefilled email, whichever you prefer. Both carry the app version, the iOS version and the device identifier, so the report arrives ready to work on.
-
-You can also write directly to [support@altboard.app](mailto:support@altboard.app).
-
-AltCanto Board doesn't collect any analytics or telemetry, so we rely on your feedback to find and fix problems.
-
-## Source Code Release Policy
-
-This source code repository will be updated for every public non-beta release. There will be one commit per released version.
-
-## Contributions
-
-We welcome contributions via GitHub pull requests. For bug fixes and small improvements, feel free to open a PR directly. For larger changes, please open an issue first to discuss the approach.
-
-### Help expand language support
-
-Interface translation, keyboard input, emoji lookup and speech recognition are separate. A language appearing in one does not make it available in the others.
-
-| Area | What works today | Contributions wanted |
-| --- | --- | --- |
-| **Interface** | German (`de`), Traditional Chinese (`zh-Hant`) and Simplified Chinese (`zh-Hans`): 540/540 catalog keys. The 27 other non-English locales each have 445/540 (82.4%). Cantonese system locales (`yue`) use the Traditional Chinese UI; there is no separate written Cantonese UI locale. | Translate the 32 [Storage](Sayboard/Storage.xcstrings), 45 [Keyboard Setup](Shared/KeyboardSetup.xcstrings) and 18 [Voice Session](Shared/VoiceSession.xcstrings) entries missing from the 27 other locales. Review Chinese and German wording in context; report remaining English copy on the actual screen. Diagnostics are intentionally English for now. |
-| **Typing and spelling** | English and German have built-in Latin suggestions. Contextual two- and three-word suggestions use offline iOS dictionaries for supported selected Latin locales, with more ranking evidence where language data exists. The Cantonese IME (`yue`) has Jyutping/Yale/Sidney Lau, Quick, Cangjie and Stroke; Chinese punctuation is also available for `zh`. Mandarin dictation or a Chinese UI does **not** enable a Mandarin Pinyin IME. | Add focused spelling fixtures, licensed language data and native-speaker review. Treat Mandarin Pinyin as a separate input-engine contribution, with composition and candidate tests. |
-| **Emoji** | The offline picker searches Unicode names, bundled CLDR primary/derived annotations and official/short regional flag names, in English, German, Simplified Chinese, Traditional Chinese and Cantonese, including Hong Kong variants (e.g. 香港, Hongkong, 德國). It can also try compact or space-separated Jyutping (e.g. hoeng gong, git taa), with optional tone numbers, when Cantonese is selected and direct picker search has no match. Regular typing uses exact, unambiguous matches from the same data, so picker coverage is broader than suggestion-bar coverage. | To add a locale, pin its primary/derived/territory XML in the catalog builder and include native-script/romanized input, region-name collisions, ambiguous keywords and safe replacement tests. Subdivision names and unsupported locales need separate review. See the [catalog builder](scripts/build-emoji-catalog.py). |
-| **Dictation and scripts** | Recognition depends on the selected speech model. German (`de`), Cantonese (`yue`) and Mandarin (`zh`) have model routes in [ModelVariant.swift](Shared/ModelVariant.swift). Traditional/Simplified Chinese output are writing-script choices, not separate speech recognizers. | Report the exact model, spoken language, chosen output script, expected text and actual text with a short, shareable sample. |
-
-Coverage above counts translated entries in the seven checked-in string catalogs, not every rendered label, translation quality, or iPhone behavior. For localization PRs, run `python3 -m unittest discover -s scripts -p 'test_interface_localizations.py'` and include the screen or keyboard state tested, locale and expected result.
+For exact pinned revisions, source transformations and license notices, see [Cantonese data notices](docs/JYUTPING-DATA-NOTICES.md), [emoji data notices](docs/EMOJI-DATA-NOTICE.md), and the [preview phonetic attribution](https://github.com/Diddian/Altboard-Canto/blob/preview/altcanto-357-mixed-cantonese/JyutpingResources/PhoneticAliasAttribution.txt). No endorsement by upstream contributors is implied. Research-only unlicensed datasets are not redistributed.
 
 ## License
 
-Altboard is licensed under the [GNU General Public License v3](LICENSE).
-
-    Copyright (c) 2025 Altboard
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program. If not, see <https://www.gnu.org/licenses/>.
-
-We are publishing the source code in good faith, with transparency being the main goal. By having users pay for the development of the app, we can ensure that our goals sustainably align with the goals of our users: great privacy and security, no ads, no collection of user data.
-
-## AltCanto Board: offline Cantonese typing and SideStore IPA
-
-AltCanto Board adds a QWERTZ/QWERTY English keyboard with optional 粵拼 candidate input, an offline bundled indexed lexicon, per-key haptic strength and iOS-style key metrics. Microphone dictation remains available.
-
-- [Direct unsigned IPA for SideStore](https://github.com/Diddian/Altboard-Canto/releases). SideStore must re-sign the IPA before installing.
-- [Build runs and downloadable IPA artifacts](https://github.com/Diddian/Altboard-Canto/actions/workflows/build-unsigned-ipa.yml). Choose a successful run and open its IPA download.
-- [Jyutping implementation and remaining parity plan](docs/jyutping-ime-integration.md).
-
-To build locally, run python3 scripts/build-jyutping-lexicon.py before xcodegen generate to bundle the offline dictionary.
+AltCanto Board is distributed under the [GNU General Public License v3](LICENSE), with preserved upstream copyright and third-party data/model notices. Original Altboard copyright (c) 2025 Altboard. No warranty. Independent preview builds may have unresolved issues; please test before relying on them.

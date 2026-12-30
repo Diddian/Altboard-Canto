@@ -15,6 +15,7 @@
     "Sayboard/Services/BackgroundAudioSession.swift": "tracked",
     "Sayboard/Services/HereticModelCatalog.swift": "tracked",
     "Sayboard/Services/LLMDownloadService.swift": "tracked",
+    "Sayboard/Services/LLMModelDiscovery.swift": "tracked",
     "Sayboard/Services/LLMProcessingCoordinator.swift": "tracked",
     "Sayboard/Services/LLMPromptTemplates.swift": "tracked",
     "Sayboard/Services/LocalUserDataStore.swift": "tracked",
@@ -32,6 +33,7 @@
     "Sayboard/Views/KeyboardCustomizationView.swift": "tracked",
     "Sayboard/Views/KeyboardSettingsView.swift": "tracked",
     "Sayboard/Views/LLMModelsSection.swift": "tracked",
+    "Sayboard/Views/LLMModelDiscoverySection.swift": "tracked",
     "Sayboard/Views/LLMSettingsView.swift": "tracked",
     "Sayboard/Views/MainTabView.swift": "tracked",
     "Sayboard/Views/MeetingRecordsView.swift": "tracked",
@@ -76,7 +78,8 @@
     "Sayboard/Views/LiveTextTranslationView.swift": "tracked",
     "Sayboard/Views/LiveTextTranslationModel.swift": "tracked",
     "Sayboard/Views/LiveTextSourceLanguage.swift": "tracked",
-    "Sayboard/Views/HostChrome.swift": "tracked"
+    "Sayboard/Views/HostChrome.swift": "tracked",
+    "Sayboard/Views/Onboarding/OnboardingInputMethodView.swift": "tracked"
   },
   "navigation": [
     {
@@ -331,6 +334,13 @@
               "condition": "visible inline; selected layout",
               "id": "settings.keyboard.preview",
               "note": "No redundant Preview heading."
+            },
+            {
+              "label": "Cantonese spelling preference: Hybrid (adaptive) / NewYale",
+              "owner": "Sayboard/Views/Onboarding/OnboardingInputMethodView.swift",
+              "id": "settings.keyboard.cantonese-romanization-preference",
+              "source_anchor": "Text(\"Cantonese spelling preference\", tableName: \"KeyboardSetup\")",
+              "condition": "Cantonese phonetic method enabled; default Hybrid; both accept loose phonetic aliases"
             }
           ],
           "id": "settings.keyboard"
@@ -398,7 +408,13 @@
                   "id": "settings.speech-ai.text-model.text-models-language-filter-recommendation-selected-download-states"
                 },
                 {
-                  "label": "Model update notice / Switch back / Remove",
+                  "label": "Check for model updates: official publisher discovery, pinned-only download",
+                  "owner": "Sayboard/Views/LLMModelDiscoverySection.swift",
+                  "id": "settings.speech-ai.text-model.publisher-discovery",
+                  "source_anchor": "Check for model updates"
+                },
+                {
+                  "label": "Explicit vetted model Update / existing model stays selected / legacy notice",
                   "owner": "Sayboard/Views/LLMModelsSection.swift",
                   "id": "settings.speech-ai.text-model.model-update-notice-switch-back-remove"
                 }
@@ -435,10 +451,11 @@
                     },
                     {
                       "id": "settings.speech-ai.output.include-punctuation",
-                      "label": "Include Punctuation",
+                      "label": "Include punctuation by language",
                       "owner": "Sayboard/Views/VoiceOutputSettingsView.swift",
-                      "source_anchor": "Label(\"Include Punctuation\", systemImage:",
-                      "children": []
+                      "source_anchor": "Text(\"Include punctuation by language\")",
+                      "children": [],
+                      "condition": "Separate per-language overrides, previous preference preserved until changed"
                     },
                     {
                       "label": "Tone",
@@ -742,18 +759,32 @@
                   "id": "settings.app.diagnostics.export"
                 },
                 {
+                  "id": "settings.app.diagnostics.field-diagnostics",
+                  "label": "Field Diagnostics (Test Build): generic access reasons, no typed text",
+                  "owner": "Sayboard/Views/DiagnosticsView.swift",
+                  "condition": "non-APPSTORE builds; strip off by default",
+                  "source_anchor": "Field Diagnostics (Test Build)",
+                  "children": [
+                    {
+                      "label": "Keyboard field diagnostic strip",
+                      "owner": "Sayboard/Views/DiagnosticsView.swift",
+                      "id": "settings.app.diagnostics.field-diagnostics.strip"
+                    },
+                    {
+                      "label": "Input Field Tester",
+                      "owner": "Sayboard/Views/DiagnosticsView.swift",
+                      "source_anchor": "NavigationLink(\"Input Field Tester\")",
+                      "id": "settings.app.diagnostics.field-diagnostics.input-field-tester"
+                    }
+                  ]
+                },
+                {
                   "id": "settings.app.diagnostics.development-traces",
                   "label": "Development Traces",
                   "owner": "Sayboard/Views/DiagnosticsView.swift",
                   "condition": "non-APPSTORE builds",
                   "initially_expanded": false,
                   "children": [
-                    {
-                      "label": "Input Field Tester",
-                      "owner": "Sayboard/Views/DiagnosticsView.swift",
-                      "source_anchor": "NavigationLink(\"Input Field Tester\")",
-                      "id": "settings.app.diagnostics.development-traces.input-field-tester"
-                    },
                     {
                       "id": "settings.app.diagnostics.development-traces.0",
                       "label": "Keyboard lifecycle / Feature milestones counts",
@@ -778,6 +809,21 @@
                       "id": "settings.app.diagnostics.development-traces.4",
                       "label": "Clear Development Traces (confirmation)",
                       "owner": "Sayboard/Views/DiagnosticsView.swift"
+                    }
+                  ]
+                },
+                {
+                  "label": "Field Diagnostics Recording",
+                  "owner": "Sayboard/Views/DiagnosticsView.swift",
+                  "id": "settings.app.diagnostics.field-capture",
+                  "source_anchor": "Text(\"Field Diagnostics Recording\")",
+                  "condition": "Opt-in, bounded metadata-only recording; upper-left keyboard control; no raw host text",
+                  "children": [
+                    {
+                      "label": "Preview recorded JSON",
+                      "owner": "Sayboard/Views/DiagnosticsView.swift",
+                      "id": "settings.app.diagnostics.field-capture.preview",
+                      "source_anchor": "DisclosureGroup(\"Preview recorded JSON\""
                     }
                   ]
                 }
@@ -880,6 +926,8 @@
         "Sayboard/Services/LLMPromptTemplates.swift",
         "Sayboard/Services/LLMProcessingCoordinator.swift",
         "Sayboard/Services/LLMDownloadService.swift",
+        "Sayboard/Services/LLMModelDiscovery.swift",
+        "Sayboard/Views/LLMModelDiscoverySection.swift",
         "Sayboard/Views/ModelsView.swift",
         "Sayboard/Views/LLMModelsSection.swift",
         "Shared/VoiceOutputOptions.swift"

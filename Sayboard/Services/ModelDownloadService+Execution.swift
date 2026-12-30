@@ -34,14 +34,14 @@ extension ModelDownloadService {
           try await SenseVoiceModelDownloader.download { [weak self] fraction in
             guard let self, self.enqueueGenerations[variant] == generation,
                   !Task.isCancelled else { return }
-            self.variantStates[variant] = .downloading(progress: min(fraction * 0.95, 0.95))
+            self.variantStates[variant] = .downloading(progress: min(max(fraction, 0) * Self.downloadProgressCeiling, Self.downloadProgressCeiling))
           }
         } else if variant == .qwen3ASR17BCantoneseHK {
           try await HKCantoneseGGUFDownloader.download { [weak self] fraction in
             guard let self, self.enqueueGenerations[variant] == generation,
                   !Task.isCancelled else { return }
             guard case .downloading = self.state(for: variant) else { return }
-            self.variantStates[variant] = .downloading(progress: min(fraction * 0.95, 0.95))
+            self.variantStates[variant] = .downloading(progress: min(max(fraction, 0) * Self.downloadProgressCeiling, Self.downloadProgressCeiling))
           }
         } else {
           try await QwenHubDownloader.download(variant: variant) { [weak self] fraction in
@@ -114,14 +114,9 @@ extension ModelDownloadService {
   }
 
   func loadModelAfterDownload(variant: ModelVariant) async -> Bool {
-    guard let modelLoader else {
-      FeatureDiagnostics.record(.speechModel, .unavailable)
-      return false
-    }
-
     guard let modelFolder = self.modelFolderURL(for: variant) else {
+      self.setInstalled(variant, present: ModelStorageManager.isDownloaded(variant))
       FeatureDiagnostics.record(.speechModel, .failed)
-      try? ModelStorageManager.delete(variant)
       self.variantStates[variant] = .error(
         message: "Model failed to load. Tap Retry to try again."
       )
@@ -129,52 +124,58 @@ extension ModelDownloadService {
       return false
     }
 
-    if modelLoader.isModelInUse { return true }
-    let ceiling = Self.downloadProgressCeiling
-    self.variantStates[variant] = .downloading(progress: ceiling)
-
-    let animationTask = Task {
-      var current = ceiling
-      while !Task.isCancelled, current < 0.99 {
-        try? await Task.sleep(for: .milliseconds(Self.loadingAnimationIntervalMs))
-        guard !Task.isCancelled else { break }
-        current = min(current + Self.loadingAnimationStep, 0.99)
-        self.variantStates[variant] = .downloading(progress: current)
+    self.setInstalled(variant, present: true)
+    // Downloaded means verified on disk, not necessarily running. A different
+    // selected model keeps its engine and selection; defer initialization.
+    if self.hasUsableModel && SharedSettings().selectedVariant != variant { return true }
+    guard let modelLoader, !modelLoader.isModelInUse else {
+      FeatureDiagnostics.record(.speechModel, .unavailable)
+      if !Task.isCancelled {
+        self.variantStates[variant] = .error(message: "Model installed. Tap Retry when voice is idle.")
       }
+      return false
     }
-
+    self.variantStates[variant] = .downloading(progress: Self.downloadProgressCeiling)
     let loaded = await modelLoader.loadModel(variant: variant, from: modelFolder)
-    animationTask.cancel()
-
+    guard !Task.isCancelled else { return false }
     if !loaded {
       FeatureDiagnostics.record(.speechModel, .fallback)
+      self.variantStates[variant] = .error(message: "Model installed but failed to initialize. Tap Retry.")
     }
-    return true
+    return loaded
   }
 
   private func handleDownloadEvent(_ event: DownloadEvent) {
     switch event {
     case .progress(_, let variantRawValue, let fraction):
       guard let variant = ModelVariant(rawValue: variantRawValue) else { return }
-      let capped = min(fraction, Self.downloadProgressCeiling)
+      let capped = min(max(fraction, 0), 1) * Self.downloadProgressCeiling
+      guard case .downloading = self.state(for: variant) else { return }
       self.variantStates[variant] = .downloading(progress: capped)
 
     case .completed(_, let variantRawValue, _):
       guard let variant = ModelVariant(rawValue: variantRawValue) else { return }
-      self.enqueueTasks[variant] = nil
-      Task {
+      guard case .downloading = self.state(for: variant) else { return }
+      let generation = UUID()
+      self.enqueueGenerations[variant] = generation
+      self.enqueueTasks[variant] = Task {
         let modelReady = await self.loadModelAfterDownload(variant: variant)
+        guard !Task.isCancelled, self.enqueueGenerations[variant] == generation else { return }
+        self.enqueueTasks[variant] = nil
+        self.enqueueGenerations[variant] = nil
+        self.removeVariantFromPersistence(variant)
         guard modelReady else { return }
         self.variantStates[variant] = .downloaded
         FeatureDiagnostics.record(.speechModel, .downloaded)
-        self.removeVariantFromPersistence(variant)
         self.autoSelectIfNeeded(variant: variant)
       }
 
     case .failed(_, let variantRawValue, let error):
       guard let variant = ModelVariant(rawValue: variantRawValue) else { return }
+      guard case .downloading = self.state(for: variant) else { return }
       FeatureDiagnostics.record(.speechModel, .failed)
       self.enqueueTasks[variant] = nil
+      self.enqueueGenerations[variant] = nil
       self.variantStates[variant] = .error(message: localizedDownloadError(error))
       self.removeVariantFromPersistence(variant)
     }

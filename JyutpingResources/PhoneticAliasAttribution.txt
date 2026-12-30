@@ -1,0 +1,41 @@
+AltCanto additive phonetic alias layer — provenance and licenses
+
+1. NewYale clean-room romanization renderer: Keith Li (2026), MIT.
+https://github.com/keithligh/NewYale @ 9ff22dd7e32f26322c636ecae023390b15661d5e
+Exact vendored source SHA256 f738104da2608980275d7beb63c7315ae697de55c5faf862356350a6cb2d98eb.
+We use its published phonological renderers as build-time transformations of
+AltCanto's existing canonical toned lexicon, not NewYale's character-only
+map as a stand-in for a specified reading. We retain exact tones and one-hop
+alternatives, and use AltCanto ranking rather than the upstream tier ordering.
+See NewYaleRendererLicense.txt and NewYaleThirdPartyNotices.txt. Data derived
+from Rime Cantonese contributors and CanCLID under CC BY 4.0, applicable
+attribution preserved; YuetYam CC0. See https://creativecommons.org/licenses/by/4.0/
+
+2. KeyKeyLinux published Cantonese phrase abbreviation data: Keith Li and
+KeyKey contributors (2026), MIT compilation / permissively licensed inputs.
+https://github.com/keithligh/KeyKeyLinux @ dddbed9718e85b88b670320ae8ddb89c51c8a459
+Selected 12,037 source phrase records, including 37 individually reviewed
+new terms with verified character readings. Extracted offline from the pinned
+KLM abbreviation index; full extraction SHA256
+89d4d84829012ecde2ee97d6c5476e75371cddacd2a5d6948ee37b544d098e5e.
+The extracted subset is transformed to canonical toned readings verified against
+AltCanto, with scheme-level abbreviated spellings and candidate-only ranking.
+No unlicensed external corpus or opaque KeyKey database is included in the IPA.
+The actual contributor and input-license notices are included in
+KeyKeyLicense.txt and KeyKeyThirdPartyNotices.txt. Rime and other CC BY 4.0
+contributors retain attribution; no endorsement implied.
+
+3. HK Cantonese Dated Usage Lexicon (2016–2026), Peter Pang, CC BY 4.0.
+https://huggingface.co/datasets/chessy795/yue-slang-lexicon
+https://doi.org/10.5281/zenodo.25046646
+Downloaded lexicon.tsv SHA256 efa0a9616336b14b57c0c5afce1c41b07140f2389d8e942ce8b22253e9255f6a.
+Only 33 individually reviewed non-profane colloquial/Internet phrases and
+aggregate counts were retained; canonical readings were validated rather than
+copied from a character spelling guess. No broad profanity or fragment import.
+License https://creativecommons.org/licenses/by/4.0/; no endorsement implied.
+
+4. Small owner-exemplified / independently reviewed Kongish spelling bank,
+including explicit candidate-only forms and high-penalty contextual shorthand.
+No wholesale copying from ngsiufai/kongnui (no clear license), CyberCan (no
+clear license), Cifu or other unverified source dictionaries. Owner sample text
+is not bundled or exported: only individual reviewed input/character aliases.

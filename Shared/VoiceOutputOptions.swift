@@ -182,6 +182,7 @@ struct VoiceOutputConfiguration: Codable, Equatable, Sendable {
   let register: VoiceOutputRegister
   let customLanguage: String
   var punctuationEnabled: Bool = true
+  var punctuationLanguagesWithoutMarks: Set<String>? = nil
 
   var effectiveTarget: VoiceOutputTarget {
     self.target.resolvedAlias(customLanguage: self.customLanguage)

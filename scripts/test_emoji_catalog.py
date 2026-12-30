@@ -243,7 +243,7 @@ class EmojiCatalogTests(unittest.TestCase):
         )
         self.assertTrue(notice.startswith("UNICODE LICENSE V3"))
 
-    def test_recent_one_page_is_bounded_and_reorders_only_after_selection(self):
+    def test_recent_one_page_is_bounded_and_remains_spatially_stable_until_reopened(self):
         catalog = (ROOT / "SayboardKeyboard" / "EmojiCatalog.swift").read_text(
             encoding="utf-8"
         )
@@ -258,10 +258,12 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn("if saved.count > Self.pageSize", store)
         self.assertIn("self.defaults?.set(bounded, forKey: Self.key)", store)
         self.assertIn("Self.recentsStore.remember(emoji)", catalog)
-        self.assertIn(".onAppear { self.recent = EmojiCatalog.recent() }", view)
-        self.assertEqual(view.count("self.recent = EmojiCatalog.remember(choice)"), 1)
+        self.assertIn("@State private var recent = EmojiRecentsStore.MountedPage(EmojiCatalog.recent())", view)
+        self.assertNotIn("self.recent = EmojiCatalog.remember(choice)", view)
         pick = view.split("private func selectEmoji", 1)[1].split("private var searchToolbar", 1)[0]
-        self.assertLess(pick.index("self.onInsertEmoji(choice)"), pick.index("self.recent ="))
+        self.assertLess(pick.index("self.onInsertEmoji(choice)"), pick.index("_ = EmojiCatalog.remember(choice)"))
+        self.assertNotIn("self.recent =", pick)
+        self.assertIn("self.recent.remove(emoji)", view)
         hold = view.split("private func begin(at", 1)[1].split("private func trackTouch", 1)[0]
         self.assertNotIn("remember(", hold)
         self.assertIn("HStack(spacing: 4.kbScaled)", view)
@@ -312,7 +314,8 @@ class EmojiCatalogTests(unittest.TestCase):
         self.assertIn("!prioritizesChinese", strip)
         self.assertIn("!self.usesShapeMode", strip)
         self.assertIn("!self.isCursorTracking", strip)
-        self.assertIn("!self.keyboardState.hostInputTraits.disallowsAutoCorrection", strip)
+        self.assertIn("self.keyboardState.hostInputTraits.allowsManualTextSuggestions", strip)
+        self.assertNotIn("disallowsAutoCorrection", strip)
         self.assertIn("EmojiTypingIndex(entries: Self.baseEntries.map", catalog)
         self.assertNotIn("EmojiCatalog.search(", strip)
 
@@ -327,10 +330,10 @@ class EmojiCatalogTests(unittest.TestCase):
         action = layout.split("private func chooseTypingEmoji(", 1)[1].split(
             "private func choose(", 1
         )[0]
-        self.assertLess(action.index("documentEpoch == expectedEpoch"),
-                        action.index("self.proxy.replaceTrailingLatinWord("))
+        self.assertLess(action.index("documentEpoch == owner.epoch"),
+                        action.index("self.proxy.replaceExplicitSuggestion("))
         self.assertIn("let selection = document.selectedText", controller)
-        self.assertIn("before: before, after: after, selection: selection", controller)
+        self.assertIn("before: current.before, after: current.after, selection: selection", controller)
         self.assertIn("EmojiCatalog.canReplaceTypingMatch(", controller)
         self.assertIn("EmojiTypingIndex.Match(source: typed, emoji: replacement)", controller)
         self.assertIn("let after = document.documentContextAfterInput", controller)

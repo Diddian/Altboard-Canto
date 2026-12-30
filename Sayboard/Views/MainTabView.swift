@@ -48,6 +48,9 @@ struct MainTabView: View {
 
   private enum SettingsRoute: Hashable {
     case speechModels
+    #if !APPSTORE
+    case fieldDiagnostics
+    #endif
   }
 
   private enum SetupBanner {
@@ -179,6 +182,9 @@ struct MainTabView: View {
             .navigationDestination(for: SettingsRoute.self) { route in
               switch route {
               case .speechModels: ModelsView()
+              #if !APPSTORE
+              case .fieldDiagnostics: DiagnosticsView(openFieldCapture: true)
+              #endif
               }
             }
         }
@@ -227,6 +233,9 @@ struct MainTabView: View {
           .navigationDestination(for: SettingsRoute.self) { route in
             switch route {
             case .speechModels: ModelsView()
+            #if !APPSTORE
+            case .fieldDiagnostics: DiagnosticsView(openFieldCapture: true)
+            #endif
             }
           }
       }
@@ -369,6 +378,13 @@ struct MainTabView: View {
     case DeepLink.settingsHost:
       self.resetSettingsStackIfIdle()
       self.selectedTab = TabID.settings.rawValue
+
+    #if !APPSTORE
+    case DeepLink.fieldDiagnosticsHost:
+      self.settingsPath = NavigationPath()
+      self.selectedTab = TabID.settings.rawValue
+      self.settingsPath.append(SettingsRoute.fieldDiagnostics)
+    #endif
 
     case DeepLink.modelsHost:
       self.activeBanner = nil

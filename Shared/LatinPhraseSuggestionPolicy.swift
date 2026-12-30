@@ -42,7 +42,8 @@ enum LatinPhraseSuggestionPolicy {
     ($0.words.joined(), $0)
   })
 
-  static func suggestion(before: String?, allowsEnglishPhrases: Bool = true) -> Match? {
+  static func suggestion(before: String?, allowsEnglishPhrases: Bool = true,
+                         caseOnly: Bool = false) -> Match? {
     guard let before else { return nil }
     // Read a bounded tail, but validate any proposed span against the actual host.
     let words = before.suffix(48).split(separator: " ", omittingEmptySubsequences: false)
@@ -68,6 +69,7 @@ enum LatinPhraseSuggestionPolicy {
         else { return nil }
         return Match(source: source, replacement: exact.surface)
       }
+      if caseOnly { continue }
       var found: String?
       var ambiguous = false
       for entry in entries where entry.words.count == count && (entry.isProperName || allowsEnglishPhrases) {
@@ -84,7 +86,7 @@ enum LatinPhraseSuggestionPolicy {
       }
     }
 
-    guard let split = compact[finalWord.lowercased()], (split.isProperName || allowsEnglishPhrases),
+    guard !caseOnly, let split = compact[finalWord.lowercased()], (split.isProperName || allowsEnglishPhrases),
           canReplace(finalWord, before: before, after: nil, selection: nil) else { return nil }
     return Match(source: finalWord, replacement: capitalization(split.surface, source: finalWord))
   }

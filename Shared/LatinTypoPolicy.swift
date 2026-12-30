@@ -93,9 +93,7 @@ extension LatinWordSuggestionPolicy {
   }
 
   private static func isLatinCorrectionLetter(_ character: Character) -> Bool {
-    character.isLetter && character.unicodeScalars.allSatisfy { scalar in
-      (0x0041...0x024F).contains(scalar.value) || (0x0300...0x036F).contains(scalar.value)
-    }
+    isLatinLetter(character)
   }
 
   static func corpusEvidence(_ frequency: Int64) -> Int {
@@ -229,11 +227,11 @@ extension LatinWordSuggestionPolicy {
           !typed.dropFirst().contains(where: \.isUppercase) else { return false }
     let forbidden = "@#_-/\\.'’+"
     if let previous = before.dropLast(typed.count).last,
-       previous.isNumber || forbidden.contains(previous) || isLatinCorrectionLetter(previous) {
+       previous.isNumber || forbidden.contains(previous) || isNonHanAlphabetic(previous) {
       return false
     }
     if let next = after?.first,
-       next.isNumber || forbidden.contains(next) || isLatinCorrectionLetter(next) {
+       next.isNumber || forbidden.contains(next) || isNonHanAlphabetic(next) {
       return false
     }
     return true

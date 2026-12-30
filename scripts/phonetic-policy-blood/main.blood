@@ -1,0 +1,58 @@
+namespace phonetic_gate
+
+@derive(Copy, Eq)
+enum Origin { ExistingExact, ExistingOther, UserConfirmed, NewExact, NewFuzzy, Shorthand }
+@derive(Copy, Eq)
+enum Admission { Rejected, ExplicitOnly, Candidate }
+// Policy boundary: booleans are computed from verified reading evidence by host.
+// This gate is pure; it cannot access keystrokes, storage, network, or UI.
+priv fn admit(origin: Origin, protected_latin: bool, explicit_tone: bool, tone_matches: bool, fuzzy_steps: i32) -> Admission {
+    if protected_latin || fuzzy_steps < 0 || fuzzy_steps > 1 { return .Rejected }
+    if explicit_tone && !tone_matches { return .Rejected }
+    match origin {
+        .UserConfirmed | .Shorthand | .NewFuzzy => .ExplicitOnly,
+        .ExistingExact | .ExistingOther | .NewExact => .Candidate
+    }
+}
+priv fn precedence(origin: Origin) -> i32 {
+    match origin {
+        .UserConfirmed => 0,
+        .ExistingExact => 1,
+        .NewExact => 2,
+        .ExistingOther => 3,
+        .Shorthand => 4,
+        .NewFuzzy => 5
+    }
+}
+priv fn learn(explicit_choice: bool, uniquely_attributed: bool, secure_field: bool) -> bool {
+    explicit_choice && uniquely_attributed && !secure_field
+}
+test "protected Latin remains raw" {
+    assert admit(.Shorthand,true,false,false,0) == .Rejected
+    assert admit(.NewExact,true,false,false,0) == .Rejected
+}
+test "tones are strict" {
+    assert admit(.NewExact,false,true,false,0) == .Rejected
+    assert admit(.ExistingExact,false,true,true,0) == .Candidate
+    assert admit(.NewFuzzy,false,true,false,1) == .Rejected
+}
+test "lazy sound one hop only" {
+    assert admit(.NewFuzzy,false,false,false,1) == .ExplicitOnly
+    assert admit(.NewFuzzy,false,false,false,2) == .Rejected
+    assert admit(.NewFuzzy,false,false,false,-1) == .Rejected
+}
+test "keep exact legacy candidates ahead of imported aliases" {
+    assert precedence(.ExistingExact) < precedence(.NewExact)
+    assert precedence(.ExistingExact) < precedence(.Shorthand)
+    assert precedence(.UserConfirmed) < precedence(.NewExact)
+}
+test "manual learning not automatic or secure" {
+    assert learn(true,true,false)
+    assert !learn(false,true,false)
+    assert !learn(true,false,false)
+    assert !learn(true,true,true)
+}
+test "shortcuts and personal aliases require explicit selection" {
+    assert admit(.Shorthand,false,false,false,0) == .ExplicitOnly
+    assert admit(.UserConfirmed,false,false,false,0) == .ExplicitOnly
+}

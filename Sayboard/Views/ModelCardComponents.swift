@@ -89,7 +89,7 @@ struct ModelBadgesRow<Trailing: View>: View {
 
   var body: some View {
     FlowLayout {
-      ModelBadgePill(text: Text("Active"), color: .accentColor, systemImage: "checkmark")
+      ModelBadgePill(text: Text("Selected"), color: .accentColor, systemImage: "checkmark")
         .fixedSize()
         .frame(width: self.isActive ? nil : 0)
         .clipped()
@@ -168,6 +168,7 @@ struct DownloadStatusView: View {
   let onCancel: () -> Void
   let onRetry: () -> Void
   let onRemove: () -> Void
+  var hasInstalledFiles = false
 
   var body: some View {
     Group {
@@ -222,6 +223,11 @@ struct DownloadStatusView: View {
           .fixedSize()
       }
       .foregroundStyle(.secondary)
+      self.removeButton
+    }
+  }
+
+  private var removeButton: some View {
       Button {
         self.showDeleteConfirmation = true
       } label: {
@@ -243,46 +249,44 @@ struct DownloadStatusView: View {
       } message: {
         Text("This will free up storage. You can re-download it anytime.")
       }
-    }
   }
 
   private func downloadingView(progress: Double) -> some View {
     let isLoadingPhase = progress >= ModelDownloadService.downloadProgressCeiling
-
     return HStack(spacing: 8) {
-      ProgressView(value: progress)
-        .tint(Color.accentColor)
-        .frame(maxWidth: .infinity)
-        .animation(.linear(duration: 0.2), value: progress)
+      if progress <= 0.01 || isLoadingPhase {
+        ProgressView().tint(Color.accentColor)
+      } else {
+        ProgressView(value: min(1, progress / ModelDownloadService.downloadProgressCeiling))
+          .tint(Color.accentColor)
+          .frame(maxWidth: .infinity)
+      }
       Group {
-        if progress <= 0.01 {
-          Text("Connecting…")
-        } else {
-          Text(verbatim: "\(Int(progress * 100))%")
-        }
+        if isLoadingPhase { Text("Verifying / initializing…") }
+        else if progress <= 0.01 { Text("Connecting…") }
+        else { Text(verbatim: "\(Int(progress / ModelDownloadService.downloadProgressCeiling * 100))%") }
       }
-        .font(.caption.monospacedDigit())
-        .foregroundStyle(.secondary)
-        .frame(minWidth: 32, alignment: .trailing)
-      if !isLoadingPhase {
-        Button(action: self.onCancel) {
-          Image(systemName: "xmark.circle.fill")
-            .font(.callout)
-            .foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Cancel")
-        .transition(.scale)
+      .font(.caption.monospacedDigit())
+      .foregroundStyle(.secondary)
+      Button(action: self.onCancel) {
+        Image(systemName: "xmark.circle.fill")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .frame(minWidth: 44, minHeight: 44)
       }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Cancel")
     }
-    .animation(.easeInOut(duration: 0.25), value: isLoadingPhase)
   }
 
   private func errorView() -> some View {
     HStack(spacing: 8) {
+      if self.hasInstalledFiles {
+        self.removeButton
+      }
       Spacer()
       Button(action: self.onRetry) {
-        Text("Retry")
+        Text(self.hasInstalledFiles ? "Retry load" : "Retry")
           .font(.caption.weight(.medium))
           .foregroundStyle(Color.accentColor)
       }

@@ -40,6 +40,11 @@ enum DictationRequestPolicy {
       self.after = String((after ?? "").prefix(48))
     }
 
+    func appending(_ text: String) -> Focus {
+      .init(document: self.document, epoch: self.epoch,
+            before: self.before + text, after: self.after)
+    }
+
     func matches(_ current: Focus?) -> Bool {
       current == self
     }

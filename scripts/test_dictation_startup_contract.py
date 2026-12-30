@@ -48,7 +48,10 @@ class DictationStartupContractTests(unittest.TestCase):
         self.assertIn("update.sessionToken != TranscriptionBridge.cancellationToken()", owner)
         self.assertIn("update.revision == self.liveTranscriptionRevision", owner)
         self.assertIn("self.keyboardState.liveSourcePreview == nil", owner)
-        self.assertIn("if self.dictationRequestToken != token {\n      self.liveTranscriptionRevision = 0", controller)
+        token_change = controller.split("if self.dictationRequestToken != token {", 1)[1].split("\n    }", 1)[0]
+        self.assertIn("self.liveTranscriptionRevision = 0", token_change)
+        self.assertIn("self.keyboardState.liveSourcePreview = nil", token_change)
+        self.assertIn("if !restoring, update.stableSegmentPrefix == true", owner)
 
     def test_view_reentry_resumes_the_persisted_deadline(self):
         controller = (ROOT / "SayboardKeyboard/KeyboardViewController.swift").read_text()

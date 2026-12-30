@@ -59,6 +59,8 @@ final class SpeechRecognitionService: ObservableObject {
   private(set) var speechWorkers = 0 {
     didSet { if self.speechWorkers == 0 { self.speechWorkerGate.signal() } }
   }
+  @Published private(set) var recognizerOwnership = SpeechModelLoadOwnership()
+  private var isReloadingModel = false
   private var modelLoadsInFlight = 0 {
     didSet { if self.modelLoadsInFlight == 0 { self.speechWorkerGate.signal() } }
   }
@@ -73,7 +75,7 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   var isModelInUse: Bool {
-    self.isRecording || self.isStopping || self.speechWorkers > 0 || self.modelLoadsInFlight > 0
+    self.isRecording || self.isStopping || self.speechWorkers > 0 || self.modelLoadsInFlight > 0 || self.isReloadingModel
       || self.llmCoordinator?.isProcessing == true
       || MeetingRecordingCoordinator.shared.isRecording
       || MeetingRecordingCoordinator.shared.isFinalizing
@@ -94,12 +96,24 @@ final class SpeechRecognitionService: ObservableObject {
   @Published private(set) var isStopping = false
 
   var activeLoadState: ModelLoadState {
-    switch self.settings.selectedVariant.engine {
+    let selected = self.settings.selectedVariant
+    if self.recognizerOwnership.pending?.variant == selected { return .loading }
+    let engine = self.engineLoadState(for: selected)
+    if self.recognizerOwnership.readyVariant == selected && engine == .loaded { return .loaded }
+    if self.recognizerOwnership.failedVariant == selected {
+      if case .error = engine { return engine }
+      return .error("Recognizer could not initialize")
+    }
+    return .unloaded
+  }
+
+  private func engineLoadState(for variant: ModelVariant) -> ModelLoadState {
+    switch variant.engine {
     case .whisperKit: self.whisperService.loadState
     case .parakeet: self.parakeetService.loadState
     case .moonshine: self.moonshineService.loadState
     case .qwen3:
-      self.settings.selectedVariant == .qwen3ASR17BCantoneseHK
+      variant == .qwen3ASR17BCantoneseHK
         ? self.qwenHKService.loadState : self.qwen3Service.loadState
     case .senseVoice: self.senseVoiceService.loadState
     }
@@ -723,7 +737,13 @@ final class SpeechRecognitionService: ObservableObject {
     _ = await self.loadModel(variant: selected, from: url)
   }
 
-  func reloadModel(variant: ModelVariant, folderURL: URL?) async {
+  func reloadModel(variant: ModelVariant, folderURL: URL?) async -> Bool {
+    guard !self.isReloadingModel, self.settings.selectedVariant == variant else { return false }
+    if self.recognizerOwnership.readyVariant == variant && self.engineLoadState(for: variant) == .loaded {
+      return true
+    }
+    self.isReloadingModel = true
+    defer { self.isReloadingModel = false }
     let parkedAudio = variant.engine == .qwen3 && !self.isRecording
       && self.session.suspendForModelLoad()
     defer {
@@ -732,8 +752,8 @@ final class SpeechRecognitionService: ObservableObject {
       }
     }
     await self.unloadAllEngines()
-    guard let folderURL else { return }
-    _ = await self.loadModel(variant: variant, from: folderURL)
+    guard !Task.isCancelled, self.settings.selectedVariant == variant, let folderURL else { return false }
+    return await self.loadModel(variant: variant, from: folderURL)
   }
 
   private func restoreParkedAudioSession(
@@ -793,7 +813,9 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   private func awaitModelLoad() async {
-    switch self.settings.selectedVariant.engine {
+    let variant = self.settings.selectedVariant
+    let request = self.recognizerOwnership.pending
+    switch variant.engine {
     case .whisperKit:
       await self.whisperService.waitForLoad()
     case .parakeet:
@@ -801,13 +823,16 @@ final class SpeechRecognitionService: ObservableObject {
     case .moonshine:
       await self.moonshineService.waitForLoad()
     case .qwen3:
-      if self.settings.selectedVariant == .qwen3ASR17BCantoneseHK {
+      if variant == .qwen3ASR17BCantoneseHK {
         await self.qwenHKService.waitForLoad()
       } else {
         await self.qwen3Service.waitForLoad()
       }
     case .senseVoice:
       await self.senseVoiceService.waitForLoad()
+    }
+    if let request, request.variant == variant, !Task.isCancelled {
+      _ = self.recognizerOwnership.complete(request, loaded: self.engineLoadState(for: variant) == .loaded)
     }
   }
 
@@ -820,6 +845,7 @@ final class SpeechRecognitionService: ObservableObject {
   }
 
   private func unloadAllEngines() async {
+    self.recognizerOwnership.clear()
     await self.whisperService.unloadModel()
     await self.parakeetService.unloadModel()
     self.moonshineService.unloadModel()
@@ -1025,38 +1051,39 @@ extension SpeechRecognitionService {
 extension SpeechRecognitionService: ModelLoading {
 
   func loadModel(variant: ModelVariant, from url: URL) async -> Bool {
-    guard self.llmCoordinator?.isProcessing != true else { return false }
+    guard self.llmCoordinator?.isProcessing != true, !Task.isCancelled else { return false }
+    if self.recognizerOwnership.readyVariant == variant && self.engineLoadState(for: variant) == .loaded {
+      return true
+    }
+    guard let request = self.recognizerOwnership.begin(variant) else { return false }
     self.llmCoordinator?.releaseIdleVoiceModel()
     self.modelLoadsInFlight += 1
     defer { self.modelLoadsInFlight -= 1 }
     switch variant.engine {
     case .whisperKit:
       await self.whisperService.loadModel(variant: variant, from: url.path)
-      return self.whisperService.loadState == .loaded
-
     case .parakeet:
       let version = self.parakeetModelVersion(for: variant)
       await self.parakeetService.loadModel(from: url, version: version)
-      if self.isRecording {
-        self.parakeetService.warmUpIfEvicted()
-      }
-      return self.parakeetService.loadState == .loaded
-
+      if self.isRecording { self.parakeetService.warmUpIfEvicted() }
     case .qwen3:
       if variant == .qwen3ASR17BCantoneseHK {
         await self.qwenHKService.loadModel(from: url)
-        return self.qwenHKService.loadState == .loaded
+      } else {
+        await self.qwen3Service.loadModel(from: url)
       }
-      await self.qwen3Service.loadModel(from: url)
-      return self.qwen3Service.loadState == .loaded
     case .senseVoice:
       await self.senseVoiceService.loadModel(from: url)
-      return self.senseVoiceService.loadState == .loaded
     case .moonshine:
-      guard let arch = variant.moonshineModelArch else { return false }
+      guard let arch = variant.moonshineModelArch else {
+        return self.recognizerOwnership.complete(request, loaded: false)
+      }
       await self.moonshineService.loadModel(from: url.path, archName: arch)
-      return self.moonshineService.loadState == .loaded
     }
+    let ready = self.recognizerOwnership.complete(request,
+      loaded: !Task.isCancelled && self.engineLoadState(for: variant) == .loaded)
+    if ready { self.downloadService?.recognizerDidLoad(variant) }
+    return ready
   }
 }
 

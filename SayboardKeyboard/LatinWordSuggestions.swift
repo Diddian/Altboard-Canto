@@ -26,8 +26,8 @@ final class LatinWordSuggestions {
       hidden = Learning.HiddenWords(defaults: defaults)
     }
 
-    func learned(_ word: String, codes: [String]) -> Bool {
-      (counts["und|" + word] ?? 0) > 0 ||
+    func learned(_ word: String, codes: [String], includeUnspecified: Bool = true) -> Bool {
+      (includeUnspecified && (counts["und|" + word] ?? 0) > 0) ||
         codes.contains { (counts[$0 + "|" + word] ?? 0) > 0 }
     }
   }
@@ -46,6 +46,33 @@ final class LatinWordSuggestions {
 
   func canSuggest(_ word: String) -> Bool {
     Learning.HiddenWords(defaults: defaults).allows(word)
+  }
+
+  /// Context-hidden composer path. Consult only fixed local dictionaries and
+  /// keyboard-authored prefix, never contextual or learned preference weights.
+  func localPrefixChoices(for prefix: LocalLatinPrefix, preferred: [String], limit: Int = 6)
+    -> [LatinWordSuggestion] {
+    guard (2...32).contains(prefix.text.count), limit > 0 else { return [] }
+    let codes = Policy.preferredCodes(preferred)
+    let lowered = prefix.text.lowercased()
+    var result = [LatinWordSuggestion]()
+    var seen = Set<String>()
+    func offer(_ value: String, language: String) {
+      let text = Policy.matchCapitalization(value, typed: prefix.text)
+      guard result.count < limit, prefix.suffix(for: text, currentOwner: prefix.owner) != nil,
+            seen.insert(text).inserted, self.canSuggest(text) else { return }
+      result.append(.init(text: text, language: language))
+    }
+    for code in codes {
+      if code == "en" {
+        for word in SwipeWordLexicon.shared.prefixMatches(prefix.text, limit: 12) { offer(word, language: code) }
+      }
+      for word in Self.commonWords[code] ?? [] where word.lowercased().hasPrefix(lowered) {
+        offer(word, language: code)
+        if result.count >= limit { break }
+      }
+    }
+    return result
   }
 
   func fastChoices(for typed: String, preferred: [String], limit: Int = 6,
@@ -181,14 +208,15 @@ final class LatinWordSuggestions {
     }
     guard !self.recognizesWholeWord(typed, preferred: preferred) else { return [] }
     let arrangement = SharedSettings().keyboardLetterArrangement
+    let dictionaryIdentifiers = LanguagePriority.typingIdentifiers(preferred)
     let contextHash = context.map { String($0.suffix(160)).hashValue }
     if let cached = self.correctionSnapshot, cached.typed == typed,
-       cached.preferred == codes, cached.contextHash == contextHash, cached.arrangement == arrangement {
+       cached.preferred == dictionaryIdentifiers, cached.contextHash == contextHash, cached.arrangement == arrangement {
       return cached.ranked
     }
     let startedAt = ProcessInfo.processInfo.systemUptime
     let geometry = Policy.TypingGeometry(rows: arrangement.rows)
-    let locales = Policy.checkerLocales(preferred: codes, available: UITextChecker.availableLanguages)
+    let locales = Policy.checkerLocales(preferred: dictionaryIdentifiers, available: UITextChecker.availableLanguages)
     let weights = InformalNgramStore.shared.contextWeights(context: context, current: typed, preferred: codes)
     let boosts = LanguagePriority.boosts(codes)
     func baseEvidence(_ word: String, code: String) -> Int {
@@ -299,7 +327,7 @@ final class LatinWordSuggestions {
         }
       }
     }
-    self.correctionSnapshot = .init(typed: typed, preferred: codes, contextHash: contextHash,
+    self.correctionSnapshot = .init(typed: typed, preferred: dictionaryIdentifiers, contextHash: contextHash,
                                     arrangement: arrangement, ranked: ranked)
     let now = ProcessInfo.processInfo.systemUptime
     if now - startedAt >= 0.016, now - self.lastSlowCorrectionAt >= 2 {
@@ -329,7 +357,7 @@ final class LatinWordSuggestions {
       preferred: preferred, available: UITextChecker.availableLanguages
     ).prefix(3))
     guard !locales.isEmpty else { return nil }
-    let active = locales.map(\.preference)
+    let active = locales.map(\.identifier)
     return LatinPhraseSuggestionPolicy.contextualSuggestion(before: before) { typed, prefix, suffix in
       guard !self.recognizesWholeWord(typed, preferred: active) else { return [] }
       let head = prefix.isEmpty ? "" : prefix.joined(separator: " ") + " "
@@ -359,14 +387,14 @@ final class LatinWordSuggestions {
     }
   }
 
-  func recognizesWholeWord(_ typed: String, preferred: [String]) -> Bool {
+  func recognizesWholeWord(_ typed: String, preferred: [String], languageSpecific: Bool = false) -> Bool {
     guard (1...32).contains(typed.count) else { return false }
-    if Self.contractions.contains(typed) { return true }
-    let lower = typed.lowercased()
-    if InformalNgramStore.shared.hasTerm(typed, preferred: preferred) { return true }
     let codes = LanguagePriority.ordered(preferred)
     guard !codes.isEmpty else { return false }
-    if Preferences(defaults).learned(lower, codes: codes) { return true }
+    if (!languageSpecific || codes.contains("en")) && Self.contractions.contains(typed) { return true }
+    let lower = typed.lowercased()
+    if InformalNgramStore.shared.hasTerm(typed, preferred: preferred) { return true }
+    if Preferences(defaults).learned(lower, codes: codes, includeUnspecified: !languageSpecific) { return true }
     if codes.contains("en") && (lower == "i" || lower == "a") { return true }
     if codes.contains("en") && SwipeWordLexicon.shared.contains(lower) { return true }
     for code in codes {

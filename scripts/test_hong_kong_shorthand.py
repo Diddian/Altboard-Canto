@@ -80,7 +80,7 @@ class HKShorthandTests(unittest.TestCase):
         )[0]
         self.assertIn("if self.page != .numbers { self.typedHongKongShorthand = nil }", switch_page)
         self.assertIn("self.typedHongKongShorthand = nil", keyboard.split(
-            "private func dismissCandidates()", 1
+            "private func dismissCandidates(", 1
         )[1].split("private var learnableLatinWord:", 1)[0])
         self.assertIn("self.keyboardState.textContextRevision", keyboard)
 

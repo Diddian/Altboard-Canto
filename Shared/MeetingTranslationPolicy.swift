@@ -56,9 +56,12 @@ enum MeetingTranslationPolicy {
   }
 
   static func configurationKey(target: String, customLanguage: String, register: String,
-                               cleanupEnabled: Bool, punctuationEnabled: Bool) -> String {
-    [target, customLanguage, register, cleanupEnabled ? "clean" : "raw",
+                               cleanupEnabled: Bool, punctuationEnabled: Bool,
+                               punctuationLanguagesWithoutMarks: Set<String>? = nil) -> String {
+    let legacy = [target, customLanguage, register, cleanupEnabled ? "clean" : "raw",
      punctuationEnabled ? "punct" : "plain"].joined(separator: "|")
+    guard let punctuationLanguagesWithoutMarks else { return legacy }
+    return legacy + "|languages:" + punctuationLanguagesWithoutMarks.sorted().joined(separator: ",")
   }
 
   static func hasMatchingSavedOutput(

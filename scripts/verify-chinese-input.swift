@@ -101,6 +101,17 @@ enum ChineseInputSmoke {
     let document = UUID(), epoch = UUID()
     let original = ChineseShapeBoundaryPolicy.Caret(document: document, epoch: epoch,
       before: "previous ", after: " continuation")
+    precondition(policy.canBufferInput(current: original, existing: nil, hasBuffer: false))
+    precondition(policy.canBufferInput(current: original, existing: original, hasBuffer: true))
+    precondition(!policy.canBufferInput(current: nil, existing: nil, hasBuffer: false))
+    precondition(!policy.canBufferInput(current: nil, existing: original, hasBuffer: true))
+    precondition(!policy.canBufferInput(current: original, existing: nil, hasBuffer: true))
+    precondition(!policy.canBufferInput(current: .init(document: document, epoch: UUID(),
+      before: original.before, after: original.after), existing: original, hasBuffer: true))
+    precondition(!policy.canBufferInput(current: .init(document: UUID(), epoch: epoch,
+      before: original.before, after: original.after), existing: original, hasBuffer: true))
+    precondition(!policy.canBufferInput(current: .init(document: document, epoch: epoch,
+      before: original.before, after: "changed"), existing: original, hasBuffer: true))
     precondition(policy.canCommitUnmatchedLiteral(at: original, current: original))
     precondition(!policy.canCommitUnmatchedLiteral(at: original, current: nil))
     precondition(!policy.canCommitUnmatchedLiteral(at: nil, current: nil))

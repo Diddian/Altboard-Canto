@@ -45,9 +45,11 @@ class MandarinScriptTests(unittest.TestCase):
         self.assertIn("SpeechLanguages.explicitMandarinScript($0) ?? LanguagePriority.code($0)", routing)
         self.assertIn('static let legacyChoices = ["yue", "en", "de"]', routing)
         self.assertIn('case .traditionalChinese: "zh-hant"', routing)
-        self.assertEqual(read("Shared/SpeechModelRecommendation.swift").count(
-            "languages.map(SpeechLanguages.recognitionCode(for:))"), 2)
-        self.assertIn("LanguagePriority.typingCodes(self.preferredSpokenLanguages)",
+        recommendation = read("Shared/SpeechModelRecommendation.swift")
+        self.assertIn("languages.map(SpeechLanguages.recognitionCode(for:))", recommendation)
+        self.assertIn("requested.map(SpeechLanguages.recognitionCode(for:))", recommendation)
+        self.assertIn("ModelLanguageCoverage(requested: languages).codes", recommendation)
+        self.assertIn("LanguagePriority.typingIdentifiers(self.preferredSpokenLanguages)",
                       read("Shared/SharedSettings.swift"))
 
     def test_explicit_mandarin_script_survives_corrections_to_keyboard_host(self):

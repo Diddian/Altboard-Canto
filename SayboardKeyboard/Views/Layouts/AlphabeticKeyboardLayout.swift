@@ -53,6 +53,18 @@ struct AlphabeticKeyboardLayout: View {
   @State private var shapeHostAnchor: String?
   @State private var unmatchedShapeLiteralCaret: ChineseShapeBoundaryPolicy.Caret?
   @State private var composition = JyutpingComposition()
+  @State private var spacedPrefix: SpacedCantonesePrefix?
+  @State private var spacedOffers = [SpacedCantoneseOffer]()
+  @State private var punctuationOffers = [SpacedCantoneseOffer]()
+  @State private var longPunctuationTask: Task<Void, Never>?
+  @State private var longPunctuationOwner: ChineseShapeBoundaryPolicy.Caret?
+  @State private var longPunctuationInput: String?
+
+  private struct SpacedCantoneseOffer: Equatable {
+    let input: String
+    let caret: ChineseShapeBoundaryPolicy.Caret
+    let candidate: JyutpingCandidate
+  }
   @State private var candidates = [JyutpingCandidate]()
   @State private var candidateLookupSpelling = ""
   @State private var exactPhraseSpelling: String?
@@ -74,6 +86,8 @@ struct AlphabeticKeyboardLayout: View {
   @State private var vocabularyRequest: VocabularyRequest?
   @State private var expandedLatinSuggestions = [LatinWordSuggestion]()
   @State private var showsCandidateGrid = false
+  @State private var localLatinPrefix: LocalLatinPrefix?
+  @State private var localLatinChoices = [LatinWordSuggestion]()
   @State private var activeLatinWord: String?
   @State private var typingEmojiIndexReady = false
   @State private var latinSuggestions = [LatinWordSuggestion]()
@@ -128,7 +142,9 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private var usesShapeMode: Bool {
-    !self.keyboardState.hostInputTraits.usesASCIITypingOnly
+    self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+      && self.keyboardState.hostInputTraits.suggestionAccess.canProbeContext
+      && !self.keyboardState.hostInputTraits.usesASCIITypingOnly
       && self.chineseMode.usesShapeTable && self.page == .letters
   }
 
@@ -151,7 +167,7 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private var isLatinGrid: Bool {
-    self.page == .letters && !self.usesShapeMode && self.activeLatinWord != nil
+    self.spacedOffers.isEmpty && self.page == .letters && !self.usesShapeMode && self.activeLatinWord != nil
       && (!self.offersCantonese || self.composition.isEmpty
         || self.recognizedLatinSpelling == self.composition.buffer
         || (self.candidateLookupSpelling == self.composition.buffer
@@ -176,15 +192,19 @@ struct AlphabeticKeyboardLayout: View {
 
   private var fieldDiagnosticLines: [String]? {
     #if !APPSTORE
-    guard self.fieldDiagnosticsEnabled, self.page == .letters,
-          let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
-          let context = self.proxy.fieldDiagnosticContext() else { return nil }
+    guard self.fieldDiagnosticsEnabled, self.page == .letters else { return nil }
+    let context = self.proxy.fieldDiagnosticContext()
+    if let hidden = context.hiddenLines { return hidden }
+    guard let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
+          case let .available(before, after, selection) = context else {
+      return KeyboardFieldDiagnosticContext.restrictedCached.hiddenLines
+    }
     let host = self.keyboardState.hostInputTraits
     func bit(_ value: Bool) -> Int { value ? 1 : 0 }
     let anchor = self.activeLatinWord.map { self.proxy.explicitLatinAnchor($0) != nil } ?? false
     // Keep an actual configured locale tag (including its region/script if
     // provided), but never render arbitrary defaults as diagnostic text.
-    let language = SharedSettings().preferredTypingLanguages.compactMap { value -> String? in
+    let language = SharedSettings().preferredTypingLanguageIdentifiers.compactMap { value -> String? in
       let parts = value.replacingOccurrences(of: "_", with: "-").split(separator: "-")
       guard let first = parts.first, (2...3).contains(first.count),
             first.allSatisfy({ $0.isASCII && $0.isLetter }),
@@ -200,7 +220,7 @@ struct AlphabeticKeyboardLayout: View {
       "\(bit(host.allowsManualTextSuggestions)) · \(bit(host.allowsExplicitLatinTextSuggestions)) · \(bit(host.showsAutoFillBar)) · \(bit(self.explicitLatinSpellCheckingEnabled))",
       "\(language) · \(self.chineseMode.rawValue) · \(bit(self.isLatinGrid))",
       "\(bit(self.showsTypingCandidateStrip)) · \(bit(self.activeLatinWord != nil)) · \(self.latinSuggestions.count) · \(bit(anchor))",
-      "\(bit(context.before)) · \(bit(context.after)) · \(bit(context.selection))"
+      "\(bit(before)) · \(bit(after)) · \(bit(selection))"
     ]
     #else
     return nil
@@ -351,16 +371,25 @@ struct AlphabeticKeyboardLayout: View {
       if !Task.isCancelled { self.typingEmojiIndexReady = true }
     }
     .onChange(of: self.page) { _, _ in
+      self.proxy.clearLocalLatinPrefix()
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
       self.dismissHeldSpelling()
       self.vocabularyRequest = nil
       self.syncExpectedLetterRows()
     }
     .onChange(of: self.showsEmojiPage) { _, _ in
+      self.proxy.clearLocalLatinPrefix()
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
       self.dismissHeldSpelling()
       self.vocabularyRequest = nil
       self.syncExpectedLetterRows()
     }
     .onChange(of: self.keyboardState.documentEpoch) { _, _ in
+      self.proxy.clearLocalLatinPrefix()
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
       self.dismissHeldSpelling()
       self.vocabularyRequest = nil
       self.typedHongKongShorthand = nil
@@ -407,6 +436,9 @@ struct AlphabeticKeyboardLayout: View {
       self.refreshAutomaticShift()
     }
     .onChange(of: self.chineseMode) { _, _ in
+      self.proxy.clearLocalLatinPrefix()
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
       self.dismissHeldSpelling()
       self.vocabularyRequest = nil
       self.syncExpectedLetterRows()
@@ -417,13 +449,16 @@ struct AlphabeticKeyboardLayout: View {
       self.swipeTrail.clear()
       self.updateCandidates()
     }
-    .onChange(of: SharedSettings().preferredTypingLanguages) { previous, current in
+    .onChange(of: SharedSettings().preferredTypingLanguageIdentifiers) { previous, current in
+      self.proxy.clearLocalLatinPrefix()
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
       self.vocabularyRequest = nil
       self.latinRefreshTask?.cancel()
       self.cantoneseRefreshTask?.cancel()
       // Changing Latin suggestions doesn't change the meaning of an ongoing Yue code.
       if InputMethodCatalog.shouldResetComposition(
-        from: previous, to: current,
+        from: LanguagePriority.typingCodes(previous), to: LanguagePriority.typingCodes(current),
         asciiOnly: self.keyboardState.hostInputTraits.usesASCIITypingOnly
       ) {
         self.clearComposition()
@@ -467,6 +502,9 @@ struct AlphabeticKeyboardLayout: View {
       self.updateCandidates()
     }
     .onDisappear {
+      self.proxy.clearLocalLatinPrefix()
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
       self.dismissHeldSpelling()
       self.vocabularyRequest = nil
       self.keyboardState.expectsAlphabeticTouchRows = false
@@ -481,6 +519,12 @@ struct AlphabeticKeyboardLayout: View {
       self.clearCantoneseContinuations()
       self.clearLatinContinuations()
       self.latinSuggestions.removeAll()
+      self.spacedPrefix = nil
+      self.spacedOffers.removeAll()
+      self.punctuationOffers.removeAll()
+      self.longPunctuationTask?.cancel()
+      self.longPunctuationOwner = nil
+      self.longPunctuationInput = nil
       self.composition.clear()
       self.candidates.removeAll()
       self.expandedCandidates.removeAll()
@@ -496,17 +540,19 @@ struct AlphabeticKeyboardLayout: View {
   private var committedTypingEmoji: EmojiTypingIndex.Match? {
     guard self.typingEmojiIndexReady, self.showsLetterCandidates, !self.isCursorTracking,
           self.composition.isEmpty, self.shapeBuffer.isEmpty,
-          !self.keyboardState.hostInputTraits.disallowsAutoCorrection else { return nil }
-    return EmojiCatalog.typingMatch(before: self.proxy.documentContextBeforeInput())
+          self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          let owner = self.proxy.shapeLiteralCaret() else { return nil }
+    return EmojiCatalog.typingMatch(before: owner.before)
   }
 
   private func typingEmojiCell(_ match: EmojiTypingIndex.Match, context: String,
                                width: CGFloat? = nil) -> some View {
-    let epoch = self.keyboardState.documentEpoch
+    let owner = self.proxy.shapeLiteralCaret()
     return self.suggestionCell(match.emoji, width: width, showDivider: true) {
-      self.chooseTypingEmoji(match.emoji, replacing: match.source, in: context,
-                             expectedEpoch: epoch)
+      guard let owner, owner.before == context else { return }
+      self.chooseTypingEmoji(match.emoji, replacing: match.source, in: context, owner: owner)
     }
+    .disabled(owner?.before != context)
   }
 
   private var hasActiveLetterComposition: Bool {
@@ -597,6 +643,11 @@ struct AlphabeticKeyboardLayout: View {
   private var toolbar: some View {
     let shorthand = self.visibleHongKongShorthand
     return HStack(spacing: KeyboardChromeMetrics.buttonSpacing) {
+      #if !APPSTORE
+      if self.keyboardState.showsFieldCaptureControl {
+        KeyboardFieldCaptureButton(proxy: self.proxy, keyboardState: self.keyboardState)
+      }
+      #endif
       if self.keyboardState.showGlobeKey || self.keyboardState.needsInputModeSwitchKey {
         if !self.keyboardState.showLLMActions && !self.keyboardState.hostInputTraits.showsAutoFillBar {
           NativeInputModeSwitchKey(
@@ -626,9 +677,38 @@ struct AlphabeticKeyboardLayout: View {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)
       } else if self.keyboardState.showLLMActions && !self.keyboardState.showsVoiceStatus {
         KeyboardLLMActionsToolbar(proxy: self.proxy, keyboardState: self.keyboardState)
+      } else if !self.punctuationOffers.isEmpty,
+                self.offersCantonese && self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+                self.punctuationOffers.first?.caret == self.proxy.shapeLiteralCaret() {
+        ScrollView(.horizontal) {
+          HStack(spacing: 0) {
+            ForEach(self.punctuationOffers, id: \.candidate.id) { offer in
+              self.suggestionCell(offer.candidate.isLiteralPreservation
+                ? CantoneseExpressiveTyping.literalTitle(offer.input) : (offer.candidate.isPartialLongPhrase ? "≈ " + offer.candidate.text : offer.candidate.text),
+                width: nil, showDivider: true) { self.choosePunctuationOffer(offer) }
+            }
+          }
+        }
+        Button { self.punctuationOffers.removeAll() } label: {
+          Image(systemName: "xmark").frame(width: 25.kbScaled, height: KeyboardChromeMetrics.keyHeight)
+        }.buttonStyle(.plain).accessibilityLabel("Dismiss candidate suggestions")
+      } else if self.showsLetterCandidates && !self.localLatinChoices.isEmpty,
+                let prefix = self.localLatinPrefix {
+        if self.offersCantonese { self.cantoneseModeKey }
+        self.localLatinCandidateStrip(prefix)
+        Button { self.dismissCandidates() } label: {
+          Image(systemName: "xmark")
+            .font(.system(size: 11.kbScaled, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: 25.kbScaled, height: KeyboardChromeMetrics.keyHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss candidate suggestions")
       } else if self.showsTypingCandidateStrip &&
           (shorthand != nil || (self.swipeAlternatives.isEmpty
             && self.nextCantoneseWords.isEmpty && self.nextLatinWords.isEmpty)) {
+        if self.offersCantonese { self.cantoneseModeKey }
         self.candidateStrip(shorthand: shorthand)
         Button {
           self.toggleCandidateGrid()
@@ -770,8 +850,7 @@ struct AlphabeticKeyboardLayout: View {
   private var idleCantoneseModeKey: some View {
     if InputMethodCatalog.showsAlongsideIdleSuggestions(
       cantoneseAvailable: self.offersCantonese,
-      hasActiveTypingInteraction: self.hasActiveLetterComposition
-        || self.showsCandidateGrid || self.isCursorTracking,
+      hasActiveTypingInteraction: self.isCursorTracking,
       showsVoiceStatus: self.keyboardState.showsVoiceStatus
     ) {
       self.cantoneseModeKey
@@ -789,21 +868,18 @@ struct AlphabeticKeyboardLayout: View {
       self.shapeCandidates = Array(all.prefix(12))
     } else if self.isLatinGrid, let typed = self.activeLatinWord {
       let all = LatinWordSuggestions.shared.choices(
-        for: typed, preferred: SharedSettings().preferredTypingLanguages, limit: 48,
+        for: typed, preferred: SharedSettings().preferredTypingLanguageIdentifiers, limit: 48,
         spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
       )
       self.expandedLatinSuggestions = all
       self.latinSuggestions = Array(all.prefix(9))
     } else if self.offersCantonese && !self.composition.isEmpty {
-      let all = JyutpingDictionary.shared.candidates(
-        for: self.composition.buffer, limit: 200
-      )
-      self.expandedCandidates = all
-      self.candidates = Array(all.prefix(12))
+      self.updateCandidates()
     }
   }
 
-  private func dismissCandidates() {
+  private func dismissCandidates(clearLocal: Bool = true) {
+    if clearLocal { self.proxy.clearLocalLatinPrefix(); self.localLatinPrefix = nil; self.localLatinChoices.removeAll() }
     self.typedHongKongShorthand = nil
     self.cantoneseRefreshTask?.cancel()
     self.latinRefreshTask?.cancel()
@@ -814,12 +890,53 @@ struct AlphabeticKeyboardLayout: View {
     self.expandedLatinSuggestions.removeAll()
   }
 
+  private func localLatinCandidateStrip(_ prefix: LocalLatinPrefix) -> some View {
+    ScrollView(.horizontal) {
+      HStack(spacing: 0) {
+        ForEach(self.localLatinChoices) { candidate in
+          Button {
+            guard self.proxy.commitLocalLatinSuffix(candidate.text, prefix) else {
+              self.updateCandidates()
+              return
+            }
+            KeyboardHaptics.key()
+            self.dismissCandidates()
+            self.refreshAutomaticShift()
+          } label: {
+            Text(verbatim: candidate.text)
+              .font(.system(size: 17.kbScaled))
+              .foregroundStyle(.primary)
+              .padding(.horizontal, 10.kbScaled)
+              .frame(height: KeyboardChromeMetrics.keyHeight)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+        }
+      }
+    }
+    .scrollIndicators(.hidden)
+    .frame(height: KeyboardChromeMetrics.keyHeight)
+  }
+
+  private func refreshLocalLatinCandidates() {
+    guard self.page == .letters, !self.usesShapeMode, !self.isCursorTracking,
+          let prefix = self.proxy.localLatinPrefix(), prefix.text.count >= 2 else {
+      self.localLatinPrefix = nil
+      self.localLatinChoices.removeAll()
+      return
+    }
+    self.localLatinPrefix = prefix
+    self.localLatinChoices = LatinWordSuggestions.shared.localPrefixChoices(
+      for: prefix, preferred: SharedSettings().preferredTypingLanguageIdentifiers
+    )
+  }
+
   private var learnableLatinWord: String? {
     guard self.keyboardState.hostInputTraits.allowsManualTextSuggestions, self.isLatinGrid, let word = self.activeLatinWord,
           (3...32).contains(word.count),
           LatinWordSuggestions.shared.canSuggest(word),
           !LatinWordSuggestions.shared.recognizesWholeWord(
-            word, preferred: SharedSettings().preferredTypingLanguages
+            word, preferred: SharedSettings().preferredTypingLanguageIdentifiers
           ) else { return nil }
     return word
   }
@@ -870,7 +987,7 @@ struct AlphabeticKeyboardLayout: View {
       self.proxy.insertText(value + " ")
     }
     LatinWordSuggestions.shared.rememberSwipeAlternative(
-      value, preferred: SharedSettings().preferredTypingLanguages
+      value, preferred: SharedSettings().preferredTypingLanguageIdentifiers
     )
     self.clearSwipeAlternatives()
     self.refreshAutomaticShift()
@@ -1050,20 +1167,30 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private var currentLatinPhrase: LatinPhraseSuggestionPolicy.Match? {
-    guard self.page == .letters, self.showsSpellingCorrections,
+    guard self.page == .letters, self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
           !self.usesShapeMode, !self.isCursorTracking,
           !self.keyboardState.hostInputTraits.usesASCIITypingOnly,
-          let context = self.proxy.documentContextBeforeInput() else { return nil }
-    guard self.contextualPhraseAnchor == context,
+          let owner = self.proxy.shapeLiteralCaret(), let context = owner.before else { return nil }
+    // Canonical place-name casing is an immediate, explicit action even
+    // during ambiguous Cantonese composition; no spelling setting rewrites it.
+    if let exact = LatinPhraseSuggestionPolicy.suggestion(before: context, caseOnly: true) {
+      guard let word = LatinWordSuggestionPolicy.trailingWord(in: context),
+            let anchor = self.proxy.explicitLatinAnchor(word), anchor.before == context,
+            anchor.epoch == self.keyboardState.documentEpoch,
+            LatinPhraseSuggestionPolicy.canReplace(exact.source, before: context,
+                                                   after: anchor.after, selection: nil) else { return nil }
+      return exact
+    }
+    guard self.showsSpellingCorrections, self.contextualPhraseAnchor == context,
           self.contextualPhraseEpoch == self.keyboardState.documentEpoch else { return nil }
     return self.contextualLatinPhrase
   }
 
   private func chooseLatinPhrase(_ match: LatinPhraseSuggestionPolicy.Match,
-                                 context: String, epoch: UUID) {
-    guard epoch == self.keyboardState.documentEpoch, self.currentLatinPhrase == match,
-          self.canSelectSuggestion(match.replacement),
-          self.proxy.replaceTrailingLatinWord(match.source, match.replacement, context)
+                                 context: String, owner: ChineseShapeBoundaryPolicy.Caret) {
+    guard owner.epoch == self.keyboardState.documentEpoch, owner.before == context,
+          self.currentLatinPhrase == match, self.canSelectSuggestion(match.replacement),
+          self.proxy.replaceExplicitSuggestion(match.source, match.replacement, owner, .phrase)
     else { return }
     self.latinRefreshTask?.cancel()
     self.clearComposition()
@@ -1093,17 +1220,20 @@ struct AlphabeticKeyboardLayout: View {
         hasExactEntry: self.exactPhraseSpelling == self.composition.buffer,
         recognizesLatinWord: recognizedLatin
       )
+      let expressiveSelection = (self.candidates.first?.isExpressive == true || self.candidates.first?.isLongPhrase == true)
       let presentedLiteral = self.usesShapeMode
         || (hideLatinLiteral && prioritizesChinese && self.latinSuggestions.isEmpty)
         ? "" : self.currentLiteral
       let explicitAnchor = self.proxy.explicitLatinAnchor(presentedLiteral)
       let corrected = self.usesShapeMode || prioritizesChinese || !self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions ? nil
         : EnglishCaseSuggestion.replacement(for: presentedLiteral)
-      let phrase = prioritizesChinese ? nil : self.currentLatinPhrase
+      let proposedPhrase = self.currentLatinPhrase
+      let isCanonicalCase = proposedPhrase.map { $0.source.lowercased() == $0.replacement.lowercased() } == true
+      let phrase = !prioritizesChinese || isCanonicalCase ? proposedPhrase : nil
       let canOfferExactEmoji = self.typingEmojiIndexReady && !self.usesShapeMode
-        && !self.isCursorTracking && !self.keyboardState.hostInputTraits.disallowsAutoCorrection
-      let typedContext = phrase != nil || canOfferExactEmoji
-        ? self.proxy.documentContextBeforeInput() : nil
+        && !self.isCursorTracking && self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+      let suggestionOwner = phrase != nil || canOfferExactEmoji ? self.proxy.shapeLiteralCaret() : nil
+      let typedContext = phrase != nil || canOfferExactEmoji ? suggestionOwner?.before : nil
       let phraseContext = phrase == nil ? nil : typedContext
       let visiblePhrase = phrase.flatMap { LatinWordSuggestions.shared.canSuggest($0.replacement) ? $0 : nil }
       let visibleCase = LatinPhraseSuggestionPolicy.distinctCaseCorrection(
@@ -1112,7 +1242,6 @@ struct AlphabeticKeyboardLayout: View {
       )
       let emoji = canOfferExactEmoji
         ? typedContext.flatMap { context in EmojiCatalog.typingMatch(before: context) } : nil
-      let phraseEpoch = self.keyboardState.documentEpoch
       let learnable = self.learnableLatinWord
 
 
@@ -1136,13 +1265,13 @@ struct AlphabeticKeyboardLayout: View {
                 self.commitShapeLatin(self.shapeLatinBuffer, addSpace: false)
               }
             }
-          } else if !hideLatinLiteral {
+          } else if !hideLatinLiteral && !expressiveSelection {
             self.suggestionCell(learnable.map { "“" + $0 + "”" }
               ?? presentedLiteral, width: width, showDivider: true, nativeTap: true) {
               if let learnable, self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
                  self.proxy.explicitLatinAnchor(learnable) != nil {
                 _ = LatinWordSuggestions.shared.rememberCustom(
-                  learnable, preferred: SharedSettings().preferredTypingLanguages
+                  learnable, preferred: SharedSettings().preferredTypingLanguageIdentifiers
                 )
               }
               self.latinRefreshTask?.cancel()
@@ -1153,15 +1282,15 @@ struct AlphabeticKeyboardLayout: View {
             }
           }
 
-          if let phrase = visiblePhrase, let phraseContext {
+          if let phrase = visiblePhrase, let phraseContext, let suggestionOwner {
             self.suggestionCell(phrase.replacement, width: width, showDivider: true, nativeTap: true) {
-              self.chooseLatinPhrase(phrase, context: phraseContext, epoch: phraseEpoch)
+              self.chooseLatinPhrase(phrase, context: phraseContext, owner: suggestionOwner)
             }
           }
 
           // The Latin strip has three visible slots. Preserve literal + top text
           // proposal + exact emoji; show secondary casing beyond that if needed.
-          if let emoji, let typedContext, !prioritizesChinese || self.candidates.isEmpty {
+          if let emoji, let typedContext, !prioritizesChinese || self.candidates.isEmpty || isCanonicalCase {
             self.typingEmojiCell(emoji, context: typedContext, width: width)
           }
 
@@ -1180,9 +1309,14 @@ struct AlphabeticKeyboardLayout: View {
             .modifier(self.shapeSpellingHold(for: candidate, owner: self.proxy.shapeLiteralCaret()))
           }
 
+          ForEach(self.spacedOffers, id: \.candidate.id) { offer in
+            self.suggestionCell(offer.candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(offer.input) : (offer.candidate.isPartialLongPhrase ? "≈ " + offer.candidate.text : offer.candidate.text), width: nil, showDivider: true) {
+              self.chooseSpacedCantonese(offer)
+            }
+          }
           ForEach(Array(self.candidates.enumerated()), id: \.offset) { index, candidate in
             self.suggestionCell(
-              candidate.text, width: width, showDivider: true,
+              candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(self.currentLiteral) : (candidate.isPartialLongPhrase ? "≈ " + candidate.text : candidate.text), width: width, showDivider: true,
               pronunciationHints: candidate.pronunciationHints
             ) {
               self.choose(candidate)
@@ -1191,7 +1325,7 @@ struct AlphabeticKeyboardLayout: View {
                                         owner: self.proxy.shapeLiteralCaret()))
             // Do not hide an exact tap-only emoji in mixed Cantonese typing.
             // Keep the first Chinese result ahead of it and other results intact.
-            if index == 0, prioritizesChinese, let emoji, let typedContext {
+            if index == 0, prioritizesChinese, !isCanonicalCase, let emoji, let typedContext {
               self.typingEmojiCell(emoji, context: typedContext, width: width)
             }
           }
@@ -1315,13 +1449,18 @@ struct AlphabeticKeyboardLayout: View {
         columns: Array(repeating: GridItem(.flexible(), spacing: 3.kbScaled), count: 4),
         spacing: 3.kbScaled
       ) {
+        ForEach(self.spacedOffers, id: \.candidate.id) { offer in
+          self.suggestionCell(offer.candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(offer.input) : (offer.candidate.isPartialLongPhrase ? "≈ " + offer.candidate.text : offer.candidate.text), width: nil, showDivider: false) {
+            self.chooseSpacedCantonese(offer)
+          }
+        }
         ForEach(self.expandedCandidates) { candidate in
           let hints = candidate.pronunciationHints
           Button {
             KeyboardHaptics.key()
             self.choose(candidate)
           } label: {
-            self.suggestionText(candidate.text, pronunciationHints: hints)
+            self.suggestionText(candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(self.currentLiteral) : candidate.text, pronunciationHints: hints)
               .font(.system(size: 20.kbScaled))
               .foregroundStyle(.primary)
               .lineLimit(1)
@@ -1482,7 +1621,10 @@ struct AlphabeticKeyboardLayout: View {
     let observed = snapshot.observed.filter { $0.text == held.word && $0.canonical == held.readings[0]
       && !saved.contains($0.spelling) }.map(\.spelling)
     return VStack(alignment: .leading, spacing: 2.kbScaled) {
-      Text(verbatim: held.word + " · " + held.readings.joined(separator: " / "))
+      Text(verbatim: held.word + " · " + held.readings.map {
+        CantoneseSchemePreference.preferredDisplayReading($0, counts:
+          AppGroup.sharedDefaults?.dictionary(forKey: CantoneseSchemePreference.preferenceStorageKey) as? [String: Int] ?? [:])
+      }.joined(separator: " / "))
         .font(.system(size: 13.kbScaled, weight: .semibold))
         .lineLimit(2)
       if !saved.isEmpty {
@@ -1750,6 +1892,34 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func handleCharacter(_ character: String) {
+    let keepsPunctuation = character.count == 1 && "!?.,;:。！？、，；：".contains(character)
+    let beforePunctuation = keepsPunctuation ? self.proxy.shapeLiteralCaret() : nil
+    var expressiveBefore = [SpacedCantoneseOffer]()
+    var pendingLongInput: String?
+    self.longPunctuationTask?.cancel()
+    if let owner = beforePunctuation, self.offersCantonese,
+       self.keyboardState.hostInputTraits.allowsManualTextSuggestions, !self.usesShapeMode {
+      expressiveBefore = self.punctuationOffers.filter { $0.caret == owner }
+      if expressiveBefore.isEmpty {
+        expressiveBefore = self.spacedOffers.filter { $0.caret == owner && ($0.candidate.isExpressive || $0.candidate.isLongPhrase) }
+      }
+      if self.longPunctuationOwner == owner {
+        pendingLongInput = self.longPunctuationInput
+      } else if self.trackedTextMatches, let before = owner.before, !self.composition.isEmpty {
+        let literal = self.spacedPrefix?.fullInput(self.composition.buffer, at: owner)
+          ?? String(before.suffix(self.composition.buffer.count))
+        if literal.count > 96 { pendingLongInput = literal }
+      }
+      if expressiveBefore.isEmpty, self.trackedTextMatches,
+         let before = owner.before, !self.composition.isEmpty,
+         self.candidateLookupSpelling == self.composition.buffer {
+        let input = String(before.suffix(self.composition.buffer.count))
+        expressiveBefore = self.candidates.filter { $0.isExpressive || $0.isLongPhrase }.map { .init(input: input, caret: owner, candidate: $0) }
+      }
+    }
+    self.punctuationOffers.removeAll()
+    self.longPunctuationOwner = nil
+    self.longPunctuationInput = nil
     self.dismissHeldSpelling()
     self.typedHongKongShorthand = nil
     if self.isCursorTracking { self.isCursorTracking = false }
@@ -1792,12 +1962,41 @@ struct AlphabeticKeyboardLayout: View {
         includeAmbiguous: self.hongKongAmbiguousShorthandEnabled
       )
     }
-    if self.offersCantonese && (tracksLetter || tracksTone)
-      && self.composition.append(character) {
-      self.proxy.insertText(character)
-    } else {
+    if !(self.offersCantonese && self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+         && self.proxy.allowsLiveSuggestionContext(true) && (tracksLetter || tracksTone)
+         && self.composition.append(character)) {
       self.clearComposition()
-      self.proxy.insertText(character)
+    }
+    if tracksLetter, let insert = self.proxy.insertLocalLatinCharacter { insert(character) }
+    else { self.proxy.insertText(character) }
+    if keepsPunctuation, let old = beforePunctuation,
+       let owner = ChineseShapeBoundaryPolicy.rebaseAfterOwnInsertion(original: old,
+         beforeInsertion: old, afterInsertion: self.proxy.shapeLiteralCaret(), inserted: character) {
+      self.punctuationOffers = expressiveBefore.map { previous in
+        var candidate = JyutpingCandidate(text: previous.candidate.text + character, romanization: "")
+        candidate.requiresSelection = true
+        candidate.isExpressive = previous.candidate.isExpressive
+        candidate.isLongPhrase = previous.candidate.isLongPhrase
+        candidate.isPartialLongPhrase = previous.candidate.isPartialLongPhrase
+        candidate.isLiteralPreservation = previous.candidate.isLiteralPreservation
+        return SpacedCantoneseOffer(input: previous.input + character, caret: owner, candidate: candidate)
+      }
+      if self.punctuationOffers.isEmpty, let pendingLongInput,
+         pendingLongInput.count + character.count <= 256 {
+        let input = pendingLongInput + character
+        self.longPunctuationInput = input
+        self.longPunctuationOwner = owner
+        self.longPunctuationTask = Task { @MainActor in
+          guard let result = await BackgroundCantoneseLookup.shared.lookup(prefix: input, sentence: nil,
+            limit: 6, recognizedLatin: []), !Task.isCancelled,
+            self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+            self.longPunctuationInput == input, self.longPunctuationOwner == owner,
+            self.proxy.shapeLiteralCaret() == owner else { return }
+          self.punctuationOffers = result.ranked.map {
+            .init(input: input, caret: owner, candidate: $0)
+          }
+        }
+      }
     }
     self.lastInputWasSymbol = self.page != .letters
       && !character.allSatisfy({ $0.isNumber })
@@ -1807,15 +2006,40 @@ struct AlphabeticKeyboardLayout: View {
 
   private func didInsertLiteral(_ character: String) {
     if !self.capsLock { self.shiftActive = false }
-    if self.autoCapitalize && ".!?。！？\n".contains(character) {
+    if self.autoCapitalize && (".!?。！？\n".contains(character)
+      || self.keyboardState.hostInputTraits.autocapitalizationType == .allCharacters) {
       self.refreshAutomaticShift()
     }
   }
 
   private func updateCandidates() {
     guard !self.isCursorTracking else { return }
+    if let owner = self.longPunctuationOwner, owner != self.proxy.shapeLiteralCaret() {
+      self.longPunctuationTask?.cancel()
+      self.longPunctuationOwner = nil
+      self.longPunctuationInput = nil
+    }
+    if self.punctuationOffers.first?.caret != self.proxy.shapeLiteralCaret() {
+      self.punctuationOffers.removeAll()
+    }
+    guard self.keyboardState.hostInputTraits.suggestionAccess.canProbeContext,
+          self.proxy.allowsLiveSuggestionContext(false) else {
+      self.dismissCandidates(clearLocal: false)
+      self.clearCantoneseContinuations()
+      self.clearLatinContinuations()
+      self.clearSwipeAlternatives()
+      self.contextualLatinPhrase = nil
+      self.contextualPhraseAnchor = nil
+      self.contextualPhraseEpoch = nil
+      self.refreshLocalLatinCandidates()
+      return
+    }
+    self.localLatinPrefix = nil
+    self.localLatinChoices.removeAll()
+    let lookupEpoch = self.keyboardState.documentEpoch
     self.cantoneseRefreshTask?.cancel()
-    if self.usesShapeMode {
+    self.spacedOffers.removeAll()
+    if self.usesShapeMode && self.keyboardState.hostInputTraits.allowsManualTextSuggestions {
       self.clearLatinContinuations()
       self.candidates.removeAll()
       self.expandedCandidates.removeAll()
@@ -1825,11 +2049,20 @@ struct AlphabeticKeyboardLayout: View {
       let shapeLimit = self.chineseMode == .quick ? 2 : 6
       let canLookupShape = !self.shapeBuffer.isEmpty
         && (self.chineseMode == .stroke || self.shapeBuffer.count <= shapeLimit)
+      #if !APPSTORE
+      let captureStarted = ProcessInfo.processInfo.systemUptime
+      #endif
       let found = canLookupShape
         ? ChineseShapeDictionary.shared.candidates(
             for: self.shapeBuffer, mode: self.chineseMode
           ) : []
       if self.shapeCandidates != found { self.shapeCandidates = found }
+      #if !APPSTORE
+      if canLookupShape {
+        self.proxy.recordFieldCapture(.shapeLookup, found.count, nil,
+          Int((ProcessInfo.processInfo.systemUptime - captureStarted) * 1_000))
+      }
+      #endif
       if self.showsCandidateGrid && canLookupShape {
         self.expandedShapeCandidates = ChineseShapeDictionary.shared.candidates(
           for: self.shapeBuffer, mode: self.chineseMode, limit: 200
@@ -1842,19 +2075,25 @@ struct AlphabeticKeyboardLayout: View {
         return
       }
       let typed = self.shapeLatinBuffer
-      let preferred = SharedSettings().preferredTypingLanguages
+      let preferred = SharedSettings().preferredTypingLanguageIdentifiers
       let immediate = LatinWordSuggestions.shared.fastChoices(
         for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
       )
       if self.latinSuggestions != immediate { self.latinSuggestions = immediate }
       self.latinRefreshTask = Task { @MainActor in
         do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-        guard !Task.isCancelled, self.shapeLatinBuffer == typed,
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.proxy.allowsLiveSuggestionContext(true),
+              self.shapeLatinBuffer == typed,
               self.usesShapeMode else { return }
         let values = LatinWordSuggestions.shared.choices(
           for: typed, preferred: preferred, spellCheckEnabled: self.showsSpellingCorrections
         )
-        guard !Task.isCancelled, self.shapeLatinBuffer == typed else { return }
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.proxy.allowsLiveSuggestionContext(true),
+              self.shapeLatinBuffer == typed else { return }
         if self.latinSuggestions != values {
           var transaction = Transaction(animation: nil)
           transaction.disablesAnimations = true
@@ -1865,29 +2104,67 @@ struct AlphabeticKeyboardLayout: View {
     }
     self.shapeCandidates.removeAll()
     self.expandedShapeCandidates.removeAll()
-    if self.offersCantonese && !self.composition.isEmpty {
+    if self.offersCantonese && self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+       && !self.composition.isEmpty {
       let prefix = self.composition.buffer
       self.cantoneseRefreshTask = Task { @MainActor in
         do { try await Task.sleep(for: .milliseconds(24)) } catch { return }
-        guard !Task.isCancelled, !self.isCursorTracking,
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions, self.proxy.allowsLiveSuggestionContext(true), !self.isCursorTracking,
               self.composition.buffer == prefix else { return }
         let gridVisible = self.showsCandidateGrid
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let ranked = JyutpingDictionary.shared.candidates(
-          for: prefix, limit: gridVisible ? 200 : 12
-        )
-        guard !Task.isCancelled, self.composition.buffer == prefix else { return }
+        let owner = self.proxy.shapeLiteralCaret()
+        let input = self.spacedPrefix?.fullInput(prefix, at: owner)
+        let preferredForExpressive = SharedSettings().preferredTypingLanguageIdentifiers
+        // Capture only a bounded set of known Latin spellings on MainActor;
+        // the worker performs all SQLite/graph work on its own actor.
+        let words = (input ?? prefix).split(separator: " ").map(String.init)
+        var latinProbes = Set<String>()
+        for word in words.prefix(24) {
+          let letters = Array(word.lowercased())
+          latinProbes.insert(word.lowercased())
+          latinProbes.insert(String(letters.enumerated().filter {
+            $0.offset == 0 || letters[$0.offset-1] != $0.element
+          }.map(\.element)))
+          latinProbes.insert(String(letters.enumerated().filter {
+            $0.offset < 2 || letters[$0.offset-1] != $0.element || letters[$0.offset-2] != $0.element
+          }.map(\.element)))
+        }
+        let knownLatin = Set(latinProbes.filter {
+          LatinWordSuggestions.shared.recognizesWholeWord($0, preferred: preferredForExpressive)
+        })
+        guard let result = await BackgroundCantoneseLookup.shared.lookup(
+          prefix: prefix, sentence: nil, limit: gridVisible ? 200 : 12, recognizedLatin: knownLatin),
+          !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+          self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.proxy.allowsLiveSuggestionContext(true),
+          self.composition.buffer == prefix, owner == self.proxy.shapeLiteralCaret() else { return }
+        let ranked = result.ranked
         let compact = Array(ranked.prefix(12))
-        let exactPhrase = (compact.first?.text.count ?? 0) >= 2
-          && compact.first?.requiresSelection == false
+        let exactChinese = compact.first?.requiresSelection == false
           && compact.first?.isPronunciationMatch == false
-          && JyutpingDictionary.shared.hasExactEntry(for: prefix)
-        let recognizedLatin = exactPhrase
+          && result.hasExactEntry
+        let exactPhrase = exactChinese && (compact.first?.text.count ?? 0) >= 2
+        let eligibleLatin = LanguagePriority.latinIdentifiersForMixedEvidence(
+          SharedSettings().preferredTypingLanguageIdentifiers, exactChinese: exactChinese
+        )
+        let recognizedLatin = !compact.isEmpty && prefix.count >= 2 && !eligibleLatin.isEmpty
           && LatinWordSuggestions.shared.recognizesWholeWord(
-            prefix, preferred: SharedSettings().preferredTypingLanguages
+            prefix, preferred: eligibleLatin, languageSpecific: exactChinese
           )
-        guard !Task.isCancelled, self.composition.buffer == prefix else { return }
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.proxy.allowsLiveSuggestionContext(true),
+              self.composition.buffer == prefix else { return }
+        guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+              self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.proxy.allowsLiveSuggestionContext(true),
+              self.composition.buffer == prefix, owner == self.proxy.shapeLiteralCaret() else { return }
         let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
+        #if !APPSTORE
+        self.proxy.recordFieldCapture(.phoneticLookup, compact.count, nil, durationMs)
+        #endif
         if durationMs >= 24 {
           FeatureDiagnostics.record(.chineseInput, .slow, durationMs: durationMs)
         }
@@ -1901,6 +2178,19 @@ struct AlphabeticKeyboardLayout: View {
           let expanded = gridVisible ? ranked : []
           if self.expandedCandidates != expanded { self.expandedCandidates = expanded }
         }
+        // Regular current-word suggestions appear before the longer stage.
+        // Phrase work remains off-main and cannot publish to stale context.
+        if let owner, let input,
+           let sentences = await BackgroundCantoneseLookup.shared.sentenceCandidates(
+             for: input, recognizedLatin: knownLatin),
+           !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+           self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+              self.proxy.allowsLiveSuggestionContext(true),
+           self.composition.buffer == prefix, owner == self.proxy.shapeLiteralCaret(),
+           self.spacedPrefix?.fullInput(prefix, at: owner) == input {
+          let offers = sentences.map { SpacedCantoneseOffer(input: input, caret: owner, candidate: $0) }
+          if self.spacedOffers != offers { self.spacedOffers = offers }
+        }
       }
     } else {
       if !self.candidates.isEmpty { self.candidates.removeAll() }
@@ -1910,16 +2200,20 @@ struct AlphabeticKeyboardLayout: View {
       self.recognizedLatinSpelling = nil
     }
 
-    let typed = self.page == .letters
-      ? LatinWordSuggestionPolicy.trailingWord(in: self.proxy.documentContextBeforeInput())
-      : nil
+    let context = self.page == .letters ? self.proxy.documentContextBeforeInput() : nil
+    if self.page == .letters, context == nil, self.proxy.localLatinPrefix() != nil {
+      self.dismissCandidates(clearLocal: false)
+      self.refreshLocalLatinCandidates()
+      return
+    }
+    let typed = LatinWordSuggestionPolicy.trailingWord(in: context)
     self.activeLatinWord = typed
     self.latinRefreshTask?.cancel()
     if typed == nil, self.page == .letters, self.composition.isEmpty,
        let owner = self.proxy.shapeLiteralCaret(), owner.before?.last?.isWhitespace == true {
       self.nextLatinWords = LatinWordSuggestions.shared.nextWords(
         after: owner.before,
-        preferred: SharedSettings().preferredTypingLanguages
+        preferred: SharedSettings().preferredTypingLanguageIdentifiers
       )
       self.nextLatinCaret = self.nextLatinWords.isEmpty ? nil : owner
     } else {
@@ -1930,7 +2224,7 @@ struct AlphabeticKeyboardLayout: View {
       self.expandedLatinSuggestions.removeAll()
       return
     }
-    let preferred = SharedSettings().preferredTypingLanguages
+    let preferred = SharedSettings().preferredTypingLanguageIdentifiers
     let immediate = LatinWordSuggestions.shared.fastChoices(
       for: typed, preferred: preferred, spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
     )
@@ -1938,14 +2232,16 @@ struct AlphabeticKeyboardLayout: View {
 
     self.latinRefreshTask = Task { @MainActor in
       do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-      guard !Task.isCancelled,
+      guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+            self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
+            self.proxy.allowsLiveSuggestionContext(false),
             self.activeLatinWord == typed,
             LatinWordSuggestionPolicy.trailingWord(
               in: self.proxy.documentContextBeforeInput()
             ) == typed else { return }
       let startedAt = ProcessInfo.processInfo.systemUptime
       let context = self.proxy.documentContextBeforeInput()
-      let epoch = self.keyboardState.documentEpoch
+      let epoch = lookupEpoch
       let contextualPhrase: LatinPhraseSuggestionPolicy.Match?
       if self.showsSpellingCorrections && !self.isCursorTracking {
         let authored = LatinPhraseSuggestionPolicy.suggestion(
@@ -1962,8 +2258,14 @@ struct AlphabeticKeyboardLayout: View {
         context: context, limit: 48,
         spellCheckEnabled: self.explicitLatinSpellCheckingEnabled
       )
-      guard !Task.isCancelled, self.activeLatinWord == typed else { return }
+      guard !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
+            self.keyboardState.hostInputTraits.allowsExplicitLatinTextSuggestions,
+            self.proxy.allowsLiveSuggestionContext(false),
+            self.activeLatinWord == typed else { return }
       let durationMs = Int((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.latinLookup, min(values.count, 9), nil, durationMs)
+      #endif
       if durationMs >= 45 {
         FeatureDiagnostics.record(.language, .slow, durationMs: durationMs)
       }
@@ -1984,6 +2286,15 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func beginCursorTracking() {
+    self.longPunctuationTask?.cancel()
+    self.longPunctuationOwner = nil
+    self.longPunctuationInput = nil
+    self.punctuationOffers.removeAll()
+    self.spacedPrefix = nil
+    self.spacedOffers.removeAll()
+    self.proxy.clearLocalLatinPrefix()
+    self.localLatinPrefix = nil
+    self.localLatinChoices.removeAll()
     self.clearShapeComposition()
     self.swipeAlternatives.removeAll()
     self.swipeCaret = nil
@@ -2018,6 +2329,12 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func clearComposition() {
+    self.longPunctuationTask?.cancel()
+    self.longPunctuationOwner = nil
+    self.longPunctuationInput = nil
+    self.punctuationOffers.removeAll()
+    self.spacedPrefix = nil
+    self.spacedOffers.removeAll()
     self.composition.clear()
     self.cantoneseRefreshTask?.cancel()
     self.candidates.removeAll()
@@ -2093,9 +2410,16 @@ struct AlphabeticKeyboardLayout: View {
           self.proxy.replaceExplicitLatinWord(typed, text, anchor) else {
       // The visible candidate may outlive its host selection or cursor position.
       // Refresh instead of applying any edit or training on a rejected tap.
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateRejected, self.latinSuggestions.count, nil, nil)
+      #endif
       self.updateCandidates()
       return false
     }
+    #if !APPSTORE
+    self.proxy.recordFieldCapture(.candidateSelected, self.latinSuggestions.count,
+      self.latinSuggestions.firstIndex(where: { $0.text == text }).map { $0 + 1 }, nil)
+    #endif
     self.latinRefreshTask?.cancel()
     self.clearComposition()
     self.activeLatinWord = nil
@@ -2111,13 +2435,13 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func chooseTypingEmoji(
-    _ emoji: String, replacing word: String, in context: String, expectedEpoch: UUID
+    _ emoji: String, replacing word: String, in context: String, owner: ChineseShapeBoundaryPolicy.Caret
   ) {
-    guard self.keyboardState.documentEpoch == expectedEpoch,
+    guard self.keyboardState.documentEpoch == owner.epoch, owner.before == context,
           self.showsLetterCandidates, !self.isCursorTracking, self.shapeBuffer.isEmpty,
           self.proxy.documentContextBeforeInput() == context,
           EmojiCatalog.typingMatch(before: context) == EmojiTypingIndex.Match(source: word, emoji: emoji),
-          self.proxy.replaceTrailingLatinWord(word, emoji, context) else { return }
+          self.proxy.replaceExplicitSuggestion(word, emoji, owner, .emoji) else { return }
     _ = EmojiCatalog.remember(emoji)
     KeyboardTouchLearning.shared.invalidate()
     self.latinRefreshTask?.cancel()
@@ -2128,29 +2452,127 @@ struct AlphabeticKeyboardLayout: View {
     self.updateCandidates()
   }
 
-  private func choose(_ candidate: JyutpingCandidate, explicitSelection: Bool = true) {
-    self.dismissHeldSpelling()
-    guard self.canSelectSuggestion(candidate.text) else { return }
-    guard self.candidateLookupSpelling == self.composition.buffer else {
-      FeatureDiagnostics.record(.chineseInput, .rejected)
+  private func choosePunctuationOffer(_ offer: SpacedCantoneseOffer) {
+    guard self.punctuationOffers.contains(offer), self.offersCantonese,
+          self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          offer.caret == self.proxy.shapeLiteralCaret(),
+          offer.caret.before?.hasSuffix(offer.input) == true else {
+      self.punctuationOffers.removeAll(); return
+    }
+    self.clearComposition()
+    if !offer.candidate.isLiteralPreservation {
+      guard self.canSelectSuggestion(offer.candidate.text),
+            self.proxy.replaceExplicitSuggestion(offer.input, offer.candidate.text, offer.caret, .cantonesePhrase)
+      else { return }
+      KeyboardTouchLearning.shared.invalidate()
+      KeyboardInputTrace.record(.candidateChosen)
+    } else {
+      KeyboardInputTrace.record(.latinKept)
+    }
+    self.refreshAutomaticShift()
+    self.updateCandidates()
+  }
+
+  private func chooseSpacedCantonese(_ offer: SpacedCantoneseOffer) {
+    guard self.spacedOffers.contains(offer), self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
+          self.canSelectSuggestion(offer.candidate.text), offer.caret == self.proxy.shapeLiteralCaret(),
+          self.spacedPrefix?.fullInput(self.composition.buffer, at: offer.caret) == offer.input else {
+      self.spacedOffers.removeAll()
       return
     }
+    if offer.candidate.isLiteralPreservation {
+      self.clearComposition()
+      KeyboardInputTrace.record(.latinKept)
+      self.updateCandidates()
+      return
+    }
+    guard self.proxy.replaceExplicitSuggestion(offer.input, offer.candidate.text, offer.caret, .cantonesePhrase)
+    else { self.spacedOffers.removeAll(); return }
+    self.clearComposition()
+    KeyboardTouchLearning.shared.invalidate()
+    // Only learn explicitly selected, individually aligned, canonical
+    // syllables. Never retain the complete source sentence or literal English.
+    let tokens = offer.input.split(separator: " ").map(String.init)
+    let chars = offer.candidate.text.map(String.init)
+    let readings = offer.candidate.romanization.split(separator: " ").map(String.init)
+    if !offer.candidate.isExpressive && !offer.candidate.isLongPhrase && tokens.count == chars.count && chars.count == readings.count {
+      for (token, pair) in zip(tokens, zip(chars, readings)) where token.count >= 2 {
+        let candidate = JyutpingCandidate(text: pair.0, romanization: pair.1)
+        if CantonesePersonalSpelling.make(spelling: token, text: pair.0, canonical: pair.1) != nil {
+          JyutpingDictionary.shared.remember(candidate, typed: token, explicitSelection: true)
+        }
+      }
+    }
+    self.prepareCantoneseContinuations(after: offer.candidate.text)
+    KeyboardInputTrace.record(.candidateChosen)
+    self.refreshAutomaticShift()
+    self.updateCandidates()
+  }
+
+  @discardableResult
+  private func choose(_ candidate: JyutpingCandidate, explicitSelection: Bool = true) -> Bool {
+    self.dismissHeldSpelling()
+    guard self.canSelectSuggestion(candidate.text) else {
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateRejected, self.candidates.count, nil, nil)
+      #endif
+      return false
+    }
+    guard self.candidateLookupSpelling == self.composition.buffer else {
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateRejected, self.candidates.count, nil, nil)
+      #endif
+      FeatureDiagnostics.record(.chineseInput, .rejected)
+      return false
+    }
     guard self.trackedTextMatches else {
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateRejected, self.candidates.count, nil, nil)
+      #endif
       FeatureDiagnostics.record(.chineseInput, .rejected)
       self.clearComposition()
-      return
+      return false
+    }
+    if candidate.isLiteralPreservation {
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateSelected, self.candidates.count,
+        self.candidates.firstIndex(of: candidate).map { $0 + 1 }, nil)
+      #endif
+      self.clearComposition()
+      KeyboardInputTrace.record(.latinKept)
+      self.updateCandidates()
+      return true
     }
     let typedSpelling = self.composition.buffer
     let count = typedSpelling.count
+    let kind: ExplicitTypingSuggestionKind = candidate.isExpressive || candidate.isLongPhrase
+      ? .cantonesePhrase : .cantoneseComposition
+    guard self.proxy.allowsLiveSuggestionContext(true),
+          let owner = self.proxy.shapeLiteralCaret(), let before = owner.before,
+          LiveCantoneseSafety.matches(buffer: typedSpelling, hostContext: before),
+          self.proxy.replaceExplicitSuggestion(String(before.suffix(count)), candidate.text, owner, kind)
+    else {
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateRejected, self.candidates.count, nil, nil)
+      #endif
+      self.updateCandidates()
+      return false
+    }
+    #if !APPSTORE
+    self.proxy.recordFieldCapture(.candidateSelected, self.candidates.count,
+      self.candidates.firstIndex(of: candidate).map { $0 + 1 }, nil)
+    #endif
     self.clearComposition()
     KeyboardTouchLearning.shared.invalidate()
-    for _ in 0..<count { self.proxy.deleteBackward() }
-    self.proxy.insertText(candidate.text)
     self.prepareCantoneseContinuations(after: candidate.text)
     KeyboardInputTrace.record(.candidateChosen)
-    JyutpingDictionary.shared.remember(candidate, typed: typedSpelling, explicitSelection: explicitSelection && self.keyboardState.hostInputTraits.allowsManualTextSuggestions)
+    if !candidate.isExpressive && !candidate.isLongPhrase {
+      JyutpingDictionary.shared.remember(candidate, typed: typedSpelling,
+        explicitSelection: explicitSelection && self.keyboardState.hostInputTraits.allowsManualTextSuggestions)
+    }
     self.refreshAutomaticShift()
     self.updateCandidates()
+    return true
   }
 
 
@@ -2162,10 +2584,14 @@ struct AlphabeticKeyboardLayout: View {
 
   private func cycleChineseMode() {
     guard self.offersCantonese else { return }
-    guard !self.chineseModeLocked else {
-      FeatureDiagnostics.record(.chineseInput, .blocked)
+    if self.chineseModeLocked {
+      self.chineseModeLocked = false
+      FeatureDiagnostics.record(.chineseInput, .stopped)
       return
     }
+    self.proxy.clearLocalLatinPrefix()
+    self.localLatinPrefix = nil
+    self.localLatinChoices.removeAll()
     let next = ChineseInputMode.nextInCycle(
       after: self.chineseMode, enabled: self.chineseModeCycle, locked: self.chineseModeLocked
     )
@@ -2181,7 +2607,21 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   private func appendShapeCode(_ raw: String) {
-    guard self.usesShapeMode else { return }
+    // A cached layout can briefly outlive its host. Before buffering, obtain
+    // a verified full caret. In a restricted or changed field, only the new
+    // visible key is inserted literally; old preedit never crosses fields.
+    guard self.usesShapeMode, let caret = self.proxy.shapeLiteralCaret(),
+          ChineseShapeBoundaryPolicy.canBufferInput(
+            current: caret, existing: self.unmatchedShapeLiteralCaret, hasBuffer: !self.shapeBuffer.isEmpty
+          ) else {
+      let literal = self.chineseMode == .stroke
+        ? ChineseStrokeKeys.keys.first(where: { $0.code == raw })?.glyph ?? raw : raw
+      self.clearShapeComposition()
+      self.proxy.insertText(literal)
+      self.didInsertLiteral(literal)
+      self.updateCandidates()
+      return
+    }
     let code = raw.lowercased()
     let allowed = self.chineseMode == .stroke ? "nm,./"
       : "abcdefghijklmnopqrstuvwxyz"
@@ -2189,8 +2629,8 @@ struct AlphabeticKeyboardLayout: View {
     guard code.count == 1, code.allSatisfy({ allowed.contains($0) }),
           self.shapeBuffer.count < maximum else { return }
     if self.shapeBuffer.isEmpty {
-      self.shapeHostAnchor = self.proxy.documentContextBeforeInput()
-      self.unmatchedShapeLiteralCaret = self.chineseMode == .stroke ? nil : self.proxy.shapeLiteralCaret()
+      self.shapeHostAnchor = caret.before
+      self.unmatchedShapeLiteralCaret = caret
     }
     self.shapeBuffer += code
     if self.chineseMode != .stroke { self.shapeLatinBuffer += raw }
@@ -2235,7 +2675,9 @@ struct AlphabeticKeyboardLayout: View {
     }
     guard self.usesShapeMode, self.chineseMode != .stroke,
           !self.shapeLatinBuffer.isEmpty,
-          self.shapeHostAnchor == self.proxy.documentContextBeforeInput() else {
+          ChineseShapeBoundaryPolicy.canCommitUnmatchedLiteral(
+            at: self.unmatchedShapeLiteralCaret, current: self.proxy.shapeLiteralCaret()
+          ) else {
       if !requiresVerifiedCaret { self.clearShapeComposition() }
       return false
     }
@@ -2258,11 +2700,20 @@ struct AlphabeticKeyboardLayout: View {
     guard self.canSelectSuggestion(candidate.text) else { return }
     guard self.usesShapeMode, !self.shapeBuffer.isEmpty,
           candidate.mode == self.chineseMode else { return }
-    guard self.shapeHostAnchor == self.proxy.documentContextBeforeInput() else {
+    guard ChineseShapeBoundaryPolicy.canCommitUnmatchedLiteral(
+      at: self.unmatchedShapeLiteralCaret, current: self.proxy.shapeLiteralCaret()
+    ) else {
+      #if !APPSTORE
+      self.proxy.recordFieldCapture(.candidateRejected, self.shapeCandidates.count, nil, nil)
+      #endif
       FeatureDiagnostics.record(.chineseInput, .rejected)
       self.clearShapeComposition()
       return
     }
+    #if !APPSTORE
+    self.proxy.recordFieldCapture(.candidateSelected, self.shapeCandidates.count,
+      self.shapeCandidates.firstIndex(of: candidate).map { $0 + 1 }, nil)
+    #endif
     let typedCode = self.shapeBuffer
     self.clearShapeComposition()
     KeyboardTouchLearning.shared.invalidate()
@@ -2278,7 +2729,7 @@ struct AlphabeticKeyboardLayout: View {
     let first = self.shapeCandidates.first
     if self.chineseMode != .stroke,
        first?.requiresSelection == true || LatinWordSuggestions.shared.recognizesWholeWord(
-         self.shapeLatinBuffer, preferred: SharedSettings().preferredTypingLanguages
+         self.shapeLatinBuffer, preferred: SharedSettings().preferredTypingLanguageIdentifiers
        ) {
       return self.commitShapeLatin(self.shapeLatinBuffer, addSpace: addSpace)
     }
@@ -2303,11 +2754,25 @@ struct AlphabeticKeyboardLayout: View {
       _ = self.commitShapeBoundary(addSpace: true)
       return
     }
-    if self.offersCantonese && !self.usesShapeMode && !self.composition.isEmpty {
+    if self.offersCantonese && !self.usesShapeMode && !self.composition.isEmpty,
+       self.keyboardState.hostInputTraits.allowsManualTextSuggestions, self.proxy.allowsLiveSuggestionContext(true) {
       let spelling = self.composition.buffer
-      let available = self.candidateLookupSpelling == spelling && !self.candidates.isEmpty
-        ? self.candidates : JyutpingDictionary.shared.candidates(for: spelling)
-      if let first = available.first,
+      let continuingSentence = self.spacedPrefix?.fullInput(spelling, at: self.proxy.shapeLiteralCaret()) != nil
+      let available: [JyutpingCandidate]
+      if continuingSentence || CantoneseExpressiveTyping.hasExpressiveShape(spelling) {
+        available = []
+      } else if self.candidateLookupSpelling == spelling && !self.candidates.isEmpty {
+        available = self.candidates
+      } else if JyutpingDictionary.shared.hasExactEntry(for: spelling) {
+        // Preserve the established exact-phrase-on-Space fast path; never
+        // synchronously run mixed/expressive graphs from a key touch.
+        available = JyutpingDictionary.shared.candidates(for: spelling, includeMixed: false)
+      } else { available = [] }
+      // Existing compact phrase-on-space remains intact when standalone.
+      // An already tracked spaced sentence is a different explicit journey:
+      // keep the user's literal words until they choose one whole suggestion.
+      if self.spacedPrefix?.fullInput(spelling, at: self.proxy.shapeLiteralCaret()) == nil,
+         let first = available.first,
          first.text.count >= 2,
          !first.requiresSelection,
          !first.isPronunciationMatch,
@@ -2317,12 +2782,12 @@ struct AlphabeticKeyboardLayout: View {
            hasExactEntry: JyutpingDictionary.shared.hasExactEntry(for: spelling),
            hostMatches: self.trackedTextMatches,
            recognizesLatinWord: LatinWordSuggestions.shared.recognizesWholeWord(
-             spelling, preferred: SharedSettings().preferredTypingLanguages
+             spelling, preferred: SharedSettings().preferredTypingLanguageIdentifiers
            )
          ) {
         self.candidateLookupSpelling = spelling
-        self.choose(first, explicitSelection: false)
-        return
+        // If ownership changed, a Space tap still inserts literal space.
+        if self.choose(first, explicitSelection: false) { return }
       }
     }
     self.swipeAlternatives.removeAll()
@@ -2330,9 +2795,27 @@ struct AlphabeticKeyboardLayout: View {
     self.clearCantoneseContinuations()
 
     let returnToLetters = self.page != .letters && self.lastInputWasSymbol
+    let typed = self.composition.buffer
+    let oldCaret = self.proxy.shapeLiteralCaret()
+    let oldPrefix = self.spacedPrefix
+    let mayExtend = self.offersCantonese && !self.usesShapeMode
+      && self.keyboardState.hostInputTraits.allowsManualTextSuggestions
+      && self.page == .letters && !typed.isEmpty
+      && typed.allSatisfy { $0.isASCII && $0.isLetter }
+      && self.trackedTextMatches
     self.applyAutomaticLatinCorrection()
+    let unchanged = oldCaret == self.proxy.shapeLiteralCaret()
     self.clearComposition()
     self.proxy.insertSpace()
+    if mayExtend, unchanged, let oldCaret,
+       let before = oldCaret.before, let now = self.proxy.shapeLiteralCaret(),
+       now.document == oldCaret.document, now.epoch == oldCaret.epoch,
+       now.after == oldCaret.after, now.before == before + " " {
+      let accumulated = oldPrefix?.fullInput(typed, at: oldCaret) ?? String(before.suffix(typed.count))
+      if accumulated.count < 248 {
+        self.spacedPrefix = SpacedCantonesePrefix(literal: accumulated + " ", caret: now)
+      }
+    }
     if returnToLetters { self.page = .letters }
     self.lastInputWasSymbol = false
     KeyboardInputTrace.record(.spaceCommitted)
@@ -2350,13 +2833,15 @@ struct AlphabeticKeyboardLayout: View {
     if self.offersCantonese && !self.composition.isEmpty {
       // Evaluate the current spelling, not a possibly stale debounced grid.
       guard self.trackedTextMatches,
+            !CantoneseExpressiveTyping.hasExpressiveShape(self.composition.buffer),
+            self.composition.buffer.count <= 96,
             self.composition.buffer.caseInsensitiveCompare(typed) == .orderedSame,
             !JyutpingDictionary.shared.hasExactEntry(for: self.composition.buffer) else { return }
     }
     let epoch = self.keyboardState.documentEpoch
     let startedAt = ProcessInfo.processInfo.systemUptime
     guard let correction = LatinWordSuggestions.shared.automaticCorrection(
-      for: typed, preferred: SharedSettings().preferredTypingLanguages, context: context
+      for: typed, preferred: SharedSettings().preferredTypingLanguageIdentifiers, context: context
     ) else { return }
     guard epoch == self.keyboardState.documentEpoch,
           self.proxy.replaceTrailingLatinWord(typed, correction, context) else {
@@ -2461,9 +2946,7 @@ struct AlphabeticKeyboardLayout: View {
 
   private func refreshAutomaticShift() {
     guard !self.capsLock else { return }
-    self.shiftActive = !self.keyboardState.hostInputTraits.prefersLowercase
-      && self.autoCapitalize
-      && SentenceCapitalization.shouldUseUppercase(after: self.proxy.documentContextBeforeInput())
+    self.shiftActive = self.autoCapitalize && self.proxy.shouldUseAutomaticShift()
   }
 
   private func tapShift() {

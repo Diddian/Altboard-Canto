@@ -109,6 +109,8 @@ struct VoiceOutputSettingsView: View {
   private var cleanupEnabled = true
   @AppStorage(SharedKey.voicePunctuationEnabled, store: AppGroup.sharedDefaults ?? .standard)
   private var punctuationEnabled = true
+  @AppStorage(SharedKey.voicePunctuationOverrides, store: AppGroup.sharedDefaults ?? .standard)
+  private var punctuationOverrides: String?
   @AppStorage(SharedKey.voiceOutputRegister, store: AppGroup.sharedDefaults ?? .standard)
   private var register = VoiceOutputRegister.faithful.rawValue
 
@@ -130,8 +132,21 @@ struct VoiceOutputSettingsView: View {
     Toggle(isOn: self.$cleanupEnabled) {
       Label("Transcript Cleanup", systemImage: "wand.and.stars")
     }
-    Toggle(isOn: self.$punctuationEnabled) {
-      Label("Include Punctuation", systemImage: "textformat")
+    Group {
+      Text("Include punctuation by language").font(.caption.weight(.medium))
+      Button("Use Cantonese spaces only") {
+        self.punctuationOverrides = VoicePunctuationPolicy.encodeOverrides(["yue"])
+        SharedSettings().synchronize()
+      }
+      ForEach(VoicePunctuationPolicy.selectableLanguages, id: \.self) { code in
+        Toggle(isOn: self.keepsPunctuation(code)) {
+          Text(verbatim: self.punctuationLabel(code))
+        }
+      }
+      if self.punctuationOverrides == nil {
+        Text("Your previous punctuation preference is preserved until you change a language.")
+          .font(.caption).foregroundStyle(.secondary)
+      }
     }
     Picker(selection: self.$register) {
       ForEach(VoiceOutputRegister.allCases) { option in
@@ -139,6 +154,32 @@ struct VoiceOutputSettingsView: View {
       }
     } label: {
       Label("Tone", systemImage: "text.alignleft")
+    }
+  }
+
+  private func keepsPunctuation(_ code: String) -> Binding<Bool> {
+    Binding(get: {
+      if let languages = VoicePunctuationPolicy.decodeOverrides(self.punctuationOverrides) {
+        return !languages.contains(code)
+      }
+      return self.punctuationEnabled
+    }, set: { keep in
+      var languages = VoicePunctuationPolicy.decodeOverrides(self.punctuationOverrides)
+        ?? (self.punctuationEnabled ? [] : Set(VoicePunctuationPolicy.selectableLanguages))
+      if keep { languages.remove(code) } else { languages.insert(code) }
+      self.punctuationOverrides = VoicePunctuationPolicy.encodeOverrides(languages)
+      SharedSettings().synchronize()
+    })
+  }
+
+  private func punctuationLabel(_ code: String) -> String {
+    switch code {
+    case "yue": return "廣東話 (Cantonese)"
+    case "en": return "English"
+    case "de": return "Deutsch"
+    case "zh-hant": return "普通話 (繁體)"
+    case "zh-hans": return "普通话 (简体)"
+    default: return code
     }
   }
 }

@@ -191,7 +191,7 @@ struct AlphabeticTouchRow: View {
       let startedAt = ProcessInfo.processInfo.systemUptime
       let vocabulary = LatinWordSuggestions.shared.swipeVocabulary(
         path: self.swipeSession.points, arrangement: self.swipeArrangement,
-        width: self.swipeWidth(for: width), preferred: SharedSettings().preferredTypingLanguages,
+        width: self.swipeWidth(for: width), preferred: SharedSettings().preferredTypingLanguageIdentifiers,
         context: self.swipeContext?()
       )
       let matches = LatinSwipeDecoder.rank(

@@ -12,11 +12,11 @@ final class LLMDownloadService: ObservableObject {
     self.subscribeToDownloadEvents()
     self.refreshAutomaticSelection()
     self.subscribeToLanguageChanges()
-    self.startUpgradeIfNeeded()
   }
 
   @Published var variantStates = [LLMModelVariant: ModelDownloadState]()
   @Published var selectedVariant: LLMModelVariant = SharedSettings().selectedLLMVariant
+  @Published private(set) var selectionNotice: LocalizedStringResource?
 
   var hasUsableModel: Bool {
     self.isDownloaded(SharedSettings().selectedLLMVariant)
@@ -40,10 +40,24 @@ final class LLMDownloadService: ObservableObject {
   }
 
   var recommendedVariant: LLMModelVariant {
-    guard LLMDevicePolicy.usesChinese(SharedSettings().textProcessingLanguages) else {
-      return .gemma3OneQAT
+    self.recommendedVariant(for: SharedSettings().textProcessingLanguages)
+  }
+
+  func recommendedVariant(for languages: [String]) -> LLMModelVariant {
+    let coverage = ModelLanguageCoverage(requested: languages)
+    let preferred: LLMModelVariant = LLMDevicePolicy.usesChinese(languages)
+      ? self.recommendedHereticVariant : .gemma3OneQAT
+    if preferred.isSupportedOnCurrentDevice,
+       coverage.count(supported: preferred.supportedLanguages) == coverage.codes.count {
+      return preferred
     }
-    return self.recommendedHereticVariant
+    return LLMModelVariant.current.filter { $0.isSupportedOnCurrentDevice }.sorted {
+      let left = coverage.score(supported: $0.supportedLanguages)
+      let right = coverage.score(supported: $1.supportedLanguages)
+      if left != right { return left > right }
+      if $0.catalogRank != $1.catalogRank { return $0.catalogRank > $1.catalogRank }
+      return $0.rawValue < $1.rawValue
+    }.first ?? preferred
   }
 
   var recommendedHereticVariant: LLMModelVariant {
@@ -78,16 +92,24 @@ final class LLMDownloadService: ObservableObject {
     }
   }
 
-  func selectVariant(_ variant: LLMModelVariant) {
-    guard !SharedSettings().isLLMProcessing else {
+  @discardableResult
+  func selectVariant(_ variant: LLMModelVariant) -> Bool {
+    guard !SharedSettings().isLLMProcessing, !SharedSettings().isDictationLocked else {
       FeatureDiagnostics.record(.textModel, .blocked)
-      return
+      self.selectionNotice = "Finish your current voice or text operation before switching models."
+      return false
     }
+    guard self.isDownloaded(variant) else {
+      self.selectionNotice = "Install the text model before selecting it."
+      return false
+    }
+    self.selectionNotice = nil
     FeatureDiagnostics.record(.textModel, .selected)
     SharedSettings().defaults.set(true, forKey: Self.manualSelectionKey)
     SharedSettings().selectedLLMVariant = variant
     self.selectedVariant = variant
     self.syncHasUsableModel()
+    return true
   }
 
   func modelFileURL(for variant: LLMModelVariant) -> URL? {
@@ -117,7 +139,7 @@ final class LLMDownloadService: ObservableObject {
   }
 
   func startDownload(variant: LLMModelVariant) {
-    guard !self.isDownloadInFlight(variant) else { return }
+    guard variant.isSupportedOnCurrentDevice, self.enqueueTasks[variant] == nil, !self.isDownloadInFlight(variant) else { return }
     FeatureDiagnostics.record(.textModel, .queued)
 
     self.variantStates[variant] = .downloading(progress: 0)
@@ -148,7 +170,7 @@ final class LLMDownloadService: ObservableObject {
   }
 
   func deleteModel(variant: LLMModelVariant) {
-    guard !SharedSettings().isLLMProcessing else {
+    guard !SharedSettings().isLLMProcessing, !SharedSettings().isDictationLocked else {
       FeatureDiagnostics.record(.textModel, .blocked)
       return
     }
@@ -159,6 +181,10 @@ final class LLMDownloadService: ObservableObject {
     } catch {
       guard !Task.isCancelled else { return }
       FeatureDiagnostics.record(.textModel, .failed)
+      if LLMModelStorageManager.isDownloaded(variant) {
+        self.selectionNotice = "Could not remove the text model. Try again."
+        return
+      }
     }
 
     self.variantStates[variant] = .notDownloaded
@@ -186,12 +212,11 @@ final class LLMDownloadService: ObservableObject {
   }
 
   func revertUpgrade() {
-    guard let replaced = self.replacedByUpgrade else { return }
+    guard let replaced = self.replacedByUpgrade, self.selectVariant(replaced) else { return }
     if let successor = replaced.successor {
       let settings = SharedSettings()
       settings.declinedLLMUpgrades.insert(successor)
     }
-    self.selectVariant(replaced)
     self.dismissUpgradeNotice()
   }
 
@@ -287,20 +312,25 @@ final class LLMDownloadService: ObservableObject {
     switch event {
     case .progress(_, let variantRawValue, let fraction):
       guard let variant = LLMModelVariant(rawValue: variantRawValue) else { return }
-      let capped = min(fraction, ModelDownloadService.downloadProgressCeiling)
+      let capped = min(max(fraction, 0), 1) * ModelDownloadService.downloadProgressCeiling
       self.variantStates[variant] = .downloading(progress: capped)
 
     case .completed(let type, let variantRawValue, _):
       guard let variant = LLMModelVariant(rawValue: variantRawValue) else { return }
       FeatureDiagnostics.record(.textModel, .downloaded)
       self.enqueueTasks[variant] = nil
+      guard LLMModelStorageManager.isDownloaded(variant) else {
+        self.variantStates[variant] = .error(message: "Installed model failed verification. Tap Retry.")
+        self.removeVariantFromPersistence(variant)
+        FeatureDiagnostics.record(.textModel, .failed)
+        return
+      }
       self.variantStates[variant] = .downloaded
       self.removeVariantFromPersistence(variant)
-      if type == .llmUpgrade {
-        self.completeUpgrade(to: variant)
-      } else {
-        self.autoSelectIfNeeded(variant: variant)
-          }
+      // An existing installation or in-flight upgrade never changes selection
+      // automatically merely because another verified model finished downloading.
+      if type != .llmUpgrade { self.autoSelectIfNeeded(variant: variant) }
+      self.syncHasUsableModel()
 
     case .failed(_, let variantRawValue, let error):
       guard let variant = LLMModelVariant(rawValue: variantRawValue) else { return }
@@ -322,6 +352,9 @@ final class LLMDownloadService: ObservableObject {
           throw R2DownloadError.manifestMissingVariant(variant.rawValue)
         }
         entry = remote
+      }
+      guard entry.isValidatedDownloadMetadata else {
+        throw URLError(.badServerResponse)
       }
       guard entry.isLoadableByThisBuild else {
         DiagnosticLog.write("llm: \(variant.rawValue) needs llama.cpp > \(LlamaRuntime.buildNumber)")
@@ -353,6 +386,7 @@ final class LLMDownloadService: ObservableObject {
       BackgroundDownloadManager.shared.enqueueDownload(metadata: metadata)
     } catch {
       guard !Task.isCancelled else { return }
+      self.enqueueTasks[variant] = nil
       FeatureDiagnostics.record(.textModel, .failed)
       if downloadType == .llmUpgrade, case R2DownloadError.insufficientDiskSpace = error {
         self.variantStates[variant] = .notDownloaded
@@ -371,43 +405,36 @@ final class LLMDownloadService: ObservableObject {
     settings.declinedLLMUpgrades.insert(variant)
   }
 
-  private func startUpgradeIfNeeded() {
-    let settings = SharedSettings()
-    let current = settings.selectedLLMVariant
-
-    guard !settings.isDictationLocked else { return }
-    if LLMDevicePolicy.usesChinese(settings.textProcessingLanguages),
-       !settings.defaults.bool(forKey: Self.manualSelectionKey) { return }
-
-    guard self.isDownloaded(current), let successor = current.successor else { return }
-    guard !self.isDownloaded(successor) else { return }
-    guard !settings.declinedLLMUpgrades.contains(successor) else { return }
-    guard successor.isSupportedOnCurrentDevice else {
-      return
-    }
-    guard !self.isDownloadInFlight(successor) else { return }
-    if case .downloading = self.state(for: successor) { return }
-
-    self.variantStates[successor] = .downloading(progress: 0)
-    self.enqueueTasks[successor] = Task {
-      await self.enqueueDownload(variant: successor, downloadType: .llmUpgrade)
+  func requestValidatedDiscoveryDownload(_ variant: LLMModelVariant) {
+    guard !SharedSettings().isDictationLocked, !SharedSettings().isLLMProcessing,
+          variant.isSupportedOnCurrentDevice, !self.isDownloaded(variant),
+          self.enqueueTasks[variant] == nil, !self.isDownloadInFlight(variant),
+          let pinned = HereticModelCatalog.entry(for: variant),
+          pinned.isValidatedDownloadMetadata, pinned.isLoadableByThisBuild
+    else { return }
+    // A publisher discovery must not alter even an uninstalled saved selection.
+    // Reuse the non-selecting upgrade delivery path and immutable pinned entry.
+    self.variantStates[variant] = .downloading(progress: 0)
+    self.addVariantToPersistence(variant)
+    self.enqueueTasks[variant] = Task {
+      await self.enqueueDownload(variant: variant, downloadType: .llmUpgrade)
     }
   }
 
-  private func completeUpgrade(to successor: LLMModelVariant) {
-    let settings = SharedSettings()
-    guard
-      let replaced = LLMModelVariant.allCases.first(where: { $0.successor == successor }),
-      settings.selectedLLMVariant == replaced
-    else {
-      self.syncHasUsableModel()
-      return
+  func requestValidatedUpdate(from current: LLMModelVariant) {
+    guard !SharedSettings().isDictationLocked,
+          !SharedSettings().isLLMProcessing,
+          self.isDownloaded(current), let successor = current.successor,
+          successor.isSupportedOnCurrentDevice, !self.isDownloaded(successor),
+          self.enqueueTasks[successor] == nil, !self.isDownloadInFlight(successor)
+    else { return }
+    // Existing enqueue path checks the pinned/known remote manifest entry,
+    // hash, runtime and storage before download. Never install arbitrary discovery rows.
+    self.variantStates[successor] = .downloading(progress: 0)
+    self.addVariantToPersistence(successor)
+    self.enqueueTasks[successor] = Task {
+      await self.enqueueDownload(variant: successor, downloadType: .llmUpgrade)
     }
-
-    settings.selectedLLMVariant = successor
-    self.selectedVariant = successor
-    settings.completedLLMUpgradeFrom = replaced
-    self.syncHasUsableModel()
   }
 
   private func ensureValidSelection() {

@@ -15,6 +15,15 @@ struct CantoneseRomanizationDiagnosticsView: View {
   var body: some View {
     Form {
       Section("Learned Romanization") {
+        LabeledContent {
+          if SharedSettings().keyboardRomanizationScheme.prefersNewYaleAliases {
+            Text("NewYale · 新耶魯", tableName: "KeyboardSetup")
+          } else {
+            Text("Hybrid (adaptive)", tableName: "KeyboardSetup")
+          }
+        } label: {
+          Text("Cantonese spelling preference", tableName: "KeyboardSetup")
+        }
         LabeledContent("State", value: self.stateDescription)
         LabeledContent("Preferred spelling", value:
           CantoneseSchemePreference.preferred(self.evidence) ?? "Not established")

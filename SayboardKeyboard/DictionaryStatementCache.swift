@@ -2,7 +2,9 @@ import SQLite3
 
 // Read-only dictionaries use a small set of SQL templates repeatedly while
 // typing. Reuse prepared statements, never candidate results or raw text.
-// Both dictionary owners are main-actor isolated and all statement use is synchronous.
+// Each dictionary owns one non-Sendable cache. Main dictionaries stay on the
+// main actor; the background phonetic dictionary is owned by its own actor.
+// All statement use is synchronous and never crosses executor boundaries.
 final class DictionaryStatementCache {
   private final class Entry {
     let handle: OpaquePointer
@@ -16,7 +18,6 @@ final class DictionaryStatementCache {
   private var entries = [String: Entry]()
   private var insertionOrder = [String]()
 
-  @MainActor
   func withStatement<T>(_ database: OpaquePointer, sql: String,
                         _ body: (OpaquePointer) -> T) -> T? {
     if self.connection != database {

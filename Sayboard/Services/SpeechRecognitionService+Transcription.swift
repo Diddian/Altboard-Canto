@@ -227,7 +227,15 @@ extension SpeechRecognitionService {
         guard self.isCurrentDictation(requestToken) else { return }
         self.settings.lastVoiceOutputProcessed = options.needsLLM && !modelOutputMissing
         let finalOutput = VoicePunctuationPolicy.render(
-          bridgeText, enabled: options.punctuationEnabled
+          bridgeText, enabled: options.punctuationEnabled,
+          overrides: options.punctuationLanguagesWithoutMarks,
+          language: VoicePunctuationPolicy.outputLanguage(
+            target: options.target.rawValue, customLanguage: options.customLanguage,
+            originalLanguage: VoicePunctuationPolicy.originalLanguage(
+              preferred: self.recordingSpokenLanguages, knownCantonese: source.knownCantonese == true,
+              hint: source.languageHint
+            )
+          )
         )
         if !isHistoryPractice {
           TranscriptionBridge.writeVoiceProgress(

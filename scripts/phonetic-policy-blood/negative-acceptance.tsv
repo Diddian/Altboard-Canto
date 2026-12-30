@@ -1,0 +1,6 @@
+heonggonguen	香港人	User explicitly described uen as guess; must not learn or invent this global mapping.
+ff		Do not auto-replace Latin shorthand.
+gg		Do not auto-replace Latin shorthand.
+ideal		Preserve literal English when no explicit conversion action.
+hello@example.com		Preserve email literal.
+12:30		Preserve time literal.

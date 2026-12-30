@@ -2,10 +2,16 @@ import Foundation
 
 enum SupportLinks {
 
+  #if APPSTORE
   static let supportAddress = "support@altboard.app"
+  #endif
 
   static var newIssueURL: URL? {
+    #if APPSTORE
     var components = URLComponents(string: "https://github.com/Altboard/Altboard/issues/new")
+    #else
+    var components = URLComponents(string: "https://github.com/Diddian/Altboard-Canto/issues/new")
+    #endif
     components?.queryItems = [
       URLQueryItem(name: "title", value: Self.subject),
       URLQueryItem(name: "body", value: Self.body),
@@ -13,6 +19,7 @@ enum SupportLinks {
     return components?.url
   }
 
+  #if APPSTORE
   static var supportEmailURL: URL? {
     var components = URLComponents()
     components.scheme = "mailto"
@@ -23,6 +30,10 @@ enum SupportLinks {
     ]
     return components.url
   }
+
+  #endif
+
+  static var reportText: String { Self.body }
 
   private static let subject = "AltCanto Board bug report"
 

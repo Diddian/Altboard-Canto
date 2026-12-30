@@ -39,6 +39,23 @@ struct VerifyEmojiRecents {
     precondition(reopen().remember("👍🏽") == ["👍🏽"])
     precondition(reopen().recent() == ["👍🏽"])
 
+    // Actual presentation owner remains frozen during persistence mutations.
+    defaults.removeObject(forKey: "canto.emoji.recent.v1")
+    var mounted = EmojiRecentsStore.MountedPage(reopen().recent())
+    for glyph in ["👍🏿", "❤️", "🎸", "🎸", "👍"] { _ = reopen().remember(glyph) }
+    precondition(mounted.entries == initial)
+    precondition(mounted.contains("👍🏽") && !mounted.contains("🎸"))
+    reopen().remove("👍🏽")
+    mounted.remove("👍🏽")
+    precondition(mounted.entries == initial && !mounted.contains("👍🏽"))
+    precondition(mounted.entries[3] == "❤️" && mounted.contains("❤️"))
+    _ = reopen().remember("👍🏽") // later choose from another page
+    precondition(!mounted.contains("👍🏽"))
+    let reopened = EmojiRecentsStore.MountedPage(reopen().recent())
+    precondition(reopened.entries.prefix(4) == ["👍🏽", "👍", "🎸", "❤️"])
+    for glyph in initial { mounted.remove(glyph) }
+    precondition(mounted.isEmpty && mounted.entries == initial)
+
     let legacy = (1...35).map { String($0) }
     defaults.set(legacy, forKey: "canto.emoji.recent.v1")
     precondition(reopen().recent() == Array(legacy.prefix(24)))

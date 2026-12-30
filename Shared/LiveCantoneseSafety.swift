@@ -6,6 +6,19 @@ enum LiveCantoneseSafety {
     return hostContext.lowercased().hasSuffix(buffer.lowercased())
   }
 
+  /// Legacy phonetic/tone candidate selection must own the complete captured
+  /// caret, not merely a case-insensitive suffix. The controller checks that
+  /// caret again immediately before this predicate and the one mutation.
+  static func canReplaceComposition(typed: String, replacement: String,
+                                    before: String?, selection: String?) -> Bool {
+    guard (1...96).contains(typed.count), !replacement.isEmpty, replacement.count <= 192,
+          replacement.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
+          selection?.isEmpty != false, let before, before.hasSuffix(typed),
+          typed.allSatisfy({ $0.isASCII && ($0.isLetter || "123456".contains($0)) }),
+          typed.contains(where: { $0.isASCII && $0.isLetter }) else { return false }
+    return true
+  }
+
   static func canDeleteAsToken(
     buffer: String, candidateCount: Int, hostContext: String?
   ) -> Bool {

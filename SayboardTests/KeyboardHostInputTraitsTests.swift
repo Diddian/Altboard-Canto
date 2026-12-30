@@ -119,10 +119,16 @@ struct KeyboardHostInputTraitsTests {
     #expect(unknown.fieldDiagnosticTraits == "default · default · other · def")
     let hint = KeyboardHostInputTraits(returnKeyType: .send, contentType: UITextContentType.username.rawValue)
     #expect(hint.fieldDiagnosticTraits == "default · send · hint · def")
+    #expect(hint.fieldDiagnosticsNonSensitiveHint)
+    #expect(!ordinary.fieldDiagnosticsNonSensitiveHint)
+    #expect(!unknown.fieldDiagnosticsNonSensitiveHint)
+    #expect(!KeyboardHostInputTraits(contentType: UITextContentType.username.rawValue,
+      isSecureTextEntry: true).fieldDiagnosticsNonSensitiveHint)
     #expect(KeyboardHostInputTraits(returnKeyType: .default, contentType: UITextContentType.username.rawValue).fieldDiagnosticTraits == nil)
     for type in [UITextContentType.password, .newPassword, .oneTimeCode] {
       let protected = KeyboardHostInputTraits(returnKeyType: .send, contentType: type.rawValue)
       #expect(!protected.fieldDiagnosticsAllowed)
+      #expect(!protected.fieldDiagnosticsNonSensitiveHint)
       #expect(protected.fieldDiagnosticTraits == nil)
     }
     #expect(KeyboardHostInputTraits(isSecureTextEntry: true).fieldDiagnosticTraits == nil)

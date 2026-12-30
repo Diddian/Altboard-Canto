@@ -3,6 +3,7 @@ import Foundation
 // This standalone fixture links the actual picker, SQLite dictionary and
 // generated data; it uses an isolated domain instead of the real App Group.
 enum AppGroup { static let identifier = "altcanto-picker-fixture." + UUID().uuidString }
+enum SharedKey { static let keyboardRomanizationScheme = "keyboardRomanizationScheme" }
 enum FeatureDiagnostics {
   enum Feature { case keyboardEmoji, cantonesePronunciation }
   enum State { case ready, fallback, unavailable, slow, selected }

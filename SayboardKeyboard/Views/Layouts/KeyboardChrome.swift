@@ -86,7 +86,6 @@ struct LiveDictationNoticeView: View {
     if self.liveEnabled && self.keyboardState.hasLiveSourcePreview {
       KeyboardStatusStrip(keyboardState: self.keyboardState)
         .frame(maxWidth: .infinity, maxHeight: KeyboardChromeMetrics.keyHeight)
-        .allowsHitTesting(false)
     } else if self.liveEnabled {
       AnimatedDictationNoticeLine(text: self.listening, size: 12.kbScaled)
         .foregroundStyle(.secondary)
@@ -125,6 +124,49 @@ private struct AnimatedDictationNoticeLine: View {
   }
 }
 
+#if !APPSTORE
+/// The existing field diagnostic setting stays independent. Recording is a
+/// distinct opt-in and its always visible stop has the same toolbar position.
+struct KeyboardFieldCaptureButton: View {
+  let proxy: KeyboardProxy
+  @ObservedObject var keyboardState: KeyboardState
+
+  private var status: FieldCaptureSession.Status { self.keyboardState.fieldCaptureStatus }
+  private var label: String {
+    switch self.status {
+    case .idle: "Start field diagnostics recording"
+    case .recording: "Stop field diagnostics recording"
+    case .saved: "Open saved diagnostics and export JSON"
+    case .failed: "Diagnostics could not save. Try recording again"
+    case .unavailable: "Diagnostics unavailable for this field"
+    }
+  }
+  private var icon: String {
+    switch self.status {
+    case .idle: "ladybug"
+    case .recording: "stop.circle.fill"
+    case .saved: "checkmark.circle"
+    case .failed, .unavailable: "exclamationmark.circle"
+    }
+  }
+  var body: some View {
+    Button(action: self.proxy.toggleFieldCapture) {
+      Image(systemName: self.icon)
+        .font(.system(size: 17.kbScaled, weight: .medium))
+        .foregroundStyle(self.status == .recording ? Color.red : Color.primary)
+        .frame(width: 44, height: KeyboardChromeMetrics.keyHeight)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(self.label)
+    .accessibilityHint("Local metadata only. Export in AltCanto Board Diagnostics.")
+    .onDisappear {
+      if self.status == .recording { self.proxy.endFieldCapture() }
+    }
+  }
+}
+#endif
+
 struct KeyboardAutoFillBar: View {
   @ObservedObject var keyboardState: KeyboardState
 
@@ -154,15 +196,14 @@ struct SavedDictationRecoveryButton: View {
 
   var body: some View {
     Button {
-      self.keyboardState.insertRecoverableDictation?()
+      guard self.keyboardState.canReviewRecoverableDictation() else { return }
+      self.keyboardState.showsRecoverableDictationReview = true
     } label: {
       HStack(spacing: 5) {
         Image(systemName: "text.badge.plus")
         VStack(alignment: .leading, spacing: 1) {
-          Text("Insert saved dictation").font(.caption2.weight(.semibold))
-          if let preview = self.keyboardState.recoverableDictationPreview {
-            Text(preview).font(.caption2).lineLimit(1).truncationMode(.tail)
-          }
+          Text("Review saved dictation").font(.caption2.weight(.semibold))
+          Text("Tap to read").font(.caption2).foregroundStyle(.secondary)
         }
         Spacer(minLength: 0)
       }
@@ -170,7 +211,7 @@ struct SavedDictationRecoveryButton: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Insert saved dictation into the current field")
+    .accessibilityLabel("Review saved dictation")
     .accessibilityHint("Inspect the current field first to avoid repeating live text.")
   }
 }
@@ -189,12 +230,12 @@ struct KeyboardStatusStrip: View {
         )
       } else if self.keyboardState.isRecording,
                 let source = self.keyboardState.liveSourcePreview, !source.isEmpty {
-        VStack(spacing: 2) {
+        ScrollView(.vertical) {
           Text(verbatim: source)
             .font(.caption2)
             .foregroundStyle(.primary)
-            .lineLimit(self.compact ? 1 : 2)
-            .truncationMode(.head)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel("Live original transcription: \(source)")
         }
       } else if self.keyboardState.isRecording {
@@ -213,13 +254,6 @@ struct KeyboardStatusStrip: View {
         }
       } else if self.keyboardState.recoverableDictationPreview != nil {
         SavedDictationRecoveryButton(keyboardState: self.keyboardState)
-      } else if let preview = self.keyboardState.finalOutputPreview {
-        Text(preview)
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .lineLimit(self.compact ? 1 : 2)
-          .truncationMode(.tail)
-          .accessibilityLabel("Inserted dictation: \(preview)")
       } else if self.keyboardState.isDictationLocked {
         Text("Dictation locked").font(.caption2).foregroundStyle(.secondary)
       } else if self.keyboardState.hasUsableModel && self.keyboardState.isMicrophoneAuthorized {
@@ -234,7 +268,6 @@ struct KeyboardStatusStrip: View {
     .minimumScaleFactor(0.75)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     .animation(.easeOut(duration: 0.18), value: self.keyboardState.isProcessing)
-    .animation(.easeOut(duration: 0.18), value: self.keyboardState.finalOutputPreview)
   }
 }
 
@@ -312,12 +345,16 @@ struct KeyboardBottomRow: View {
   private var visibleFieldDiagnostics: [String]? {
     #if !APPSTORE
     guard self.fieldDiagnosticsEnabled else { return nil }
+    let context = self.proxy.fieldDiagnosticContext()
+    if let hidden = context.hiddenLines { return hidden }
     guard let traits = self.keyboardState.hostInputTraits.fieldDiagnosticTraits,
-          let context = self.proxy.fieldDiagnosticContext() else { return ["Diagnostics hidden"] }
+          case let .available(before, after, selection) = context else {
+      return KeyboardFieldDiagnosticContext.restrictedCached.hiddenLines
+    }
     if let fieldDiagnosticLines { return fieldDiagnosticLines }
     let kind = self.keyboardState.effectiveTypingKind.rawValue
     return [traits, kind,
-            "\(context.before ? 1 : 0) · \(context.after ? 1 : 0) · \(context.selection ? 1 : 0)"]
+            "\(before ? 1 : 0) · \(after ? 1 : 0) · \(selection ? 1 : 0)"]
     #else
     return nil
     #endif

@@ -25,6 +25,17 @@ enum CantoneseSchemePreference {
     return updated
   }
 
+  // Render the standard spelling for the user's established scheme without
+  // changing the stored tone-bearing canonical reading or alias editor.
+  static func preferredDisplayReading(_ canonical: String, counts: [String: Int]) -> String {
+    let syllables = canonical.split(separator: " ").map(String.init)
+    switch preferred(counts) {
+    case "yale": return syllables.map(CantoneseSyllableEditing.yaleAlias).joined(separator: " ")
+    case "sidney": return syllables.map(CantoneseSyllableEditing.sidneyLauAlias).joined(separator: " ")
+    default: return syllables.map { $0.filter(\.isLetter) }.joined(separator: " ")
+    }
+  }
+
   static func lookupOrder(_ counts: [String: Int]) -> [String] {
     switch preferred(counts) {
     case "yale": return ["yale", "sidney", "plain"]

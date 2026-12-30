@@ -335,6 +335,44 @@ enum ModelServer {
   static let manifestURL = "\(baseURL)\(manifestPath)"
 }
 
+/// Runtime identity receipt, distinct from files verified on disk and user's selection.
+struct SpeechModelLoadOwnership: Equatable, Sendable {
+  struct Request: Equatable, Sendable {
+    let variant: ModelVariant
+    let generation: UUID
+  }
+  private(set) var pending: Request?
+  private var ready: Request?
+  private var failed: Request?
+  var readyVariant: ModelVariant? { ready?.variant }
+  var failedVariant: ModelVariant? { failed?.variant }
+
+  mutating func begin(_ variant: ModelVariant) -> Request? {
+    if let pending { return pending.variant == variant ? pending : nil }
+    let request = Request(variant: variant, generation: UUID())
+    self.ready = nil
+    self.failed = nil
+    self.pending = request
+    return request
+  }
+
+  /// Concurrent waiters for the same generation can observe success, but not
+  /// a later same-variant load after another request or unload.
+  mutating func complete(_ request: Request, loaded: Bool) -> Bool {
+    guard self.pending == request else { return loaded && self.ready == request }
+    self.pending = nil
+    self.ready = loaded ? request : nil
+    self.failed = loaded ? nil : request
+    return loaded
+  }
+
+  mutating func clear() {
+    self.pending = nil
+    self.ready = nil
+    self.failed = nil
+  }
+}
+
 enum ModelDownloadState: Equatable, Sendable {
   case notDownloaded
   case downloading(progress: Double)

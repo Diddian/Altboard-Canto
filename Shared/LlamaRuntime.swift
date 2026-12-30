@@ -3,5 +3,5 @@ import Foundation
 
 enum LlamaRuntime {
 
-  static let buildNumber = 10333
+  static let buildNumber = 11960
 }

@@ -662,8 +662,15 @@ class OperationOwnershipTests(unittest.TestCase):
         controller = source("SayboardKeyboard/KeyboardViewController.swift")
         self.assertIn("O_WRONLY | O_CREAT | O_EXCL", store)
         self.assertIn("hostReceiptPrefix + token + \".receipt\"", store)
+        # Observer forwards completed segment packets only; controller owns
+        # exact focus, durable claim and the sole UIKit mutation.
+        self.assertIn("update.stableSegmentPrefix == true", live)
+        self.assertIn("appendVerifiedLiveSegment", live)
         self.assertNotIn("claimHostInsertion(", live)
         self.assertNotIn(".insertText(", live)
+        owned = controller.split("func appendVerifiedLiveSegment", 1)[1].split("private func finishVerifiedLiveDraft", 1)[0]
+        self.assertLess(owned.index("claimHostInsertion(for: token)"), owned.index("proxy.insertText(payload)"))
+        self.assertIn("self.dictationFocus?.matches(current) == true", owned)
         self.assertIn("hasHostInsertionStarted(for: delivery.sessionToken)", controller)
         self.assertIn("failureReason: .awaitingUserInsertion", controller)
 
@@ -774,7 +781,7 @@ class OperationOwnershipTests(unittest.TestCase):
             self.assertLess(action.index(guard), ack)
         self.assertLess(ack, action.index("self.insertSpacedText(delivery.text)"))
         context = function("SayboardKeyboard/KeyboardViewController.swift", "private var canOfferSavedDictationInCurrentField:", "private func refreshRecoverableDictationOnFieldEligibilityChange()")
-        for host in ("proxy.isSecureTextEntry == true", "contentType == .password || contentType == .newPassword", "proxy.selectedText?.isEmpty == false"):
+        for host in ("proxy.isSecureTextEntry != false", "suggestionContextAllowed(in: proxy, requireManual: true)", "contentType == .password || contentType == .newPassword", "proxy.selectedText?.isEmpty == false"):
             self.assertIn(host, context)
         self.assertIn("!isSecure && !isPasswordField && !hasSelection", policy)
         field_refresh = function("SayboardKeyboard/KeyboardViewController.swift", "private func refreshRecoverableDictationOnFieldEligibilityChange()", "private func refreshRecoverableDictation()")
