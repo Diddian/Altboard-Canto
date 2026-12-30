@@ -111,6 +111,13 @@ enum ChineseShapeBoundaryPolicy {
     return typed
   }
 
+  /// A buffered shape belongs only to its original verified caret.
+  static func canBufferInput(current: Caret?, existing: Caret?, hasBuffer: Bool) -> Bool {
+    guard let current else { return false }
+    if !hasBuffer { return true }
+    return canCommitUnmatchedLiteral(at: existing, current: current)
+  }
+
   static func canCommitUnmatchedLiteral(at original: Caret?, current: Caret?) -> Bool {
     guard let original, let current else { return false }
     return original == current

@@ -2200,7 +2200,7 @@ struct AlphabeticKeyboardLayout: View {
         }
         // Regular current-word suggestions appear before the longer stage.
         // Phrase work remains off-main and cannot publish to stale context.
-        if let owner, let input,
+        if let input,
            let sentences = await BackgroundCantoneseLookup.shared.sentenceCandidates(
              for: input, recognizedLatin: knownLatin),
            !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
