@@ -223,7 +223,12 @@ enum KeyboardHaptics {
   }
 
   static func playKeySound(_ sound: KeyboardClickSound) {
-    if !sound.play() {
+    // Match iOS input-click behavior in the actual keyboard. A silent native
+    // click can be intentional (system keyboard feedback is disabled); never
+    // layer a bundled sound on top or treat silence as playback failure.
+    // The standalone app preview is not an active input view, so retain its
+    // calibrated preview samples and original resource-failure fallback.
+    if isExtension || !sound.play() {
       UIDevice.current.playInputClick()
     }
   }

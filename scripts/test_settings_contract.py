@@ -39,7 +39,7 @@ class SettingsContractTests(unittest.TestCase):
         mic = read("SayboardKeyboard/Views/Layouts/MicAnimatedButton.swift")
         self.assertIn("holdThreshold: Double(delay) / 1_000", mic)
 
-    def test_custom_key_sounds_use_fixed_calibration_and_system_playback(self):
+    def test_preview_key_sounds_use_fixed_calibration_and_extension_uses_native(self):
         diagnostics = read("Sayboard/Views/DiagnosticsView.swift")
         settings = read("Sayboard/Views/KeyboardSettingsView.swift")
         playback = read("Shared/KeyboardHaptics.swift")
@@ -52,7 +52,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('KINDS = ("typing", "modifier", "delete")', generator)
         self.assertIn('let resource = "altboard-key-" + self.rawValue + "-calibrated"', playback)
         self.assertIn("Self.loaded[resource]", playback)
-        self.assertIn("if !sound.play() {", playback)
+        self.assertIn("if isExtension || !sound.play() {", playback)
         self.assertLess(workflow.index("python3 scripts/generate-key-sound-gains.py"), workflow.index("xcodegen generate"))
         self.assertIn("--expect-key-sound-gains", workflow)
 
@@ -142,7 +142,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("FeatureDiagnostics.record(.keyboardTyping, .slow,", surface)
         self.assertIn("now - self.lastSlowAt >= 2", surface)
 
-    def test_key_sounds_are_always_distinct_and_system_managed(self):
+    def test_preview_sounds_are_distinct_and_keyboard_clicks_are_native(self):
         feedback = read("Shared/KeyboardHaptics.swift")
         click = feedback.split("enum KeyboardClickSound:", 1)[1].split(
             "enum KeyboardHaptics", 1
@@ -158,7 +158,7 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn("AudioServicesDisposeSystemSoundID(id)", click)
         self.assertIn("FeatureDiagnostics.record(.keyboardSound, .fallback)", click)
         self.assertIn("if playsSound { self.playKeySound(sound) }", feedback)
-        self.assertIn("if !sound.play() {", feedback)
+        self.assertIn("if isExtension || !sound.play() {", feedback)
         self.assertEqual(feedback.count("UIDevice.current.playInputClick()"), 1)
         self.assertNotIn("AVAudioSession", click)
         for file in ("SpaceBarKey", "KeyboardReturnKey"):

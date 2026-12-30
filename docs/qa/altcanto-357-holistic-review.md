@@ -34,3 +34,16 @@ swiftc -parse-as-library Shared/VoiceProgressTextPolicy.swift scripts/verify-voi
 swiftc Shared/ChineseInputMode.swift scripts/verify-trailing-host-receipt.swift -o /tmp/host-receipt && /tmp/host-receipt
 swiftc Shared/ChineseInputMode.swift scripts/verify-cantonese-phrase-replacement.swift -o /tmp/phrase-receipt && /tmp/phrase-receipt
 ```
+
+## Keyboard input-click volume — source-only follow-up
+
+Native-volume behavior takes priority over distinct key timbres in the actual keyboard. The existing calibrated WAV path (-11.5 dB asset gain) remains for standalone settings previews, not live input. Use the documented UIKit input-click API once per accepted sound event; do not infer playback failure from silence or bypass the system's feedback preference. No AVAudioSession manipulation, private sound IDs, ringer-volume guessing, or extra user settings. See https://developer.apple.com/documentation/uikit/uidevice/playinputclick%28%29 and https://developer.apple.com/design/human-interface-guidelines/virtual-keyboards.
+
+| Case | Portable / native gate |
+| --- | --- |
+| Typing, modifier and delete, available or missing WAV | Exact Swift method calls native once, custom zero in extension; preview preserves existing custom/fallback behavior. Baseline 30/49, candidate 49/49. |
+| Rapid delete | 120 accepted delete events each request a single native click; existing empty-field guard and task cancellation untouched. |
+| Regression | 586/587 tests passed, one host-toolchain skip; no phonetic, haptic, permission, or workflow change. |
+| Native device acceptance (mandatory, not run) | In App Library search and Notes, with Keyboard Feedback Sound enabled, compare same typing, space, and delete sequences at low/mid/high Ringer volume, change volume while keyboard remains open, switch native/AltCanto, and verify no sound with Sound off or silent mode according to system behavior. Repeat full-access and supported host conditions, rapid taps, mic use, and preview. Verify by listening on device; a screen recording is not acoustic calibration. |
+
+Public preview base: `6dfbb6290bab914ca0e9667a6c69956d4a78190b`. This follow-up is an unbuilt source candidate, not native release acceptance. Do not trigger a workflow while paused.
