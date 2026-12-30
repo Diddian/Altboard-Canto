@@ -8,7 +8,7 @@ AltCanto Board brings multilingual typing, offline speech recognition, and optio
 
 [Download development builds](https://github.com/Diddian/Altboard-Canto/releases) · [#357 source preview](https://github.com/Diddian/Altboard-Canto/tree/preview/altcanto-357-mixed-cantonese) · [Report an issue](https://github.com/Diddian/Altboard-Canto/issues/new)
 
-> Independent, GPL-licensed fork of [Altboard](https://github.com/Altboard/Altboard). This project's IPA is not the upstream App Store application. #357 is an unpublished source preview; native iPhone acceptance remains pending.
+> Independent, GPL-licensed fork of [Altboard](https://github.com/Altboard/Altboard). This project's IPA is not the upstream App Store application. #357 is a source-only preview; native iPhone acceptance remains pending.
 
 ## What the keyboard can do
 
