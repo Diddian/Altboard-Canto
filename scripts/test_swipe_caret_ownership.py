@@ -1,4 +1,4 @@
-"""Source wiring regression: swipe replacement and whole-word undo own their caret."""
+"""Source wiring regression: swipe replacement owns its caret; ordinary backspace remains single-character."""
 from pathlib import Path
 import unittest
 
@@ -29,11 +29,20 @@ class SwipeCaretOwnershipTests(unittest.TestCase):
         self.assertIn("owner == self.swipeCaret", body("acceptSwipeAlternative("))
         self.assertIn("self.hasOwnedSwipeContext(owner)", body("acceptSwipeAlternative("))
 
-    def test_whole_word_undo_requires_caret_not_only_suffix(self):
+    def test_backspace_releases_swipe_receipt_and_delegates_one_character(self):
         code = body("interceptAlphabeticDelete()")
-        self.assertIn("self.hasOwnedSwipeContext(self.swipeCaret)", code)
-        self.assertLess(code.index("self.hasOwnedSwipeContext"), code.index("self.proxy.deleteBackward()"))
+        self.assertIn("self.clearSwipeAlternatives()", code)
+        self.assertNotIn("self.proxy.deleteBackward()", code)
+        self.assertNotIn("word.count", code)
         self.assertIn("return false", code)
+        # Shape preedit remains local; the explicit alternative replacement
+        # still requires both caret and text-context ownership.
+        self.assertIn("self.shapeBuffer.removeLast()", code)
+        self.assertIn("return true", code)
+        self.assertIn("self.hasOwnedSwipeContext(owner)", body("acceptSwipeAlternative("))
+        button = (ROOT / "SayboardKeyboard/Views/RepeatDeleteButton.swift").read_text()
+        self.assertIn("self.proxy.deleteBackward()", button.split("if !repeating {", 1)[1].split("else if repeats", 1)[0])
+        self.assertIn("self.proxy.deleteWordBackward()", button)
 
     def test_owner_checks_full_caret_and_retains_suffix_guard(self):
         code = body("hasOwnedSwipeContext(")

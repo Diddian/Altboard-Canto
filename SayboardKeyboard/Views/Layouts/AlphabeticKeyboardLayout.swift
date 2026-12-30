@@ -2372,14 +2372,10 @@ struct AlphabeticKeyboardLayout: View {
       self.updateCandidates()
       return true
     }
-    if let word = self.swipeAlternatives.first,
-       self.hasOwnedSwipeContext(self.swipeCaret) {
-      self.clearSwipeAlternatives()
-      for _ in 0..<(word.count + 1) { self.proxy.deleteBackward() }
-      self.updateCandidates()
-      self.refreshAutomaticShift()
-      return true
-    }
+    // A committed swipe is ordinary host text. A normal Backspace removes
+    // exactly one host grapheme (including its trailing space, when present).
+    // Invalidate only the alternative-replacement receipt; the shared delete
+    // button owns character deletion and the explicit held word-delete path.
     self.clearSwipeAlternatives()
     return false
   }
