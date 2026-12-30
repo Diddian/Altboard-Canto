@@ -111,6 +111,9 @@ final class KeyboardViewController: UIInputViewController {
     self.keyboardState.insertRecoverableDictation = { [weak self] in
       self?.insertSavedDictationByUser()
     }
+    self.keyboardState.copyRecoverableDictation = { [weak self] in
+      self?.copySelectedSavedDictationByUser()
+    }
     self.keyboardState.configureInputModeListButton = { [weak self] button in
       guard let self else { return }
       button.removeTarget(self, action: #selector(handleInputModeList(from:with:)),
@@ -438,6 +441,9 @@ final class KeyboardViewController: UIInputViewController {
     self.recoverableDictationID = pending?.resultID
     let excerpt = pending?.text.trimmingCharacters(in: .whitespacesAndNewlines)
     self.keyboardState.recoverableDictationPreview = excerpt.flatMap { $0.isEmpty ? nil : $0 }
+    self.keyboardState.recoverableDictationInsertionUncertain = pending.map {
+      ExperimentalLiveTranscription.hasHostInsertionStarted(for: $0.resultID.uuidString)
+    } ?? false
     self.keyboardState.recoverableDictationMayContainLiveText = pending.map {
       ExperimentalLiveTranscription.hasHostInsertionStarted(for: $0.sessionToken)
     } ?? false
@@ -462,13 +468,69 @@ final class KeyboardViewController: UIInputViewController {
       self.refreshRecoverableDictation()
       return
     }
-    guard TranscriptionBridge.acknowledgeDelivery(delivery.resultID) else { return }
-    self.insertSpacedText(delivery.text)
+    guard self.insertFinalDictationWithReceipt(delivery, automatic: false) == .confirmed else {
+      self.refreshRecoverableDictation()
+      return
+    }
     FeatureDiagnostics.record(.bridge, .resumed,
       operationID: delivery.sessionToken, phase: .completed)
     self.keyboardState.dismissFinalOutputPreview()
     self.keyboardState.showsRecoverableDictationReview = false
     self.refreshRecoverableDictation()
+  }
+
+  private func copySelectedSavedDictationByUser() {
+    let settings = SharedSettings()
+    settings.synchronize()
+    guard self.canOfferSavedDictationInCurrentField, !settings.isRecording,
+          !self.keyboardState.isRecording, !self.keyboardState.isProcessing,
+          !self.keyboardState.isStartingRecording,
+          let delivery = TranscriptionBridge.readRecoverableDelivery(
+            maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery
+          ), self.recoverableDictationID == delivery.resultID,
+          TranscriptionBridge.cancellationToken() != delivery.sessionToken else { return }
+    UIPasteboard.general.string = delivery.text
+    guard UIPasteboard.general.string == delivery.text else {
+      self.keyboardState.showFinalOutputPreview("Copy failed. Original dictation remains saved.", kind: .clipboard)
+      return
+    }
+    let acknowledged = TranscriptionBridge.acknowledgeDelivery(delivery.resultID)
+    self.keyboardState.showsRecoverableDictationReview = false
+    self.keyboardState.showFinalOutputPreview(acknowledged ? "Saved dictation copied. Paste where intended." : "Result copied. Cleanup pending; retry later.", kind: .clipboard)
+    self.refreshRecoverableDictation()
+    self.refreshRecoverableLLMResult()
+  }
+
+  private func insertFinalDictationWithReceipt(_ delivery: DictationDelivery,
+    automatic: Bool) -> FinalDictationDeliveryGate.Outcome {
+    guard let focus = self.currentDictationFocus(),
+          !automatic || self.dictationFocus?.matches(focus) == true,
+          TranscriptionBridge.cancellationToken() != delivery.sessionToken,
+          !LLMBridge.ownsDelivery(delivery.resultID) else { return .notAttempted }
+    let proxy = self.textDocumentProxy
+    let isAddressField = proxy.keyboardType == .URL || proxy.keyboardType == .emailAddress
+    let separators = DictationSpacing.separators(for: delivery.text,
+      before: proxy.documentContextBeforeInput, after: proxy.documentContextAfterInput,
+      isAddressField: isAddressField)
+    guard focus.matches(self.currentDictationFocus()) else { return .notAttempted }
+    let payload = separators.leading + delivery.text + separators.trailing
+    let expected = focus.appending(payload)
+    let outcome = FinalDictationDeliveryGate.attempt(before: focus, expected: expected,
+      claim: { ExperimentalLiveTranscription.claimHostInsertion(for: delivery.resultID.uuidString) },
+      write: {
+        if automatic { self.dictationFocus = expected }
+        proxy.insertText(payload)
+        self.previousSpaceTap = nil
+        self.refreshHostInputTraits()
+      }, verify: { self.currentDictationFocus() },
+      acknowledge: { TranscriptionBridge.acknowledgeDelivery(delivery.resultID) })
+    if automatic { self.dictationFocus = nil }
+    if outcome != .confirmed {
+      FeatureDiagnostics.record(.bridge, .fallback, failureReason: .awaitingUserInsertion,
+        operationID: delivery.sessionToken)
+      self.refreshRecoverableDictation()
+    }
+    return outcome
   }
 
   private func currentDictationFocus() -> DictationRequestPolicy.Focus? {
@@ -648,9 +710,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     DiagnosticLog.write("keyboard: inserting \(text.count) chars into textDocumentProxy")
-    guard TranscriptionBridge.acknowledgeDelivery(delivery.resultID) else { return true }
-    self.dictationFocus = nil
-    self.insertSpacedText(text)
+    guard self.insertFinalDictationWithReceipt(delivery, automatic: true) == .confirmed else { return true }
     LiveDictationLatency.mark(.firstHostInsert, token: delivery.sessionToken)
     FeatureDiagnostics.record(.bridge, .completed,
       operationID: delivery.sessionToken, phase: .completed)
@@ -1698,6 +1758,11 @@ extension KeyboardViewController {
         #if !APPSTORE
         self.captureFieldEvent(.insertReturned)
         #endif
+        guard ChineseShapeBoundaryPolicy.confirmsTrailingReplacement(original: current,
+          current: self.currentShapeLiteralCaret(), typed: typed, replacement: replacement) else {
+          FeatureDiagnostics.record(.wordSuggestions, .rejected, failureReason: .destinationChanged)
+          return false
+        }
         return true
       },
       explicitLatinAnchor: { [weak self] typed in

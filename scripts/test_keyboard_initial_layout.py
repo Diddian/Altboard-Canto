@@ -205,11 +205,13 @@ class KeyboardInitialLayoutTests(unittest.TestCase):
             "private func beginCursorTracking()", 1
         )[0]
         self.assertEqual(update.count("await BackgroundCantoneseLookup.shared.lookup("), 1)
-        self.assertIn("prefix: prefix, sentence: nil, limit: gridVisible ? 200 : 12", update)
+        self.assertIn("prefix: literalPrefix, sentence: nil, limit: gridVisible ? 200 : 12", update)
         self.assertNotIn("JyutpingDictionary.shared.candidates(", update)
         self.assertIn("!Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch", update)
         self.assertIn("owner == self.proxy.shapeLiteralCaret()", update)
         self.assertIn("await BackgroundCantoneseLookup.shared.sentenceCandidates(", update)
+        self.assertIn("let literalPrefix = String(before.suffix(prefix.count))", update)
+        self.assertIn("guard let owner = self.proxy.shapeLiteralCaret(), let before = owner.before", update)
 
     def test_keyboard_lifecycle_trace_is_private_and_bounded(self):
         trace = (ROOT / "Shared/KeyboardLifecycleTrace.swift").read_text()

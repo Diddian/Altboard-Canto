@@ -508,7 +508,13 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("insertText(", extension)
         self.assertNotIn("deleteBackward(", extension)
         self.assertIn('Text(verbatim: source)', chrome)
-        self.assertIn('self.progress?.draft ?? self.progress?.rawPreview ?? self.sourcePreview', chrome)
+        self.assertIn('let original = self.progress?.rawPreview ?? self.sourcePreview', chrome)
+        self.assertIn('let draft = self.progress?.draft', chrome)
+        self.assertIn('Text(verbatim: original)', chrome)
+        self.assertIn('ScrollView(.vertical)', chrome)
+        processing = chrome.split('private struct VoiceProcessingStatusView:', 1)[1].split('struct KeyboardBottomRow:', 1)[0]
+        self.assertNotIn('.truncationMode(.head)', processing)
+        self.assertIn('Preview limit reached', processing)
         self.assertIn("self.keyboardState.liveSourcePreview", chrome)
         self.assertIn("self.liveSourcePreview = nil", keyboard)
         self.assertIn("if ExperimentalLiveTranscription.write(", speech)
@@ -1504,7 +1510,10 @@ class SettingsContractTests(unittest.TestCase):
         write = bridge.split("static func writeVoiceProgress(", 1)[1].split("static func readVoiceProgress", 1)[0]
         self.assertIn("expectedToken == nil || expectedToken == token", write)
         self.assertIn("self.cancellationToken() != token", write)
-        self.assertIn("draft.map { String($0.suffix(240)) }", write)
+        self.assertIn("VoiceProgressTextPolicy.admitted(rawPreview", write)
+        self.assertIn("VoiceProgressTextPolicy.admitted(draft)", write)
+        self.assertNotIn(".suffix(240)", write)
+        self.assertIn("previewLimited:", write)
         self.assertNotIn("insertText", write)
         self.assertNotIn("transcriptionReady", write)
 

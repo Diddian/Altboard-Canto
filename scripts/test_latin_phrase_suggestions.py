@@ -35,7 +35,7 @@ class PhraseSuggestionsTest(unittest.TestCase):
                         strip.index("self.typingEmojiCell(emoji, context: typedContext"))
         self.assertLess(strip.index("self.typingEmojiCell(emoji, context: typedContext"),
                         strip.index("self.suggestionCell(visibleCase"))
-        self.assertIn("if index == 0, prioritizesChinese, !isCanonicalCase, let emoji, let typedContext", strip)
+        self.assertIn("if candidate.id == self.candidates.first?.id, prioritizesChinese, !isCanonicalCase, let emoji, let typedContext", strip)
         self.assertIn("!prioritizesChinese || self.candidates.isEmpty || isCanonicalCase", strip)
         self.assertIn("distinctCaseCorrection(", strip)
 

@@ -18,6 +18,10 @@ import Foundation
       ("partial word prefix denied",!P.canReplace("ngo",with:"我",before:"xngo",after:"",selection:nil)),
       ("partial word suffix denied",!P.canReplace("ngo",with:"我",before:"ngo",after:"x",selection:nil)),
       ("111-character owned source accepted",P.canReplace(String(repeating:"a",count:111),with:"我",before:String(repeating:"a",count:111),after:"",selection:nil)),
+      ("duplicate English denied",!P.canReplace("ngo ideal",with:"我 ideal ideal",before:"ngo ideal",after:"",selection:nil)),
+      ("reordered English denied",!P.canReplace("ngo sample app",with:"我 app sample",before:"ngo sample app",after:"",selection:nil)),
+      ("original English case preserved",P.canReplace("ngoIdeal",with:"我 Ideal",before:"ngoIdeal",after:"",selection:nil)),
+      ("case mutation denied",!P.canReplace("ngoIdeal",with:"我 ideal",before:"ngoIdeal",after:"",selection:nil)),
       ("oversize denied",!P.canReplace(String(repeating:"a",count:257),with:"我",before:String(repeating:"a",count:257),after:"",selection:nil))
     ]
     for (name,passed) in checks { precondition(passed,name); print("PASS \(name)") }

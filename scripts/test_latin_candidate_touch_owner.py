@@ -49,8 +49,8 @@ class LatinCandidateTouchOwner(unittest.TestCase):
         self.assertIn("nativeTap: Bool = false",LAYOUT)
         self.assertIn("readingTime: TimeInterval = 0.5",MODEL)
         self.assertIn("editTime: TimeInterval = 1.0",MODEL)
-        for start,end in (("ForEach(Array(self.shapeCandidates.enumerated())","ForEach(Array(self.candidates.enumerated())"),
-                          ("ForEach(Array(self.candidates.enumerated())","if (!prioritizesChinese")):
+        for start,end in (("ForEach(self.shapeCandidates)","ForEach(self.candidates)"),
+                          ("ForEach(self.candidates)","if (!prioritizesChinese")):
             self.assertNotIn("nativeTap: true",self.section(start,end))
     def test_host_replacement_gate_retained(self):
         owner=HOST.split("replaceExplicitLatinWord: {",1)[1].split("hongKongShorthand:",1)[0]

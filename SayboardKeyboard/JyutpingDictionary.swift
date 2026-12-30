@@ -56,7 +56,7 @@ final class JyutpingDictionary {
   private var personalSpellingData: Data?
   private var personalSpellingSnapshot = CantonesePersonalSpelling.Snapshot.empty
   private var personalPhraseIndex = CantonesePersonalSpelling.PhraseIndex([])
-  private var personalPhraseCache: (spelling: String, candidates: [JyutpingCandidate])?
+  private var personalPhraseCache: (spelling: String, columns: [String], candidates: [JyutpingCandidate])?
 
   func personalSpellings() -> CantonesePersonalSpelling.Snapshot {
     let data = self.defaults?.data(forKey: CantonesePersonalSpelling.storageKey)
@@ -400,9 +400,9 @@ final class JyutpingDictionary {
   private func personalPhraseCandidates(for rawInput: String) -> [JyutpingCandidate] {
     _ = self.personalSpellings()
     guard let input = CantonesePersonalSpelling.normalized(rawInput), self.database != nil else { return [] }
-    if let cache = self.personalPhraseCache, cache.spelling == input { return cache.candidates }
-    let rewrites = self.personalPhraseIndex.rewrites(input)
     let columns = CantoneseSchemePreference.lookupOrder(self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:])
+    if let cache = self.personalPhraseCache, cache.spelling == input, cache.columns == columns { return cache.candidates }
+    let rewrites = self.personalPhraseIndex.rewrites(input)
     var result = [JyutpingCandidate]()
     var seen = Set<String>()
     for key in rewrites {
@@ -420,7 +420,7 @@ final class JyutpingDictionary {
       }
       if result.count >= 12 { break }
     }
-    self.personalPhraseCache = (input, result)
+    self.personalPhraseCache = (input, columns, result)
     return result
   }
 
@@ -1095,7 +1095,7 @@ final class JyutpingDictionary {
     }
     if candidate.isPronunciationMatch {
       FeatureDiagnostics.record(.cantonesePronunciation, .selected)
-    } else if let typed {
+    } else if explicitSelection, let typed {
       let counts = self.defaults?.dictionary(forKey: self.schemeKey) as? [String: Int] ?? [:]
       let updated = CantoneseSchemePreference.recordingSelection(
         in: counts, typed: typed, canonical: candidate.romanization

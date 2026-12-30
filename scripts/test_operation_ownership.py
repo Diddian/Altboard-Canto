@@ -146,7 +146,7 @@ class OperationOwnershipTests(unittest.TestCase):
                             "private func openDictateDeepLinkFallback(")
         self.assertIn("failureReason: .warmStartUnacknowledged", schedule)
         self.assertIn("private func currentDictationFocus()", controller)
-        self.assertIn("self.insertSpacedText(text)", controller)
+        self.assertIn("self.insertFinalDictationWithReceipt(delivery, automatic: true)", controller)
 
     def test_cold_app_launch_keeps_valid_host_dictation_token(self):
         app = source("Sayboard/SayboardApp.swift")
@@ -166,7 +166,7 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("self.currentTranscription = finalOutput", service)
         controller = source("SayboardKeyboard/KeyboardViewController.swift")
         self.assertIn("self.insertDeferredAppearanceText()", controller)
-        self.assertIn("self.insertSpacedText(text)", controller)
+        self.assertIn("self.insertFinalDictationWithReceipt(delivery, automatic: true)", controller)
 
     def test_keyboard_reentry_requires_live_capture_acknowledgment(self):
         state = function("SayboardKeyboard/KeyboardState.swift", "func refresh()", "func syncVoiceProcessingProgress()")
@@ -225,7 +225,7 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("self.processingTimeoutGeneration == generation", timeout)
         self.assertLess(timeout.index("self.processingTimeoutTimer = nil"), timeout.index("guard self.viewIfLoaded?.window != nil", timeout.index("Timer.scheduledTimer")))
         insertion = function("SayboardKeyboard/KeyboardViewController.swift", "func insertTranscribedText()", "func pingMainAppForSessionStatus()")
-        self.assertLess(insertion.index("guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil"), insertion.index("self.insertSpacedText(text)"))
+        self.assertLess(insertion.index("guard self.dictationStartupVisible, self.viewIfLoaded?.window != nil"), insertion.index("self.insertFinalDictationWithReceipt(delivery, automatic: true)"))
         self.assertIn("defer { self.refreshRecoverableLLMResult() }", insertion)
         observer = function("SayboardKeyboard/KeyboardViewController.swift", "private func setupTranscriptionObserver()", "private func setupVoiceProgressObserver()")
         self.assertIn("if vc.insertTranscribedText()", observer)
@@ -267,7 +267,7 @@ class OperationOwnershipTests(unittest.TestCase):
 
     def test_final_delivery_keeps_pending_result_on_destination_mismatch(self):
         body = function("SayboardKeyboard/KeyboardViewController.swift", "func insertTranscribedText()", "func pingMainAppForSessionStatus")
-        self.assertLess(body.index("delivery.canInsert"), body.index("acknowledgeDelivery"))
+        self.assertLess(body.index("delivery.canInsert"), body.index("insertFinalDictationWithReceipt"))
         self.assertNotIn("clearTranscription()", body)
 
     def test_scoped_delivery_cannot_return_a_foreign_pending_result(self):
@@ -327,19 +327,25 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("let matchesDocument = delivery.canInsert(", insert)
         self.assertNotIn("matchesDocumentlessHost", insert)
         self.assertIn("matchesDocument else {", insert)
-        self.assertLess(insert.index("delivery.canInsert"), insert.index("TranscriptionBridge.acknowledgeDelivery"))
-        self.assertIn("self.insertSpacedText(text)", insert)
-        self.assertIn("TranscriptionBridge.acknowledgeDelivery(delivery.resultID)", insert)
+        self.assertLess(insert.index("delivery.canInsert"), insert.index("insertFinalDictationWithReceipt"))
+        self.assertIn("self.insertFinalDictationWithReceipt(delivery, automatic: true)", insert)
+        self.assertNotIn("TranscriptionBridge.acknowledgeDelivery(delivery.resultID)", insert)
         self.assertIn("TranscriptionBridge.cancellationToken() != delivery.sessionToken", controller)
         self.assertNotIn("func insertPendingDictation()", controller)
         self.assertNotIn("refreshPendingDictation()", controller)
 
-    def test_outbox_is_consumed_before_automatic_proxy_write(self):
+    def test_outbox_is_claimed_before_write_and_acknowledged_only_after_exact_receipt(self):
         handling = function("SayboardKeyboard/KeyboardViewController.swift",
                             "func insertTranscribedText()", "func pingMainAppForSessionStatus")
-        claim = handling.index("guard TranscriptionBridge.acknowledgeDelivery(delivery.resultID)")
-        self.assertLess(handling.index("matchesDocument else"), claim)
-        self.assertLess(claim, handling.index("self.insertSpacedText(text)"))
+        self.assertLess(handling.index("matchesDocument else"), handling.index("self.insertFinalDictationWithReceipt(delivery, automatic: true)"))
+        helper = function("SayboardKeyboard/KeyboardViewController.swift", "private func insertFinalDictationWithReceipt(", "private func currentDictationFocus()")
+        for required in ("currentDictationFocus()", "FinalDictationDeliveryGate.attempt", "ExperimentalLiveTranscription.claimHostInsertion(for: delivery.resultID.uuidString)", "proxy.insertText(payload)", "verify: { self.currentDictationFocus() }", "acknowledge: { TranscriptionBridge.acknowledgeDelivery(delivery.resultID) }"):
+            self.assertIn(required, helper)
+        gate = source("Shared/FinalDictationDeliveryGate.swift")
+        self.assertLess(gate.index("guard expected != before"), gate.index("guard claim()"))
+        self.assertLess(gate.index("guard claim()"), gate.index("write()"))
+        self.assertLess(gate.index("write()"), gate.index("guard verify() == expected"))
+        self.assertLess(gate.index("guard verify() == expected"), gate.index("return acknowledge()"))
 
     def test_completed_ai_request_does_not_send_failure_notification(self):
         body = function("Sayboard/Services/LLMProcessingCoordinator.swift",
@@ -770,16 +776,18 @@ class OperationOwnershipTests(unittest.TestCase):
         self.assertIn("DictationRecoveryPolicy.canOffer($0, isOwnedByAI: isOwnedByAI)", bridge)
         self.assertIn("!delivery.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty", policy)
         self.assertIn("&& !isOwnedByAI(delivery.resultID)", policy)
-        self.assertEqual(offer.count("maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery"), 2)
+        self.assertEqual(offer.count("maxAgeSeconds: Self.manualRecoveryWindow, isOwnedByAI: LLMBridge.ownsDelivery"), 3)
         self.assertIn("self.recoverableDictationFieldAllowed ? TranscriptionBridge.readRecoverableDelivery(", offer)
-        action = offer.split("private func insertSavedDictationByUser()", 1)[1]
-        ack = action.index("TranscriptionBridge.acknowledgeDelivery(delivery.resultID)")
+        action = offer.split("private func insertSavedDictationByUser()", 1)[1].split("private func copySelectedSavedDictationByUser()", 1)[0]
+        ack = action.index("self.insertFinalDictationWithReceipt(delivery, automatic: false)")
         for guard in ("self.canOfferSavedDictationInCurrentField",
                       "self.recoverableDictationID == delivery.resultID",
                       "!LLMBridge.ownsDelivery(delivery.resultID)",
                       "TranscriptionBridge.cancellationToken() != delivery.sessionToken"):
             self.assertLess(action.index(guard), ack)
-        self.assertLess(ack, action.index("self.insertSpacedText(delivery.text)"))
+        self.assertNotIn("TranscriptionBridge.acknowledgeDelivery", action)
+        self.assertIn("ExperimentalLiveTranscription.hasHostInsertionStarted(for: $0.resultID.uuidString)", offer)
+        self.assertIn("self.recoverableDictationID == delivery.resultID", offer)
         context = function("SayboardKeyboard/KeyboardViewController.swift", "private var canOfferSavedDictationInCurrentField:", "private func refreshRecoverableDictationOnFieldEligibilityChange()")
         for host in ("proxy.isSecureTextEntry != false", "suggestionContextAllowed(in: proxy, requireManual: true)", "contentType == .password || contentType == .newPassword", "proxy.selectedText?.isEmpty == false"):
             self.assertIn(host, context)

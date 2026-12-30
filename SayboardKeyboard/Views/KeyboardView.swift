@@ -236,8 +236,11 @@ struct KeyboardView: View {
                 .frame(minWidth: 44, minHeight: 44)
             }.accessibilityLabel("Close saved dictation review")
           }
-          if self.keyboardState.recoverableDictationMayContainLiveText {
-            Text("Live text may already be in the field. Remove that draft before inserting the saved result.")
+          if self.keyboardState.recoverableDictationInsertionUncertain {
+            Text("Previous insertion could not be verified. Check the field before pasting.", tableName: "DictationRecovery")
+              .font(.caption2).foregroundStyle(.secondary)
+          } else if self.keyboardState.recoverableDictationMayContainLiveText {
+            Text("Live text may already be in the field. Remove that draft before inserting the saved result.", tableName: "DictationRecovery")
               .font(.caption2).foregroundStyle(.secondary)
           }
           ScrollView(.vertical) {
@@ -246,13 +249,28 @@ struct KeyboardView: View {
               .fixedSize(horizontal: false, vertical: true)
           }
           Button {
-            self.keyboardState.insertRecoverableDictation?()
+            if self.keyboardState.recoverableDictationInsertionUncertain {
+              self.keyboardState.copyRecoverableDictation?()
+            } else {
+              self.keyboardState.insertRecoverableDictation?()
+            }
           } label: {
-            Text("Insert saved dictation")
-              .font(.caption.weight(.semibold))
+            Group {
+              if self.keyboardState.recoverableDictationInsertionUncertain {
+                Text("Copy saved text", tableName: "DictationRecovery")
+              } else {
+                Text("Insert saved dictation", tableName: "DictationRecovery")
+              }
+            }.font(.caption.weight(.semibold))
               .frame(maxWidth: .infinity, minHeight: 44)
           }
           .buttonStyle(.borderedProminent)
+          if !self.keyboardState.recoverableDictationInsertionUncertain {
+            Button { self.keyboardState.copyRecoverableDictation?() } label: {
+              Text("Copy saved text", tableName: "DictationRecovery")
+            }.font(.caption.weight(.medium))
+              .frame(minHeight: 44)
+          }
         }
         .padding(10.kbScaled)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

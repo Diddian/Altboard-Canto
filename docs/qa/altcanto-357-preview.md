@@ -32,3 +32,9 @@ Unresolved inherited defects discovered despite passing source checks:
 2. Processing-stage voice progress truncates source and draft to 240 characters and one line. Replace with bounded full progress and scrollable review; preserve output origin, stage/cancellation and real-time responsiveness. Native 300+ character processing/translation test mandatory.
 
 No claim to have physically tested hundreds of versions. The current native build is deliberately paused. The public README attribution distinguishes the fork and original App Store project; no historical screenshots are shown as current app evidence.
+
+## Follow-up hardening candidate (source only)
+
+The inherited voice defects identified above now have source-level fixes: result-level durable exclusive claim, distinct expected caret receipt before acknowledging final delivery, explicit copy recovery instead of replay after uncertain insertion; full bounded original processing preview plus scrollable original/draft display. New portable receipt tests (8), preview tests (5), and updated source ownership tests verify these contracts. Native iPhone confirmation (including host-refusal, repeated-text context, process death, translation and long preview) remains necessary. The source preview is not a new binary release.
+
+Additional highest-standard audit patches and remaining gates are documented in [Holistic interaction and contextual-memory review](altcanto-357-holistic-review.md).

@@ -144,16 +144,26 @@ struct TranscriptionBridge: Sendable {
           !settings.dictationCancellationRequested, self.cancellationToken() != token else { return }
     let previous = self.readVoiceProgress().flatMap { $0.sessionToken == token ? $0 : nil }
     let now = Date().timeIntervalSinceReferenceDate
+    let source = VoiceProgressTextPolicy.admitted(rawPreview, previous: previous?.rawPreview)
+    let output = VoiceProgressTextPolicy.admitted(draft)
     let progress = VoiceProcessingProgress(
       sessionToken: token,
       stage: stage,
       startedAt: previous?.startedAt ?? now,
       updatedAt: now,
-      rawPreview: rawPreview.map { String($0.suffix(240)) } ?? previous?.rawPreview,
-      draft: draft.map { String($0.suffix(240)) }
+      rawPreview: source.text,
+      draft: output.text,
+      previewLimited: source.limited || output.limited || (rawPreview == nil && previous?.previewLimited == true)
     )
     do {
-      let payload = try JSONEncoder().encode(progress)
+      var payload = try JSONEncoder().encode(progress)
+      if payload.count > VoiceProgressTextPolicy.payloadByteLimit {
+        // Preserve the stage even when JSON escaping produces an oversized
+        // payload. The separate durable final delivery is never truncated.
+        payload = try JSONEncoder().encode(VoiceProcessingProgress(sessionToken: token,
+          stage: stage, startedAt: previous?.startedAt ?? now, updatedAt: now,
+          rawPreview: nil, draft: nil, previewLimited: true))
+      }
       try payload.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
       self.postDarwinNotification(DarwinNotificationName.voiceProgressUpdated)
     } catch {
@@ -164,7 +174,7 @@ struct TranscriptionBridge: Sendable {
   static func readVoiceProgress() -> VoiceProcessingProgress? {
     guard let url = voiceProgressFileURL,
           let data = try? Data(contentsOf: url),
-          !data.isEmpty
+          !data.isEmpty, data.count <= VoiceProgressTextPolicy.payloadByteLimit
     else { return nil }
     return try? JSONDecoder().decode(VoiceProcessingProgress.self, from: data)
   }
@@ -234,6 +244,7 @@ struct VoiceProcessingProgress: Codable, Equatable, Sendable {
   let updatedAt: TimeInterval
   let rawPreview: String?
   var draft: String? = nil
+  var previewLimited: Bool? = nil
 
   func isCurrent(
     for activeToken: String?, cancelled: Bool,

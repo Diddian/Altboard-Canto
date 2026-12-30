@@ -54,7 +54,9 @@ final class KeyboardState: ObservableObject {
   @Published var recoverableDictationPreview: String?
   @Published var showsRecoverableDictationReview = false
   @Published var recoverableDictationMayContainLiveText = false
+  @Published var recoverableDictationInsertionUncertain = false
   var insertRecoverableDictation: (() -> Void)?
+  var copyRecoverableDictation: (() -> Void)?
   var canReviewRecoverableDictation: () -> Bool = { false }
   @Published var liveSourcePreview: String?
   private var finalPreviewGeneration = UUID()

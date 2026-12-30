@@ -128,6 +128,20 @@ enum ChineseShapeBoundaryPolicy {
     return afterInsertion
   }
 
+  /// Post-mutation receipt. A host may refuse delete/insert despite accepting
+  /// calls. Require the exact new owned suffix plus unchanged caret identity.
+  static func confirmsTrailingReplacement(original: Caret, current: Caret?,
+      typed: String, replacement: String) -> Bool {
+    guard !typed.isEmpty, !replacement.isEmpty, typed != replacement,
+          let before = original.before, before.hasSuffix(typed), let current,
+          current.document == original.document, current.epoch == original.epoch,
+          current.after == original.after, let observed = current.before else { return false }
+    let expected = String(before.dropLast(typed.count)) + replacement
+    // If iOS reveals additional earlier characters after a shorter replacement,
+    // the complete expected suffix still proves our original owned region.
+    return observed != before && observed.hasSuffix(expected)
+  }
+
   static func literalPayload(_ text: String, addSpace: Bool) -> String {
     text + (addSpace ? " " : "")
   }
@@ -256,10 +270,14 @@ enum CantonesePhraseReplacementPolicy {
     // Literal remnants and genuine English words may survive, never be
     // fabricated. Every contiguous Latin run must occur in the owned input.
     var latin = ""
+    var nextSource = typed.startIndex
     for character in replacement + " " {
       if character.isASCII && character.isLetter { latin.append(character) }
       else if !latin.isEmpty {
-        guard typed.contains(latin) else { return false }
+        // Exact case, order and multiplicity: a single source occurrence
+        // cannot be reused or moved to invent a different English sequence.
+        guard let occurrence = typed.range(of: latin, range: nextSource..<typed.endIndex) else { return false }
+        nextSource = occurrence.upperBound
         latin = ""
       }
     }

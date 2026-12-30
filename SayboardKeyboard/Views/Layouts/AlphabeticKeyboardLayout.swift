@@ -1302,30 +1302,26 @@ struct AlphabeticKeyboardLayout: View {
             .disabled(explicitAnchor == nil)
           }
 
-          ForEach(Array(self.shapeCandidates.enumerated()), id: \.offset) { _, candidate in
+          ForEach(self.shapeCandidates) { candidate in
             self.suggestionCell(candidate.text, width: width, showDivider: true) {
               self.chooseShape(candidate)
             }
             .modifier(self.shapeSpellingHold(for: candidate, owner: self.proxy.shapeLiteralCaret()))
           }
 
-          ForEach(self.spacedOffers, id: \.candidate.id) { offer in
-            self.suggestionCell(offer.candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(offer.input) : (offer.candidate.isPartialLongPhrase ? "≈ " + offer.candidate.text : offer.candidate.text), width: nil, showDivider: true) {
-              self.chooseSpacedCantonese(offer)
-            }
-          }
-          ForEach(Array(self.candidates.enumerated()), id: \.offset) { index, candidate in
+          ForEach(self.candidates) { candidate in
+            let renderedOwner = self.proxy.shapeLiteralCaret()
             self.suggestionCell(
               candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(self.currentLiteral) : (candidate.isPartialLongPhrase ? "≈ " + candidate.text : candidate.text), width: width, showDivider: true,
               pronunciationHints: candidate.pronunciationHints
             ) {
-              self.choose(candidate)
+              self.choose(candidate, expectedOwner: renderedOwner)
             }
             .modifier(self.spellingHold(for: candidate, spelling: self.candidateLookupSpelling,
-                                        owner: self.proxy.shapeLiteralCaret()))
+                                        owner: renderedOwner))
             // Do not hide an exact tap-only emoji in mixed Cantonese typing.
             // Keep the first Chinese result ahead of it and other results intact.
-            if index == 0, prioritizesChinese, !isCanonicalCase, let emoji, let typedContext {
+            if candidate.id == self.candidates.first?.id, prioritizesChinese, !isCanonicalCase, let emoji, let typedContext {
               self.typingEmojiCell(emoji, context: typedContext, width: width)
             }
           }
@@ -1337,7 +1333,7 @@ struct AlphabeticKeyboardLayout: View {
                 $0.text, from: [visiblePhrase?.replacement, visibleCase].compactMap { $0 }
               )
             }
-            ForEach(Array(distinct.enumerated()), id: \.offset) { _, suggestion in
+            ForEach(distinct) { suggestion in
               self.suggestionCell(suggestion.text, width: width, showDivider: true, nativeTap: self.usesShapeMode || explicitAnchor != nil, explicitLatinAnchor: explicitAnchor) {
                 if self.usesShapeMode {
                   if self.canSelectSuggestion(suggestion.text),
@@ -1352,6 +1348,11 @@ struct AlphabeticKeyboardLayout: View {
                 }
               }
               .disabled(!self.usesShapeMode && explicitAnchor == nil)
+            }
+          }
+          ForEach(self.spacedOffers, id: \.candidate.id) { offer in
+            self.suggestionCell(offer.candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(offer.input) : (offer.candidate.isPartialLongPhrase ? "≈ " + offer.candidate.text : offer.candidate.text), width: nil, showDivider: true) {
+              self.chooseSpacedCantonese(offer)
             }
           }
           if self.canAddVocabulary { self.addVocabularyButton(grid: false) }
@@ -1445,53 +1446,68 @@ struct AlphabeticKeyboardLayout: View {
 
   private var expandedCandidateGrid: some View {
     ScrollView(.vertical) {
-      LazyVGrid(
-        columns: Array(repeating: GridItem(.flexible(), spacing: 3.kbScaled), count: 4),
-        spacing: 3.kbScaled
-      ) {
+      VStack(alignment: .leading, spacing: 3.kbScaled) {
+        let short = self.expandedCandidates.filter { !$0.isLongPhrase && $0.text.count <= 6 }
+        let phrases = self.expandedCandidates.filter { $0.isLongPhrase || $0.text.count > 6 }
         ForEach(self.spacedOffers, id: \.candidate.id) { offer in
-          self.suggestionCell(offer.candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(offer.input) : (offer.candidate.isPartialLongPhrase ? "≈ " + offer.candidate.text : offer.candidate.text), width: nil, showDivider: false) {
+          self.expandedPhraseRow(offer.candidate, literal: offer.input) {
             self.chooseSpacedCantonese(offer)
           }
         }
-        ForEach(self.expandedCandidates) { candidate in
-          let hints = candidate.pronunciationHints
-          Button {
-            KeyboardHaptics.key()
-            self.choose(candidate)
-          } label: {
-            self.suggestionText(candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(self.currentLiteral) : candidate.text, pronunciationHints: hints)
-              .font(.system(size: 20.kbScaled))
-              .foregroundStyle(.primary)
-              .lineLimit(1)
-              .minimumScaleFactor(0.7)
-              .frame(maxWidth: .infinity, minHeight: 39.kbScaled)
-              .background(
-                RoundedRectangle(cornerRadius: 6.kbScaled)
-                  .fill(Color(uiColor: KeyboardPalette.keyFill))
-              )
+        ForEach(phrases) { candidate in
+          let renderedOwner = self.proxy.shapeLiteralCaret()
+          self.expandedPhraseRow(candidate, literal: self.currentLiteral) {
+            self.choose(candidate, expectedOwner: renderedOwner)
           }
-          .buttonStyle(.plain)
-          .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(candidate.text, hints: hints)))
-          .modifier(self.spellingHold(for: candidate, spelling: self.candidateLookupSpelling,
-                                      owner: self.proxy.shapeLiteralCaret()))
         }
-        if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
-      }
-      .padding(6.kbScaled)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3.kbScaled), count: 4), spacing: 3.kbScaled) {
+          ForEach(short) { candidate in
+            let hints = candidate.pronunciationHints
+            let renderedOwner = self.proxy.shapeLiteralCaret()
+            Button {
+              KeyboardHaptics.key()
+              self.choose(candidate, expectedOwner: renderedOwner)
+            } label: {
+              self.suggestionText(candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(self.currentLiteral) : candidate.text, pronunciationHints: hints)
+                .font(.system(size: 20.kbScaled))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: 39.kbScaled)
+                .background(RoundedRectangle(cornerRadius: 6.kbScaled).fill(Color(uiColor: KeyboardPalette.keyFill)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: self.suggestionAccessibilityLabel(candidate.text, hints: hints)))
+            .modifier(self.spellingHold(for: candidate, spelling: self.candidateLookupSpelling, owner: renderedOwner))
+          }
+          if self.canAddVocabulary { self.addVocabularyButton(grid: true) }
+        }
+      }.padding(6.kbScaled)
     }
     .scrollIndicators(.visible)
     .frame(height: 159.kbScaled)
-    .background(
-      Color(uiColor: KeyboardPalette.backdrop),
-      in: RoundedRectangle(cornerRadius: 9.kbScaled, style: .continuous)
-    )
-    .overlay {
-      RoundedRectangle(cornerRadius: 9.kbScaled, style: .continuous)
-        .stroke(Color(uiColor: KeyboardPalette.suggestionSeparator), lineWidth: 1)
-    }
+    .background(Color(uiColor: KeyboardPalette.backdrop), in: RoundedRectangle(cornerRadius: 9.kbScaled, style: .continuous))
     .padding(.horizontal, KeyboardLayoutGeometry.alphabetEdgeInset.kbScaled)
-    .shadow(color: .black.opacity(0.20), radius: 4, y: 2)
+  }
+
+  private func expandedPhraseRow(_ candidate: JyutpingCandidate, literal: String,
+                                 select: @escaping () -> Void) -> some View {
+    let title = candidate.isLiteralPreservation ? CantoneseExpressiveTyping.literalTitle(literal)
+      : (candidate.isPartialLongPhrase ? "≈ " + candidate.text : candidate.text)
+    return Button {
+      KeyboardHaptics.key()
+      select()
+    } label: {
+      Text(verbatim: title)
+        .font(.system(size: 16.kbScaled))
+        .foregroundStyle(.primary)
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.leading)
+        .padding(8.kbScaled)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6.kbScaled).fill(Color(uiColor: KeyboardPalette.keyFill)))
+    }.buttonStyle(.plain)
+      .accessibilityLabel(Text(verbatim: title))
   }
 
   private var canAddVocabulary: Bool {
@@ -1535,7 +1551,7 @@ struct AlphabeticKeyboardLayout: View {
 
   private func shapeSpellingHold(for candidate: ChineseShapeCandidate,
                                  owner: ChineseShapeBoundaryPolicy.Caret?) -> CantoneseSpellingHold {
-    CantoneseSpellingHold(identity: .init(word: candidate.text, code: self.shapeBuffer, caret: owner), select: {
+    CantoneseSpellingHold(identity: .init(word: candidate.text, code: self.shapeBuffer + "|" + candidate.id, caret: owner), select: {
       guard owner == self.proxy.shapeLiteralCaret(),
             self.shapeHostAnchor == self.proxy.documentContextBeforeInput(),
             self.shapeCandidates.contains(candidate) || self.expandedShapeCandidates.contains(candidate) else { return }
@@ -1553,11 +1569,11 @@ struct AlphabeticKeyboardLayout: View {
 
   private func spellingHold(for candidate: JyutpingCandidate, spelling: String,
                             owner: ChineseShapeBoundaryPolicy.Caret?) -> CantoneseSpellingHold {
-    CantoneseSpellingHold(identity: .init(word: candidate.text, code: spelling, caret: owner), select: {
+    CantoneseSpellingHold(identity: .init(word: candidate.text, code: spelling + "|" + candidate.id, caret: owner), select: {
       guard owner == self.proxy.shapeLiteralCaret(), self.candidateLookupSpelling == spelling,
             self.trackedTextMatches,
             self.candidates.contains(candidate) || self.expandedCandidates.contains(candidate) else { return }
-      KeyboardHaptics.key(); self.choose(candidate)
+      KeyboardHaptics.key(); self.choose(candidate, expectedOwner: owner)
     }, showReading: { anchor in
       guard self.candidateLookupSpelling == spelling, self.trackedTextMatches,
             self.candidates.contains(candidate) || self.expandedCandidates.contains(candidate) else { return }
@@ -1908,7 +1924,7 @@ struct AlphabeticKeyboardLayout: View {
       } else if self.trackedTextMatches, let before = owner.before, !self.composition.isEmpty {
         let literal = self.spacedPrefix?.fullInput(self.composition.buffer, at: owner)
           ?? String(before.suffix(self.composition.buffer.count))
-        if literal.count > 96 { pendingLongInput = literal }
+        if literal.count > 96 || CantoneseExpressiveTyping.hasExpressiveShape(literal) { pendingLongInput = literal }
       }
       if expressiveBefore.isEmpty, self.trackedTextMatches,
          let before = owner.before, !self.composition.isEmpty,
@@ -2114,12 +2130,16 @@ struct AlphabeticKeyboardLayout: View {
               self.composition.buffer == prefix else { return }
         let gridVisible = self.showsCandidateGrid
         let startedAt = ProcessInfo.processInfo.systemUptime
-        let owner = self.proxy.shapeLiteralCaret()
+        guard let owner = self.proxy.shapeLiteralCaret(), let before = owner.before,
+              LiveCantoneseSafety.matches(buffer: prefix, hostContext: before) else { return }
+        // Use the exact host-owned source for candidate generation; the lowercased
+        // composition buffer remains only the cancellation/lookup identity.
+        let literalPrefix = String(before.suffix(prefix.count))
         let input = self.spacedPrefix?.fullInput(prefix, at: owner)
         let preferredForExpressive = SharedSettings().preferredTypingLanguageIdentifiers
         // Capture only a bounded set of known Latin spellings on MainActor;
         // the worker performs all SQLite/graph work on its own actor.
-        let words = (input ?? prefix).split(separator: " ").map(String.init)
+        let words = (input ?? literalPrefix).split(separator: " ").map(String.init)
         var latinProbes = Set<String>()
         for word in words.prefix(24) {
           let letters = Array(word.lowercased())
@@ -2135,7 +2155,7 @@ struct AlphabeticKeyboardLayout: View {
           LatinWordSuggestions.shared.recognizesWholeWord($0, preferred: preferredForExpressive)
         })
         guard let result = await BackgroundCantoneseLookup.shared.lookup(
-          prefix: prefix, sentence: nil, limit: gridVisible ? 200 : 12, recognizedLatin: knownLatin),
+          prefix: literalPrefix, sentence: nil, limit: gridVisible ? 200 : 12, recognizedLatin: knownLatin),
           !Task.isCancelled, self.keyboardState.documentEpoch == lookupEpoch,
           self.keyboardState.hostInputTraits.allowsManualTextSuggestions,
               self.proxy.allowsLiveSuggestionContext(true),
@@ -2510,8 +2530,13 @@ struct AlphabeticKeyboardLayout: View {
   }
 
   @discardableResult
-  private func choose(_ candidate: JyutpingCandidate, explicitSelection: Bool = true) -> Bool {
+  private func choose(_ candidate: JyutpingCandidate, explicitSelection: Bool = true,
+                      expectedOwner: ChineseShapeBoundaryPolicy.Caret? = nil) -> Bool {
     self.dismissHeldSpelling()
+    if explicitSelection {
+      guard let expectedOwner, expectedOwner == self.proxy.shapeLiteralCaret(),
+            self.candidates.contains(candidate) || self.expandedCandidates.contains(candidate) else { return false }
+    }
     guard self.canSelectSuggestion(candidate.text) else {
       #if !APPSTORE
       self.proxy.recordFieldCapture(.candidateRejected, self.candidates.count, nil, nil)

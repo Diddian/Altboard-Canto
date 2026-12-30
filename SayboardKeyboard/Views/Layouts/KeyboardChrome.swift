@@ -289,13 +289,25 @@ private struct VoiceProcessingStatusView: View {
             .lineLimit(1)
         }
       }
-      if let text = self.progress?.draft ?? self.progress?.rawPreview ?? self.sourcePreview,
-         !text.isEmpty {
-        Text(verbatim: text)
-          .font(.caption2)
-          .foregroundStyle(self.progress?.draft == nil ? Color.primary : Color.accentColor)
-          .lineLimit(1)
-          .truncationMode(.head)
+      let original = self.progress?.rawPreview ?? self.sourcePreview
+      let draft = self.progress?.draft
+      if original?.isEmpty == false || draft?.isEmpty == false || self.progress?.previewLimited == true {
+        ScrollView(.vertical) {
+          VStack(alignment: .leading, spacing: 4) {
+            if let draft, !draft.isEmpty {
+              Text(verbatim: draft).foregroundStyle(Color.accentColor)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if let original, !original.isEmpty, original != draft {
+              if draft?.isEmpty == false { Text("Original transcription", tableName: "DictationRecovery").foregroundStyle(.secondary) }
+              Text(verbatim: original).foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if self.progress?.previewLimited == true {
+              Text("Preview limit reached", tableName: "DictationRecovery").foregroundStyle(.secondary)
+            }
+          }.font(.caption2).frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxHeight: 52.kbScaled)
       }
     }
     .frame(maxWidth: .infinity, alignment: .center)
