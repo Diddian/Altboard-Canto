@@ -20,6 +20,13 @@ extension KeyboardViewController {
 
   func insertSpace() {
     let proxy = textDocumentProxy
+    // A real Space tap remains usable even when the host will not permit
+    // contextual editing. Never try to infer the field contents in this case.
+    guard self.allowsCurrentAIHostContext(), let document = self.availableDocumentIdentifier() else {
+      self.previousSpaceTap = nil
+      proxy.insertText(" ")
+      return
+    }
     let uptime = ProcessInfo.processInfo.systemUptime
     let before = proxy.documentContextBeforeInput
     let after = proxy.documentContextAfterInput
@@ -30,7 +37,7 @@ extension KeyboardViewController {
         before: before,
         after: after,
         uptime: uptime,
-        previousTap: self.previousSpaceTap,
+        previousTap: self.previousSpaceTap?.documentIdentifier == document ? self.previousSpaceTap : nil,
       )
     {
       proxy.deleteBackward()
@@ -38,7 +45,12 @@ extension KeyboardViewController {
       self.previousSpaceTap = nil
     } else {
       proxy.insertText(" ")
-      self.previousSpaceTap = PeriodShortcut.Tap(uptime: uptime, before: before, after: after)
+      self.previousSpaceTap = PeriodShortcut.Tap(
+        uptime: uptime,
+        before: before.map { String($0.suffix(16)) },
+        after: after.map { String($0.prefix(16)) },
+        documentIdentifier: document
+      )
     }
   }
 }

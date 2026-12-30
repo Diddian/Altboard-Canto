@@ -7,6 +7,7 @@ enum PeriodShortcut {
     let uptime: TimeInterval
     let before: String?
     let after: String?
+    var documentIdentifier: UUID? = nil
   }
 
   static func replacement(before: String?, after: String?, uptime: TimeInterval, previousTap: Tap?) -> String? {

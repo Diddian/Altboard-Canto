@@ -204,6 +204,8 @@ extension KeyboardViewController {
   }
 
   func copyRecoverableLLMResult() {
+    // Recheck the live host at tap time; the menu may predate a field change.
+    guard self.allowsCurrentClipboardPresentation() else { return }
     if let result = LLMBridge.recoverableResult() {
       UIPasteboard.general.string = result.text
       guard UIPasteboard.general.string == result.text else {
@@ -381,8 +383,18 @@ extension KeyboardViewController {
     DiagnosticLog.write("llm/kb: inserting \(result.count) chars")
 
     if self.llmClipboardOnly {
+      guard self.allowsCurrentClipboardPresentation() else {
+        self.deferLLMResultForManualRecovery()
+        return
+      }
       FeatureDiagnostics.record(.bridge, .fallback)
       UIPasteboard.general.string = result
+      guard UIPasteboard.general.string == result else {
+        FeatureDiagnostics.record(.bridge, .failed)
+        self.keyboardState.showFinalOutputPreview("Copy failed. AI result remains saved.", kind: .clipboard)
+        self.finishLLMInsertion(preserveResultForRecovery: true)
+        return
+      }
       self.keyboardState.showFinalOutputPreview("Rewrite copied. Paste to replace.", kind: .clipboard)
       self.keyboardState.clearLLMHistory()
       self.finishLLMInsertion(acknowledgeSource: true)

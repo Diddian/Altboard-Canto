@@ -138,6 +138,7 @@ final class KeyboardViewController: UIInputViewController {
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
+    self.previousSpaceTap = nil
     self.clearLocalLatinPrefix()
     Self.activeInstance = self
     SharedSettings().defaults.set(true, forKey: "canto.keyboardOpenedAtLeastOnce")
@@ -184,6 +185,7 @@ final class KeyboardViewController: UIInputViewController {
     #if !APPSTORE
     self.finishFieldCapture(.hidden)
     #endif
+    self.previousSpaceTap = nil
     self.clearLocalLatinPrefix()
     self.dictationStartupVisible = false
     self.pauseDictationStartup()
@@ -1957,7 +1959,10 @@ extension KeyboardViewController {
   private func refreshHostDocumentContext() {
     let epochBefore = self.keyboardState.documentEpoch
     let currentDocument = self.availableDocumentIdentifier()
-    if currentDocument == nil || currentDocument != self.lastTouchDocumentID { self.clearLocalLatinPrefix() }
+    if currentDocument == nil || currentDocument != self.lastTouchDocumentID {
+      self.previousSpaceTap = nil
+      self.clearLocalLatinPrefix()
+    }
     let sameDocument = KeyboardDocumentIdentifier.isSameOrUnavailable(
       current: currentDocument, previous: self.lastTouchDocumentID
     )
@@ -2119,6 +2124,9 @@ extension KeyboardViewController {
       self.finishFieldCapture(.restricted)
     }
     #endif
+    if snapshot.secure != false || previous.suggestionAccess != traits.suggestionAccess {
+      self.previousSpaceTap = nil
+    }
     guard previous.suggestionAccess.canAdopt(traits.suggestionAccess,
       verifiedNonSecure: snapshot.secure == false) else { return }
 

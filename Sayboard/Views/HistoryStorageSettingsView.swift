@@ -97,9 +97,13 @@ struct HistoryStorageSettingsView: View {
           titleVisibility: .visible
         ) {
           Button("Delete All Voice Notes", role: .destructive) {
-            if HistoryStore.shared.deleteAllRecords() {
+            do {
+              // Same authoritative deletion path as Data & Storage, including
+              // unindexed audio and pending recoverable dictation. It refuses
+              // active recording/export rather than deleting work in progress.
+              try LocalUserDataStore.delete([.voiceNotes])
               self.historyClearedTrigger.toggle()
-            } else {
+            } catch {
               self.showHistoryDeletionError = true
             }
             self.refreshHistoryInfo()
@@ -152,7 +156,7 @@ struct HistoryStorageSettingsView: View {
     .alert("Unable to remove all recordings", isPresented: self.$showHistoryDeletionError) {
       Button("OK", role: .cancel) {}
     } message: {
-      Text("History cleanup was incomplete. Some records or audio files may remain. Do not assume all data was deleted.")
+      Text("If recording or exporting, finish first and try again. Some records or audio files may remain; do not assume all data was deleted.")
     }
     .sensoryFeedback(.success, trigger: self.historyClearedTrigger)
     .sensoryFeedback(.success, trigger: self.cacheClearedTrigger)
@@ -178,7 +182,7 @@ struct HistoryStorageSettingsView: View {
   @State private var cacheSizeBytes: Int64 = 0
 
   private let clearHistoryMessage: LocalizedStringKey =
-    "Delete voice-note audio and transcripts on this device. Meetings, learned suggestions and downloaded models are not affected."
+    "Delete all saved voice-note audio, transcripts and recoverable dictation on this device. Meetings, learned suggestions and downloaded models are not affected."
   private let clearCacheMessage: LocalizedStringKey =
     "Compiled model files will be removed. They will be rebuilt on next use."
 
